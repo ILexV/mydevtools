@@ -26,7 +26,15 @@ const clientKeys = [
   "ErrorEngine", "ErrorGeneric",
 ] as const;
 const strings = Object.fromEntries(clientKeys.map((key) => [key, t(lang, ns, key)]));
-const stringsJson = JSON.stringify({ ...strings, Lang: lang, Phrases: editorPhrases(lang) });
+const stringsJson = JSON.stringify({
+  ...strings,
+  Lang: lang,
+  Phrases: editorPhrases(lang),
+  JobProgress: t(lang, "common", "Common_JobProgress"),
+  Preparing: t(lang, "common", "Common_Preparing"),
+  StorageQuota: t(lang, "common", "Common_StorageQuota"),
+  ResourceExhausted: t(lang, "common", "Common_ResourceExhausted"),
+});
 ---
 
 <div class="ds-workbench sqlx-workbench" data-sqlx-tool>

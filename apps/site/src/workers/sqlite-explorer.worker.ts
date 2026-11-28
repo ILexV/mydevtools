@@ -88,6 +88,7 @@ async function exportResult(id: number, current: SqliteExplorerEngine, format: S
 async function handle(id: number, request: SqliteExplorerRequest): Promise<void> {
   try {
     const current = await engine();
+    (self as DedicatedWorkerGlobalScope).postMessage({ id, type: "module-ready" });
     let result: SqliteExplorerSuccess;
     const transfer: Transferable[] = [];
     switch (request.type) {

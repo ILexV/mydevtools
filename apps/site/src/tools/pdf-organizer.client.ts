@@ -9,11 +9,12 @@
  * several parts get per-file links and a stored ZIP. Any edit hides the old
  * result and revokes its object URLs. Nothing is persisted.
  */
-import { organizePdf, pdfPageInfo, type PdfPageInfo } from "@/scripts/wasm/pdf-client";
+import { organizePdf, pdfModuleReady, pdfPageInfo, type PdfPageInfo } from "@/scripts/wasm/pdf-client";
 import { startToolOperation } from "@/scripts/analytics/instrumentation";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
-import { bindDropzone, revealOutput, setDropzoneHasFile, withPreparing } from "@/scripts/tool-ui";
+import { bindDropzone, engineLost, revealOutput, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible } from "@/scripts/tool-ui";
 import { formatBytes, formatString } from "@/lib/format";
+import { paintByteJob } from "@/tools/byte-job-progress";
 import { classifyPdfError, isPdfFile } from "@/tools/pdf-files";
 import { appendMeta, buildFileRow, downloadLink, iconButton, PDF_ICONS } from "@/tools/pdf-file-ui";
 import {
@@ -58,7 +59,11 @@ interface Strings {
   thumbsUnavailable: string;
   preparing?: string;
   processingFailed: string;
+  working: string;
+  jobProgress: string;
   memoryExhausted: string;
+  storageQuota: string;
+  resourceExhausted: string;
   invalidFormat: string;
   corruptInput: string;
 }
@@ -124,6 +129,8 @@ function init() {
   const rangesInput = $<HTMLInputElement>("[data-pdfo-ranges]");
   const runBtn = $<HTMLButtonElement>("[data-pdfo-run]");
   const progress = $<HTMLElement>("[data-pdfo-progress]");
+  const progressBar = $<HTMLElement>("[data-pdfo-progress-bar]");
+  const progressFill = $<HTMLElement>("[data-pdfo-progress-fill]");
   const progressLabel = $<HTMLElement>("[data-pdfo-progress-label]");
   const cancelBtn = $<HTMLButtonElement>("[data-pdfo-cancel]");
   const noteBox = $<HTMLElement>("[data-pdfo-note]");
@@ -384,9 +391,14 @@ function init() {
     resetState();
     const token = loadToken;
     if (loading) loading.hidden = false;
+    const split = separateWasmLoad("pdf", {
+      host: loading,
+      label: strings.preparing,
+      alreadyReady: pdfModuleReady(),
+    });
     try {
       const data = new Uint8Array(await picked.arrayBuffer());
-      const pageInfo = await withPreparing("pdf", pdfPageInfo(data), { host: loading, label: strings.preparing });
+      const pageInfo = await pdfPageInfo(data, undefined, split.onModuleReady);
       if (token !== loadToken) return;
       if (pageInfo.length === 0) throw new Error("Failed to load PDF: no pages");
       file = picked;
@@ -420,10 +432,12 @@ function init() {
         }
       }
     } catch (e) {
+      if (engineLost(e)) split.drop();
       if (token !== loadToken) return;
       setDropzoneHasFile(zone!, false);
       showError(loadErrorMessage(e, picked.name));
     } finally {
+      split.finish();
       if (token === loadToken && loading) loading.hidden = true;
     }
   }
@@ -490,15 +504,24 @@ function init() {
     job = ctrl;
     setBusy(true);
     const started = performance.now();
-    const tick = () => {
-      if (progressLabel) progressLabel.textContent = `${Math.floor((performance.now() - started) / 1000)} s`;
-    };
-    tick();
-    const timer = setInterval(tick, 1000);
+    const totalBytes = file.size;
+    const paint = () => paintByteJob(
+      progressBar, progressFill, progressLabel, strings.jobProgress, strings.working,
+      totalBytes, totalBytes, performance.now() - started, true,
+    );
+    const timer = setInterval(paint, 250);
     if (cancelBtn) cancelBtn.disabled = false;
-    if (progress) progress.hidden = false;
+    const split = separateWasmLoad("pdf", {
+      host: runBtn!.closest<HTMLElement>(".ds-action-row"),
+      label: strings.preparing,
+      alreadyReady: pdfModuleReady(),
+      showFileWork(visible) {
+        setFileProgressVisible(progress, visible);
+        if (visible) paint();
+      },
+    });
     try {
-      const outputs = await organizePdf(bytes, buildPlans(pages, groups), ctrl.signal);
+      const outputs = await organizePdf(bytes, buildPlans(pages, groups), ctrl.signal, split.onModuleReady);
       const names = outputNames(file.name, groups);
       results = outputs.map((out, i) => ({
         name: names[i],
@@ -521,6 +544,7 @@ function init() {
       operation.complete();
       revealOutput(resultPanel);
     } catch (e) {
+      if (engineLost(e)) split.drop();
       if (ctrl.signal.aborted || (e instanceof WasmError && e.code === "aborted")) {
         operation.cancel();
         showNote(strings.canceled);
@@ -530,6 +554,7 @@ function init() {
         showError(localizeResourceError(e, strings) ?? (message ? `${strings.errorBuild} (${message})` : strings.errorBuild));
       }
     } finally {
+      split.finish();
       clearInterval(timer);
       if (progress) progress.hidden = true;
       job = null;

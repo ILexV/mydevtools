@@ -39,7 +39,7 @@
   "RawHint": "RSA パディングは RSA 鍵に、ECDSA エンコードは ECDSA 鍵に適用されます。Ed25519 はファイル自体に署名し（最大 128 MiB）、ハッシュは無視されます。",
   "SignButton": "ファイルに署名",
   "ProgressTitle": "ファイルのハッシュを計算中…",
-  "ProgressLabel": "{0} / {1} · {2}/s",
+  "ProgressLabel": "{0} / {1} · {2}/s · {3}",
   "Cancel": "キャンセル",
   "Canceled": "キャンセルしました。",
   "ResultTitle": "結果",

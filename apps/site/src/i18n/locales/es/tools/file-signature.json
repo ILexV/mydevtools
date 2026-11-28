@@ -39,7 +39,7 @@
   "RawHint": "El relleno RSA se aplica a claves RSA y la codificación ECDSA a claves ECDSA. Ed25519 firma el propio archivo (hasta 128 MiB) e ignora el hash.",
   "SignButton": "Firmar archivo",
   "ProgressTitle": "Calculando el hash del archivo…",
-  "ProgressLabel": "{0} / {1} · {2}/s",
+  "ProgressLabel": "{0} / {1} · {2}/s · {3}",
   "Cancel": "Cancelar",
   "Canceled": "Cancelado.",
   "ResultTitle": "Resultado",

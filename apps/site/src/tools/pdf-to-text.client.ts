@@ -15,11 +15,13 @@
  * characters, picker when several), Copy / Download TXT, is revealed on
  * mobile (`revealOutput`) and the summary is announced politely.
  */
-import { extractText } from "@/scripts/wasm/pdf-client";
+import { readBlobBytes } from "@/scripts/blob-chunks";
+import { extractText, pdfModuleReady } from "@/scripts/wasm/pdf-client";
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
-import { announce, bindDropzone, copyWithFeedback, revealOutput, withPreparing } from "@/scripts/tool-ui";
-import { formatBytes, formatPlural, formatString, progressPercent } from "@/lib/format";
+import { announce, bindDropzone, copyWithFeedback, engineLost, revealOutput, separateWasmLoad, setFileProgressVisible } from "@/scripts/tool-ui";
+import { formatBytes, formatPlural, formatString } from "@/lib/format";
+import { paintByteJob } from "@/tools/byte-job-progress";
 import { classifyPdfError, countExtractedPages, isPdfFile, previewText, textFileName } from "@/tools/pdf-files";
 import { appendMeta, badge, buildFileRow, downloadLink, iconButton, PDF_ICONS, spinner } from "@/tools/pdf-file-ui";
 
@@ -38,7 +40,10 @@ interface Strings {
   /** `Common_Preparing` — first-run WASM load feedback. */
   preparing?: string;
   processingFailed: string;
+  jobProgress: string;
   memoryExhausted: string;
+  storageQuota: string;
+  resourceExhausted: string;
   invalidFormat: string;
   corruptInput: string;
   lang: string;
@@ -140,15 +145,9 @@ function init() {
     if (extractLabel) extractLabel.textContent = on ? strings.processing : strings.extract;
     zone!.setAttribute("aria-disabled", String(on));
     input!.disabled = on;
-    if (progress) progress.hidden = !on;
+    if (on) setFileProgressVisible(progress, true);
+    else if (progress) progress.hidden = true;
     if (cancelBtn) cancelBtn.disabled = false;
-  }
-
-  function setProgress(done: number, total: number, current: string) {
-    const pct = progressPercent(done, total);
-    if (progressFill) progressFill.style.width = `${pct}%`;
-    progressBar?.setAttribute("aria-valuenow", String(Math.round(pct)));
-    if (progressLabel) progressLabel.textContent = current ? `${done} / ${total} · ${current}` : `${done} / ${total}`;
   }
 
   function render() {
@@ -272,37 +271,72 @@ function init() {
     activeOperation = operation;
     setBusy(true);
     const errors: string[] = [];
-    let done = 0;
-    setProgress(0, queue.length, queue[0]?.file.name ?? "");
+    const started = performance.now();
+    const totalBytes = queue.reduce((sum, item) => sum + item.file.size, 0);
+    let shownBytes = 0;
+    let opaque = false;
+    const paint = () => paintByteJob(
+      progressBar, progressFill, progressLabel, strings.jobProgress, strings.processing,
+      shownBytes, totalBytes, performance.now() - started, opaque,
+    );
+    paint();
+    const timer = setInterval(paint, 250);
 
+    try {
     for (const item of queue) {
       if (ctrl.signal.aborted) break;
       if (!files.includes(item)) continue;
       item.processing = true;
       item.error = null;
       render();
-      setProgress(done, queue.length, item.file.name);
+      opaque = false;
+      const base = shownBytes;
       try {
-        const bytes = new Uint8Array(await item.file.arrayBuffer());
-        const text = await withPreparing("pdf", extractText(bytes, ctrl.signal), {
+        const bytes = await readBlobBytes(item.file, {
+          signal: ctrl.signal,
+          onProgress: (loaded) => {
+            shownBytes = base + loaded;
+            paint();
+          },
+        });
+        shownBytes = base + item.file.size;
+        opaque = true;
+        const split = separateWasmLoad("pdf", {
           host: extract.closest<HTMLElement>(".ds-action-row"),
           label: strings.preparing,
+          alreadyReady: pdfModuleReady(),
+          showFileWork(visible) {
+            setFileProgressVisible(progress, visible);
+            if (visible) paint();
+          },
         });
+        let text: string;
+        try {
+          text = await extractText(bytes, ctrl.signal, split.onModuleReady);
+        } catch (e) {
+          if (engineLost(e)) split.drop();
+          throw e;
+        } finally {
+          split.finish();
+        }
         item.url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
         item.text = text;
         previewItem = item; // Preview the newest result.
       } catch (e) {
-        if (e instanceof WasmError && e.code === "aborted") {
+        if (ctrl.signal.aborted || (e instanceof WasmError && e.code === "aborted") || (e instanceof DOMException && e.name === "AbortError")) {
           // Cancelled mid-file: the row goes back to "ready".
           item.processing = false;
           break;
         }
         item.error = errorMessage(e, item.file.name);
         errors.push(item.error);
+        shownBytes = base + item.file.size;
       }
       item.processing = false;
-      done++;
-      setProgress(done, queue.length, "");
+      opaque = false;
+    }
+    } finally {
+      clearInterval(timer);
     }
 
     job = null;

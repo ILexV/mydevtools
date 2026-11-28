@@ -69,6 +69,7 @@ self.addEventListener("message", async (ev: MessageEvent<FileSignatureRequest>) 
   const req = ev.data;
   try {
     await ensureReady();
+    (self as DedicatedWorkerGlobalScope).postMessage({ id: req.id, type: "module-ready" });
     post({ id: req.id, ok: true, ...(await run(req)) });
   } catch (e) {
     const { code, message } = classifyWorkerError(e);

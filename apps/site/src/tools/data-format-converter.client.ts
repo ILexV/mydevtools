@@ -1,6 +1,8 @@
 import { bindDropzone, setDropzoneHasFile } from "@/scripts/tool-ui";
 import { createExplorerTable, type ExplorerTable } from "@/scripts/explorer-table";
-import { formatMs, formatString, progressPercent } from "@/lib/format";
+import { formatString, progressPercent } from "@/lib/format";
+import { formatByteJob, formatCountJob } from "@/lib/job-status";
+import { classifyWorkerError } from "@/scripts/wasm/worker-protocol";
 import { saveStreamedFile } from "@/scripts/stream-save";
 import type { DataEncoding, DataFormat, EngineProgress, LocalDataEngine, TableInfo } from "@/tools/data-engine";
 import type * as DataEngineModule from "@/tools/data-engine";
@@ -53,17 +55,37 @@ async function initConverter(): Promise<void> {
       errorBox.hidden = false;
       return;
     }
-    errorBox.textContent = formatString(strings.Error, error instanceof Error ? error.message : String(error));
+    const kind = classifyWorkerError(error).code;
+    if (kind === "memory-exhausted") errorBox.textContent = strings.MemoryExhausted;
+    else if (kind === "storage-quota") errorBox.textContent = strings.StorageQuota;
+    else if (kind === "resource-exhausted") errorBox.textContent = strings.ResourceExhausted;
+    else errorBox.textContent = formatString(strings.Error, error instanceof Error ? error.message : String(error));
     errorBox.hidden = false;
   }
 
-  function updateProgress(info: EngineProgress): void {
-    if (disposed) return;
+  function phaseState(phase: EngineProgress["phase"]): string {
+    if (phase === "loading") return strings.Loading;
+    if (phase === "importing") return strings.Importing;
+    return strings.Converting;
+  }
+
+  function paintProgress(info: EngineProgress): void {
     const percent = progressPercent(info.processed, info.total);
     if (info.total > 0) bar.setAttribute("aria-valuenow", String(percent));
     else bar.removeAttribute("aria-valuenow");
     fill.style.width = `${percent}%`;
-    label.textContent = `${info.phase === "loading" ? strings.Loading : info.phase === "importing" ? strings.Importing : strings.Converting} · ${formatString(strings.Elapsed, formatMs(info.elapsedMs))}`;
+    const state = phaseState(info.phase);
+    const bytes = info.phase === "loading" || info.phase === "importing";
+    label.textContent = bytes
+      ? formatByteJob(strings.JobProgress, state, info.processed, info.total, info.elapsedMs).text
+      : formatCountJob(strings.JobProgress, state, info.processed, info.total, info.elapsedMs, (value) => Math.round(value).toLocaleString(strings.Lang)).text;
+  }
+
+  let lastProgress: EngineProgress | null = null;
+  function updateProgress(info: EngineProgress): void {
+    if (disposed) return;
+    lastProgress = info;
+    paintProgress(info);
   }
 
   function setBusy(next: boolean): void {
@@ -96,8 +118,10 @@ async function initConverter(): Promise<void> {
     setBusy(true);
     errorBox.hidden = true;
     const started = performance.now();
+    lastProgress = null;
     const timer = window.setInterval(() => {
-      label.textContent = formatString(strings.Elapsed, formatMs(performance.now() - started));
+      if (!lastProgress) return;
+      paintProgress({ ...lastProgress, elapsedMs: performance.now() - started });
     }, 250);
     try {
       await action(abort.signal);

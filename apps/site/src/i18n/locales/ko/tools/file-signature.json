@@ -39,7 +39,7 @@
   "RawHint": "RSA 패딩은 RSA 키에, ECDSA 인코딩은 ECDSA 키에 적용됩니다. Ed25519는 파일 자체에 서명하며(최대 128 MiB) 해시를 무시합니다.",
   "SignButton": "파일 서명",
   "ProgressTitle": "파일 해시 계산 중…",
-  "ProgressLabel": "{0} / {1} · {2}/s",
+  "ProgressLabel": "{0} / {1} · {2}/s · {3}",
   "Cancel": "취소",
   "Canceled": "취소되었습니다.",
   "ResultTitle": "결과",

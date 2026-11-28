@@ -11,12 +11,15 @@
 import type { ToolId } from "@/scripts/analytics/events";
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { formatBytes, formatString, progressPercent } from "@/lib/format";
+import { formatByteJob } from "@/lib/job-status";
 import {
   bindDropzone,
   bindLoadExample,
   copyWithFeedback,
   revealOutput,
+  separateWasmLoad,
   setFieldValue,
+  setFileProgressVisible,
   startPreparing,
   syncEmptyState,
 } from "@/scripts/tool-ui";
@@ -51,7 +54,10 @@ export interface EncodingToolStrings {
   errCopyFailed: string;
   error: string;
   processingFailed: string;
+  jobProgress: string;
   memoryExhausted: string;
+  storageQuota: string;
+  resourceExhausted: string;
   invalidFormat: string;
   corruptInput: string;
   fileSizeLimitEncode?: string;
@@ -210,10 +216,16 @@ export function initEncodingTool(config: EncodingToolConfig): void {
   }
 
   function setProgress(visible: boolean) {
-    if (progress) progress.hidden = !visible;
+    setFileProgressVisible(progress, visible);
     if (progressFill) progressFill.style.width = "0%";
     progressBar?.setAttribute("aria-valuenow", "0");
     if (progressLabel) progressLabel.textContent = visible ? strings.fileProgressTitle : "";
+  }
+
+  /** Job finished: hide Cancel as well as the byte line. */
+  function hideProgress(): void {
+    setProgress(false);
+    if (progress) progress.hidden = true;
   }
 
   function onProgress({ processed, total, elapsedMs }: { processed: number; total: number; elapsedMs: number }) {
@@ -221,8 +233,7 @@ export function initEncodingTool(config: EncodingToolConfig): void {
     if (progressFill) progressFill.style.width = `${pct}%`;
     progressBar?.setAttribute("aria-valuenow", String(Math.round(pct)));
     if (progressLabel) {
-      const speed = elapsedMs > 0 ? (processed / elapsedMs) * 1000 : 0;
-      progressLabel.textContent = `${pct.toFixed(1)}% · ${formatBytes(processed)} / ${formatBytes(total)} · ${formatBytes(speed)}/s`;
+      progressLabel.textContent = formatByteJob(strings.jobProgress, strings.fileProgressTitle, processed, total, elapsedMs).text;
     }
   }
 
@@ -315,19 +326,26 @@ export function initEncodingTool(config: EncodingToolConfig): void {
     const options = config.readOptions(root!);
     abortController = new AbortController();
     setBusy(true, encodeBtn);
-    const prepared = prepare();
+    let finishPrep = (): void => {};
     let shown = false;
     let operation: ToolOperation | null = null;
     try {
       if (currentFile) {
         if (tooLarge(config.encodeLimit, strings.fileSizeLimitEncode, currentFile.size)) return;
+        const split = separateWasmLoad("encoding:worker", {
+          everyTime: true,
+          host: actionRow,
+          label: strings.preparing,
+          showFileWork(visible) { setProgress(visible); },
+        });
+        finishPrep = split.finish;
         operation = startToolOperation(config.toolId);
         activeOperation = operation;
-        setProgress(true);
         const result = await encodeFile(options, currentFile, {
           signal: abortController.signal,
+          onModuleReady: split.onModuleReady,
           onProgress: (info) => {
-            prepared();
+            split.onModuleReady();
             onProgress(info);
           },
         });
@@ -336,6 +354,8 @@ export function initEncodingTool(config: EncodingToolConfig): void {
         setStats(full.length, currentFile.size);
         setLastDownload({ blob: new Blob([full], { type: "text/plain" }), name: outputFileName(currentFile.name, config.ext) });
       } else {
+        const done = prepare();
+        finishPrep = done;
         const bytes = await textToBytes(inputArea.value, options.charset);
         if (tooLarge(config.encodeLimit, strings.fileSizeLimitEncode, bytes.length)) return;
         operation = startToolOperation(config.toolId);
@@ -357,9 +377,9 @@ export function initEncodingTool(config: EncodingToolConfig): void {
       }
       handleError(e);
     } finally {
-      prepared();
+      finishPrep();
       if (shown) revealOutput(outputPanel);
-      setProgress(false);
+      hideProgress();
       setBusy(false);
       abortController = null;
       if (activeOperation === operation) activeOperation = null;
@@ -371,19 +391,26 @@ export function initEncodingTool(config: EncodingToolConfig): void {
     const options = config.readOptions(root!);
     abortController = new AbortController();
     setBusy(true, decodeBtn);
-    const prepared = prepare();
+    let finishPrep = (): void => {};
     let shown = false;
     let operation: ToolOperation | null = null;
     try {
       if (currentFile) {
         if (tooLarge(config.decodeLimit, strings.fileSizeLimitDecode, currentFile.size)) return;
+        const split = separateWasmLoad("encoding:worker", {
+          everyTime: true,
+          host: actionRow,
+          label: strings.preparing,
+          showFileWork(visible) { setProgress(visible); },
+        });
+        finishPrep = split.finish;
         operation = startToolOperation(config.toolId);
         activeOperation = operation;
-        setProgress(true);
         const result = await decodeFile(options, currentFile, {
           signal: abortController.signal,
+          onModuleReady: split.onModuleReady,
           onProgress: (info) => {
-            prepared();
+            split.onModuleReady();
             onProgress(info);
           },
         });
@@ -393,6 +420,8 @@ export function initEncodingTool(config: EncodingToolConfig): void {
         setStats(currentFile.size, bytes.length);
         setLastDownload({ blob: new Blob([new Uint8Array(bytes)], { type: "application/octet-stream" }), name: binName });
       } else {
+        const done = prepare();
+        finishPrep = done;
         const encoded = inputArea.value;
         if (tooLarge(config.decodeLimit, strings.fileSizeLimitDecode, encoded.length)) return;
         operation = startToolOperation(config.toolId);
@@ -415,9 +444,9 @@ export function initEncodingTool(config: EncodingToolConfig): void {
       }
       handleError(e);
     } finally {
-      prepared();
+      finishPrep();
       if (shown) revealOutput(outputPanel);
-      setProgress(false);
+      hideProgress();
       setBusy(false);
       abortController = null;
       if (activeOperation === operation) activeOperation = null;

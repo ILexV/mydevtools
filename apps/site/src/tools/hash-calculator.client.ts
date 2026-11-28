@@ -16,7 +16,7 @@
  * algorithms it needs.
  */
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
-import { hashText, hashFile, type ProgressInfo } from "@/scripts/wasm/hash-client";
+import { hashFile, hashModuleReady, hashText, type ProgressInfo } from "@/scripts/wasm/hash-client";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
 import { HASH_ALGORITHMS, DEFAULT_HASH_ALGORITHMS } from "@/tools/hash-algorithms";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
@@ -33,9 +33,9 @@ import {
   copyWithFeedback,
   prepareCopyButton,
   revealOutput,
+  separateWasmLoad,
   setFieldValue,
   setLiveText,
-  startPreparing,
   syncEmptyState,
 } from "@/scripts/tool-ui";
 
@@ -67,6 +67,8 @@ interface Strings {
   statusError: string;
   processingError: string;
   memoryExhausted: string;
+  storageQuota: string;
+  resourceExhausted: string;
   invalidFormat: string;
   corruptInput: string;
   progressStats: string;
@@ -639,15 +641,20 @@ function init() {
     let total = groups.reduce((sum, group) => sum + (group.bytes ?? 0), 0);
     let processedBytes = 0;
     const start = performance.now();
-    if (progress) progress.hidden = false;
-    if (progressBar) {
-      progressBar.hidden = false;
-      progressBar.classList.toggle("is-indeterminate", files.length === 0);
-    }
-    updateProgress(0, total, 0);
-    const prepared = startPreparing("hash", {
+    const split = separateWasmLoad("hash", {
       host: calcBtn?.closest<HTMLElement>(".ds-action-row"),
       label: strings.preparing,
+      alreadyReady: hashModuleReady(),
+      showFileWork(visible) {
+        if (!progress) return;
+        progress.hidden = !visible;
+        if (!visible) return;
+        if (progressBar) {
+          progressBar.hidden = false;
+          progressBar.classList.toggle("is-indeterminate", files.length === 0);
+        }
+        updateProgress(processedBytes, total, performance.now() - start);
+      },
     });
     try {
       for (let index = 0; index < groups.length; index++) {
@@ -664,14 +671,14 @@ function init() {
         try {
           const onProgress = (info: ProgressInfo) => {
             if (generation !== run) return;
-            prepared();
+            split.onModuleReady();
             group.bytes = info.total;
             if (group.source === "text") total = info.total;
             fileProcessed = info.processed;
             progressBar?.classList.remove("is-indeterminate");
             updateProgress(processedBytes + info.processed, total, performance.now() - start);
           };
-          const options = { signal: controller.signal, onProgress };
+          const options = { signal: controller.signal, onProgress, onModuleReady: split.onModuleReady };
           group.hashes = files.length
             ? await hashFile(files[index], algos, options)
             : await hashText(algos, text, options);
@@ -680,6 +687,8 @@ function init() {
           fileProcessed = group.bytes ?? 0;
         } catch (error) {
           if (generation !== run) return;
+          // hash-client terminates the worker on every failure, including a bad algorithm.
+          split.drop();
           if (error instanceof WasmError && error.code === "aborted") {
             group.status = "canceled";
           } else {
@@ -690,7 +699,6 @@ function init() {
         }
         group.elapsedMs = performance.now() - fileStart;
         processedBytes += fileProcessed;
-        prepared();
         renderResult(group, index);
         renderComparison();
         updateProgress(processedBytes, total, performance.now() - start);
@@ -703,7 +711,7 @@ function init() {
       if (generation === run && !controller.signal.aborted) operation.fail("processing_error");
       throw error;
     } finally {
-      prepared();
+      split.finish();
       if (generation === run) {
         if (progressBar) progressBar.hidden = true;
         setBusy(false);

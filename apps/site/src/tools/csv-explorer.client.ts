@@ -2,7 +2,7 @@ import { startToolOperation, type ToolOperation } from "@/scripts/analytics/inst
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
 import { createExplorerTable, type ExplorerColumn, type ExplorerTable } from "@/scripts/explorer-table";
 import { saveWorkerStreamedFile, StreamSaveError } from "@/scripts/stream-save";
-import { localizeResourceError } from "@/scripts/wasm/worker-protocol";
+import { localizeResourceError, localizeResourceLimit } from "@/scripts/wasm/worker-protocol";
 import { bindDropzone, setDropzoneHasFile, syncEmptyState } from "@/scripts/tool-ui";
 import { CSV_MAX_EXPORT_BYTES, type CsvFilter, type CsvFilterOperator } from "@/tools/csv-explorer";
 import {
@@ -52,6 +52,8 @@ interface Strings {
   ErrorSave: string;
   ErrorFallbackTooLarge: string;
   MemoryExhausted: string;
+  StorageQuota: string;
+  ResourceExhausted: string;
   InvalidFormat: string;
   CorruptInput: string;
   DelimiterComma: string;
@@ -206,6 +208,14 @@ function init(): void {
   }
 
   function localizedError(error: unknown): string {
+    const limit = localizeResourceLimit(error, {
+      memoryExhausted: strings.MemoryExhausted,
+      storageQuota: strings.StorageQuota,
+      resourceExhausted: strings.ResourceExhausted,
+      invalidFormat: strings.InvalidFormat,
+      corruptInput: strings.CorruptInput,
+    });
+    if (limit) return limit;
     switch (errorCode(error)) {
       case "invalid-encoding": return strings.ErrorEncoding;
       case "malformed-csv": return strings.ErrorMalformed;
@@ -234,6 +244,8 @@ function init(): void {
       default:
         return localizeResourceError(error, {
           memoryExhausted: strings.MemoryExhausted,
+          storageQuota: strings.StorageQuota,
+          resourceExhausted: strings.ResourceExhausted,
           invalidFormat: strings.InvalidFormat,
           corruptInput: strings.CorruptInput,
         }) ?? strings.ErrorGeneric;

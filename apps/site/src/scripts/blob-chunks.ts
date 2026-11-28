@@ -11,6 +11,36 @@ export interface BlobChunkOptions {
   signal?: AbortSignal;
 }
 
+export interface ReadBlobBytesOptions {
+  /** Abort before the next slice. The partial buffer is discarded. */
+  signal?: AbortSignal;
+  /** Called after each slice with bytes copied so far and the blob size. */
+  onProgress?: (loaded: number, total: number) => void;
+  /** Slice size. Default 1 MiB, matching the other file workers. */
+  chunkBytes?: number;
+}
+
+/**
+ * Read a whole blob into one buffer while reporting bytes. For tools that
+ * must hold the file (PDF) this still shows progress and can stop before
+ * the WASM call. Allocation failure propagates so the page can say the
+ * browser ran out of memory.
+ */
+export async function readBlobBytes(blob: Blob, options: ReadBlobBytesOptions = {}): Promise<Uint8Array> {
+  const total = blob.size;
+  options.onProgress?.(0, total);
+  if (total === 0) return new Uint8Array();
+  const out = new Uint8Array(total);
+  for await (const chunk of readBlobChunks(blob, {
+    chunkBytes: options.chunkBytes ?? 1024 * 1024,
+    signal: options.signal,
+  })) {
+    out.set(chunk.bytes, chunk.offset);
+    options.onProgress?.(chunk.end, total);
+  }
+  return out;
+}
+
 /**
  * Read a Blob sequentially with one slice in flight. Consumers control
  * backpressure by awaiting each iteration; abort is checked around every read.

@@ -17,11 +17,12 @@
  * image or damaged" under the row, Resize hint switched to that error) — never
  * the raw decoder text and never a contradicting "Choose an image first".
  */
-import { convertImage, resizeImage } from "@/scripts/wasm/image-tools-client";
+import { convertImage, imageModuleReady, resizeImage } from "@/scripts/wasm/image-tools-client";
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
-import { bindDropzone, revealOutput, setDropzoneHasFile, syncEmptyState, withPreparing } from "@/scripts/tool-ui";
+import { bindDropzone, engineLost, revealOutput, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible, syncEmptyState } from "@/scripts/tool-ui";
 import { formatBytes } from "@/lib/format";
+import { startWallClockJob } from "@/lib/job-status";
 import { bindImageCompare } from "@/scripts/image-compare";
 import {
   guessResizeFormat,
@@ -44,7 +45,10 @@ interface Strings {
   errorTooLarge: string;
   errorResizeFailed: string;
   errorDamaged: string;
+  jobProgress: string;
   memoryExhausted: string;
+  storageQuota: string;
+  resourceExhausted: string;
   invalidFormat: string;
   corruptInput: string;
   /** `Common_Preparing` — first-run WASM load feedback. */
@@ -109,6 +113,7 @@ function init() {
   let resultUrl: string | null = null;
   let resultName: string | null = null;
   let job: AbortController | null = null;
+  let stopClock: (() => void) | null = null;
   let activeOperation: ToolOperation | null = null;
 
   function showError(msg: string, detail?: string) {
@@ -151,10 +156,25 @@ function init() {
     actionBtn!.disabled = busy || !currentFile || originalWidth === 0;
     actionBtn!.setAttribute("aria-busy", String(busy));
     if (resizeLabel) resizeLabel.textContent = busy ? strings!.resizing : strings!.resize;
-    progressEl!.hidden = !busy;
+    if (!busy) progressEl!.hidden = true;
     zone!.setAttribute("aria-disabled", String(busy));
     input!.disabled = busy;
     if (clearBtn) clearBtn.disabled = busy;
+    if (!busy) {
+      stopClock?.();
+      stopClock = null;
+    }
+  }
+
+  /** File byte line. Hidden while the image module is still compiling. */
+  function showFileLine() {
+    setFileProgressVisible(progressEl, true);
+    if (stopClock || !currentFile || !strings) return;
+    const label = progressEl!.querySelector<HTMLElement>(".ds-progress-label");
+    if (!label) return;
+    stopClock = startWallClockJob(strings.jobProgress, strings.resizing, currentFile.size, (text) => {
+      label.textContent = text;
+    });
   }
 
   function clearSelection() {
@@ -287,12 +307,18 @@ function init() {
     job = ctrl;
     activeOperation = operation;
     setBusy(true);
+    const split = separateWasmLoad("image_tools", {
+      host: actionBtn!.closest<HTMLElement>(".ds-action-row"),
+      label: strings!.preparing,
+      alreadyReady: imageModuleReady(),
+      showFileWork(visible) {
+        if (visible) showFileLine();
+        else setFileProgressVisible(progressEl, false);
+      },
+    });
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const { bytes: resultBytes } = await withPreparing("image_tools", resizeImage(bytes, width, height, format, ctrl.signal), {
-        host: actionBtn!.closest<HTMLElement>(".ds-action-row"),
-        label: strings!.preparing,
-      });
+      const { bytes: resultBytes } = await resizeImage(bytes, width, height, format, ctrl.signal, split.onModuleReady);
       if (ctrl.signal.aborted || currentFile !== file) return;
 
       const blob = new Blob([resultBytes as BlobPart], { type: mimeFor(format) });
@@ -307,6 +333,7 @@ function init() {
       revealOutput(outputEl);
       operation.complete();
     } catch (e) {
+      if (engineLost(e)) split.drop();
       if (ctrl.signal.aborted || (e instanceof WasmError && e.code === "aborted")) return;
       operation.fail(
         e instanceof WasmError && (e.code === "worker-failed" || e.code === "init-failed")
@@ -321,6 +348,7 @@ function init() {
       else if (resourceError) showError(resourceError);
       else showError(strings!.errorResizeFailed, detail);
     } finally {
+      split.finish();
       if (job === ctrl) job = null;
       if (activeOperation === operation) activeOperation = null;
       setBusy(false);

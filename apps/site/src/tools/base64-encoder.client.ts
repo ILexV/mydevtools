@@ -9,6 +9,7 @@
  */
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { formatBytes, formatString, progressPercent } from "@/lib/format";
+import { formatByteJob } from "@/lib/job-status";
 import {
   bindDropzone,
   bindLoadExample,
@@ -29,6 +30,7 @@ interface Strings {
   copied: string;
   copyFailed?: string;
   fileProgressTitle: string;
+  jobProgress: string;
   imageDetected: string;
   binaryDetected: string;
   binaryDownloadHint: string;
@@ -49,6 +51,8 @@ interface Strings {
   error: string;
   processingFailed: string;
   memoryExhausted: string;
+  storageQuota: string;
+  resourceExhausted: string;
   invalidFormat: string;
   corruptInput: string;
   /** `Common_Preparing` — first-run WASM load feedback. */
@@ -240,8 +244,7 @@ function init() {
     if (progressFill) progressFill.style.width = `${pct}%`;
     progressBar?.setAttribute("aria-valuenow", String(Math.round(pct)));
     if (progressLabel) {
-      const speed = elapsedMs > 0 ? (processed / elapsedMs) * 1000 : 0;
-      progressLabel.textContent = `${pct.toFixed(1)}% · ${formatBytes(processed)} / ${formatBytes(total)} · ${formatBytes(speed)}/s`;
+      progressLabel.textContent = formatByteJob(strings.jobProgress, strings.fileProgressTitle, processed, total, elapsedMs).text;
     }
   }
 

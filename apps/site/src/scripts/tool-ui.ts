@@ -448,12 +448,19 @@ export function revealOutput(target: HTMLElement | null | undefined): void {
 const warmEngines = new Set<string>();
 
 export interface PreparingOptions {
-  /** Element the indicator is appended to (action row, output panel). */
+  /** Element the indicator is appended to (action row, output panel). Must stay visible. */
   host: HTMLElement | null | undefined;
   /** Localized "Preparing…" (`Common_Preparing`, passed through the tool's JSON island). */
   label: string | null | undefined;
   /** Show only after this many ms (default 300) — fast loads show nothing. */
   delay?: number;
+  /** Show even when this key already ran. The benchmark and one-shot workers compile again each time. */
+  everyTime?: boolean;
+  /**
+   * When false, `done()` only removes the indicator. `separateWasmLoad` marks the
+   * engine warm from module-ready, not from cancel or a failed init.
+   */
+  markWarm?: boolean;
 }
 
 /**
@@ -466,9 +473,30 @@ export interface PreparingOptions {
  * answered (result, error, first progress tick); it removes the indicator and
  * marks the engine warm, so later runs never show it. Idempotent.
  */
-export function startPreparing(engine: string, { host, label, delay = 300 }: PreparingOptions): () => void {
-  if (warmEngines.has(engine) || !host || !label) {
-    return () => { warmEngines.add(engine); };
+/** Remember a compiled engine, or forget it after the worker that held it was discarded. */
+export function markEngineWarm(engine: string): void {
+  warmEngines.add(engine);
+}
+
+export function forgetEngine(engine: string): void {
+  warmEngines.delete(engine);
+}
+
+/**
+ * True when the failure discarded the worker (cancel, crash, init, memory, quota).
+ * A format error keeps the compiled module, so the next file can skip Preparing.
+ */
+export function engineLost(error: unknown): boolean {
+  if (typeof DOMException !== "undefined" && error instanceof DOMException && error.name === "AbortError") return true;
+  if (!error || typeof error !== "object" || !("code" in error)) return false;
+  const code = String((error as { code: unknown }).code);
+  return code === "aborted" || code === "worker-failed" || code === "init-failed"
+    || code === "memory-exhausted" || code === "storage-quota" || code === "resource-exhausted";
+}
+
+export function startPreparing(engine: string, { host, label, delay = 300, everyTime = false, markWarm = true }: PreparingOptions): () => void {
+  if ((!everyTime && warmEngines.has(engine)) || !host || !label) {
+    return () => { if (markWarm) warmEngines.add(engine); };
   }
   let el: HTMLElement | null = null;
   let finished = false;
@@ -495,7 +523,7 @@ export function startPreparing(engine: string, { host, label, delay = 300 }: Pre
   return () => {
     if (finished) return;
     finished = true;
-    warmEngines.add(engine);
+    if (markWarm) warmEngines.add(engine);
     window.clearTimeout(timer);
     if (el) host.classList.remove("is-preparing");
     el?.remove();
@@ -514,4 +542,82 @@ export async function withPreparing<T>(engine: string, work: Promise<T>, options
   } finally {
     done();
   }
+}
+
+/**
+ * Show or hide the file byte line inside a progress block.
+ * Hiding the line keeps a Cancel button in `.ds-progress-head` clickable:
+ * the bar and the status label go away, the block stays. A block with no
+ * cancel is hidden entirely. When the job ends, set `block.hidden = true`.
+ */
+export function setFileProgressVisible(block: HTMLElement | null | undefined, visible: boolean): void {
+  if (!block) return;
+  const bar = block.querySelector<HTMLElement>(":scope > .ds-progress");
+  const label = block.querySelector<HTMLElement>(":scope > .ds-progress-label");
+  if (visible) {
+    block.hidden = false;
+    if (bar) bar.hidden = false;
+    if (label) label.hidden = false;
+    return;
+  }
+  if (bar) bar.hidden = true;
+  if (label) label.hidden = true;
+  block.hidden = block.querySelector(":scope > .ds-progress-head button") === null;
+}
+
+export interface SeparateWasmLoadOptions extends PreparingOptions {
+  /**
+   * Show or hide the file byte/speed line. Called immediately, then again from
+   * `onModuleReady` when the module was still cold. Not called for tools that
+   * have no file line (QR decode uses Preparing, then its own "Loading…").
+   */
+  showFileWork?: (visible: boolean) => void;
+  /**
+   * Live worker already compiled WASM (`JobWorker.moduleReady()`). False forces
+   * the load indicator even if this page key was marked warm by a worker that
+   * has since been terminated.
+   */
+  alreadyReady?: boolean;
+}
+
+export interface WasmLoadSplit {
+  /** Pass to `JobWorker.run`. Ends Preparing and reveals the file line. Idempotent. */
+  onModuleReady: () => void;
+  /** Always call in `finally`, including when the worker never posts module-ready. */
+  finish: () => void;
+  /** Call when cancel or a crash discarded the worker, so the next run can show Preparing again. */
+  drop: () => void;
+}
+
+/**
+ * Split WASM module load from file processing. While the module is cold the
+ * only status is Preparing (after `delay`). The file byte line starts when the
+ * worker posts `module-ready`, or immediately when `alreadyReady` is set.
+ * `everyTime` is for a fresh worker on every measurement (compression benchmark,
+ * encoding file, AEAD): each run may download again, and a fast compile still
+ * stays silent because of the delay.
+ */
+export function separateWasmLoad(engine: string, options: SeparateWasmLoadOptions): WasmLoadSplit {
+  if (options.alreadyReady === true && !options.everyTime) markEngineWarm(engine);
+  const forceCold = options.everyTime === true || options.alreadyReady === false;
+  const cold = forceCold || !warmEngines.has(engine);
+  options.showFileWork?.(!cold);
+  const done = startPreparing(engine, { ...options, everyTime: forceCold || options.everyTime === true, markWarm: false });
+  let revealed = !cold;
+  return {
+    onModuleReady() {
+      if (!options.everyTime) markEngineWarm(engine);
+      if (!revealed) {
+        revealed = true;
+        options.showFileWork?.(true);
+      }
+      done();
+    },
+    finish() {
+      done();
+    },
+    drop() {
+      forgetEngine(engine);
+    },
+  };
 }

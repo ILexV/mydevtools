@@ -39,7 +39,7 @@
   "RawHint": "RSA-Padding gilt für RSA-Schlüssel, ECDSA-Kodierung für ECDSA-Schlüssel. Ed25519 signiert die Datei selbst (bis 128 MiB) und ignoriert den Hash.",
   "SignButton": "Datei signieren",
   "ProgressTitle": "Datei wird gehasht…",
-  "ProgressLabel": "{0} / {1} · {2}/s",
+  "ProgressLabel": "{0} / {1} · {2}/s · {3}",
   "Cancel": "Abbrechen",
   "Canceled": "Abgebrochen.",
   "ResultTitle": "Ergebnis",

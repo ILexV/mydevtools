@@ -5,9 +5,9 @@
  */
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { createExplorerTable, type ExplorerTable } from "@/scripts/explorer-table";
-import { bindDropzone, setDropzoneHasFile, syncEmptyState } from "@/scripts/tool-ui";
+import { bindDropzone, engineLost, forgetEngine, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible, syncEmptyState } from "@/scripts/tool-ui";
 import { saveWorkerStreamedFile, StreamSaveError } from "@/scripts/stream-save";
-import { localizeResourceError } from "@/scripts/wasm/worker-protocol";
+import { localizeResourceError, localizeResourceLimit } from "@/scripts/wasm/worker-protocol";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
 import { ZIP_METHOD_NAMES } from "@/tools/archive-format";
 import type { ArchiveCreateFormat, ArchiveRow, ArchiveSummary, ExtractSummary, ExtractTarget, SelectionSummary } from "@/tools/archive-explorer-protocol";
@@ -23,6 +23,11 @@ const CREATE_LEVELS: Readonly<Record<ArchiveCreateFormat, [number, number, numbe
   "tar.gz": [1, 9, 6],
   "tar.zst": [1, 19, 3],
 };
+
+/** Compressed containers compile the codec module. A plain ZIP or TAR listing does not. */
+function archiveLikelyLoadsWasm(name: string): boolean {
+  return /\.(?:t?gz|gzip|tar\.gz|tar\.gzip|br|zst|zstd|tzst|tar\.zst|tar\.zstd)$/i.test(name);
+}
 
 /** Worker and page error codes with their message keys. */
 const ERROR_KEYS: Readonly<Record<string, string>> = {
@@ -143,6 +148,14 @@ function init(): void {
   }
 
   function localizedError(error: unknown): string {
+    const limit = localizeResourceLimit(error, {
+      memoryExhausted: strings.MemoryExhausted,
+      storageQuota: strings.StorageQuota,
+      resourceExhausted: strings.ResourceExhausted,
+      invalidFormat: strings.InvalidFormat,
+      corruptInput: strings.CorruptInput,
+    });
+    if (limit) return limit;
     const code = errorCode(error);
     if (code === "unsupported-format") {
       const detail = error instanceof Error ? error.message.split(":")[1] ?? "" : "";
@@ -152,6 +165,8 @@ function init(): void {
     if (code === "worker-failed" || code === "unknown") return strings.ErrorWorker;
     return localizeResourceError(error, {
       memoryExhausted: strings.MemoryExhausted,
+      storageQuota: strings.StorageQuota,
+      resourceExhausted: strings.ResourceExhausted,
       invalidFormat: strings.InvalidFormat,
       corruptInput: strings.CorruptInput,
     }) ?? strings.ErrorGeneric;
@@ -186,9 +201,15 @@ function init(): void {
     createFormat!.disabled = busy;
   }
 
-  function setBusy(next: boolean, message?: string): void {
+  function setBusy(next: boolean, message?: string, showProgress = next): void {
     busy = next;
-    if (progressBlock) progressBlock.hidden = !next;
+    if (!next) {
+      if (progressBlock) progressBlock.hidden = true;
+    } else if (showProgress) {
+      setFileProgressVisible(progressBlock, true);
+    } else {
+      setFileProgressVisible(progressBlock, false);
+    }
     if (next) {
       if (progressFill) progressFill.style.width = "0%";
       progressBar?.setAttribute("aria-valuenow", "0");
@@ -214,6 +235,7 @@ function init(): void {
   }
 
   function resetWorker(): void {
+    forgetEngine("archive");
     generation++;
     activeAbort?.abort();
     activeAbort = null;
@@ -374,9 +396,26 @@ function init(): void {
     activeAbort = controller;
     const operation = startToolOperation("archive-explorer");
     activeOperation = operation;
-    setBusy(true, strings.StatusOpening);
+    const loadsWasm = archiveLikelyLoadsWasm(next.name);
+    setBusy(true, loadsWasm ? undefined : strings.StatusOpening, !loadsWasm);
+    const split = loadsWasm
+      ? separateWasmLoad("archive", {
+          host: zone,
+          label: strings.Preparing,
+          alreadyReady: api.moduleReady(),
+          showFileWork(visible) {
+            if (!visible) return;
+            setFileProgressVisible(progressBlock, true);
+            showStatus(strings.StatusOpening);
+          },
+        })
+      : null;
     try {
-      const opened = await api.open(next, controller.signal, (info) => { if (token === generation) updateProgress(info); });
+      const opened = await api.open(next, controller.signal, (info) => {
+        if (token !== generation) return;
+        split?.onModuleReady();
+        updateProgress(info);
+      }, split?.onModuleReady);
       if (token !== generation) return;
       activeAbort = null;
       summary = opened;
@@ -391,6 +430,7 @@ function init(): void {
       showStatus(formatString(strings.StatusOpened, format(opened.entries)));
       operation.complete();
     } catch (error) {
+      if (split && engineLost(error)) split.drop();
       if (token !== generation) return;
       activeAbort = null;
       setBusy(false);
@@ -403,6 +443,7 @@ function init(): void {
         operation.fail(failReason(error));
       }
     } finally {
+      split?.finish();
       if (activeOperation === operation) activeOperation = null;
     }
   }
@@ -435,11 +476,25 @@ function init(): void {
     activeAbort = controller;
     hideError();
     if (extractResult) extractResult.hidden = true;
-    setBusy(true, strings.StatusExtracting);
+    setBusy(true, undefined, false);
+    const split = separateWasmLoad("archive", {
+      host: extractZip?.closest<HTMLElement>(".ds-action-row") ?? zone,
+      label: strings.Preparing,
+      alreadyReady: api.moduleReady(),
+      showFileWork(visible) {
+        if (!visible) return;
+        setFileProgressVisible(progressBlock, true);
+        showStatus(strings.StatusExtracting);
+      },
+    });
+    const onExtractProgress = (info: Parameters<typeof updateProgress>[0]) => {
+      split.onModuleReady();
+      updateProgress(info);
+    };
     try {
       let result: ExtractSummary;
       if (directory) {
-        result = await api.extract(sessionId, target, { directory }, controller.signal, updateProgress);
+        result = await api.extract(sessionId, target, { directory }, controller.signal, onExtractProgress, split.onModuleReady);
       } else {
         const stem = file.name.replace(/\.(tar\.)?[^.]+$/u, "") || "archive";
         const saved = await saveWorkerStreamedFile({
@@ -448,7 +503,7 @@ function init(): void {
           extensions: target === "file" ? undefined : ["zip"],
           fallbackMaxBytes: FALLBACK_MAX_BYTES,
           signal: controller.signal,
-        }, (stream, workerSignal) => api.extract(sessionId, target, { stream }, workerSignal, updateProgress));
+        }, (stream, workerSignal) => api.extract(sessionId, target, { stream }, workerSignal, onExtractProgress, split.onModuleReady));
         result = saved.value;
       }
       if (token !== generation) return;
@@ -457,6 +512,7 @@ function init(): void {
       renderExtractResult(result);
       showStatus(strings.StatusExtracted);
     } catch (error) {
+      if (engineLost(error)) split.drop();
       if (token !== generation) return;
       activeAbort = null;
       setBusy(false);
@@ -471,6 +527,8 @@ function init(): void {
       } else {
         showError(error);
       }
+    } finally {
+      split.finish();
     }
   }
 
@@ -515,7 +573,17 @@ function init(): void {
     hideError();
     const operation = startToolOperation("archive-explorer");
     activeOperation = operation;
-    setBusy(true, strings.StatusCreating);
+    setBusy(true, undefined, false);
+    const split = separateWasmLoad("archive", {
+      host: createButton?.closest<HTMLElement>(".ds-action-row") ?? zone,
+      label: strings.Preparing,
+      alreadyReady: api.moduleReady(),
+      showFileWork(visible) {
+        if (!visible) return;
+        setFileProgressVisible(progressBlock, true);
+        showStatus(strings.StatusCreating);
+      },
+    });
     try {
       const saved = await saveWorkerStreamedFile({
         suggestedName: `${stem}.${formatValue}`,
@@ -523,7 +591,10 @@ function init(): void {
         extensions: [formatValue.split(".").pop()!],
         fallbackMaxBytes: FALLBACK_MAX_BYTES,
         signal: controller.signal,
-      }, (stream, workerSignal) => api.create(createFiles.map((item) => item.file), createFiles.map((item) => item.path), formatValue, level, stream, workerSignal, updateProgress));
+      }, (stream, workerSignal) => api.create(createFiles.map((item) => item.file), createFiles.map((item) => item.path), formatValue, level, stream, workerSignal, (info) => {
+        split.onModuleReady();
+        updateProgress(info);
+      }, split.onModuleReady));
       if (token !== generation) return;
       activeAbort = null;
       setBusy(false);
@@ -531,6 +602,7 @@ function init(): void {
       showStatus(`${strings.StatusCreated} ${formatString(strings.CreatedLine, format(entries), formatBytes(inputBytes), formatBytes(outputBytes))}`);
       operation.complete();
     } catch (error) {
+      if (engineLost(error)) split.drop();
       if (token !== generation) return;
       activeAbort = null;
       setBusy(false);
@@ -548,6 +620,7 @@ function init(): void {
         operation.fail(failReason(error));
       }
     } finally {
+      split.finish();
       if (activeOperation === operation) activeOperation = null;
     }
   }

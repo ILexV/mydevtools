@@ -16,11 +16,12 @@
  * damaged" error (no raw decoder text) and its thumbnail falls back to the
  * generic image icon instead of the browser's broken-image glyph.
  */
-import { compressImage } from "@/scripts/wasm/image-tools-client";
+import { compressImage, imageModuleReady } from "@/scripts/wasm/image-tools-client";
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
-import { bindDropzone, revealOutput, setDropzoneHasFile, startPreparing } from "@/scripts/tool-ui";
+import { bindDropzone, engineLost, revealOutput, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible } from "@/scripts/tool-ui";
 import { formatBytes } from "@/lib/format";
+import { startWallClockJob } from "@/lib/job-status";
 import { bindImageCompare } from "@/scripts/image-compare";
 import {
   compressedName,
@@ -43,7 +44,10 @@ interface Strings {
   errorCompression: string;
   errorDamaged: string;
   webpLosslessNote: string;
+  jobProgress: string;
   memoryExhausted: string;
+  storageQuota: string;
+  resourceExhausted: string;
   invalidFormat: string;
   corruptInput: string;
   preparing: string;
@@ -103,6 +107,7 @@ function init() {
   let resultName: string | null = null;
   let job: AbortController | null = null;
   let activeOperation: ToolOperation | null = null;
+  let stopClock: (() => void) | null = null;
 
   function showError(msg: string, detail?: string) {
     showImageError(errorBox!, msg, detail);
@@ -130,10 +135,25 @@ function init() {
     compressBtn!.disabled = busy || !currentFile;
     compressBtn!.setAttribute("aria-busy", String(busy));
     if (compressLabel) compressLabel.textContent = busy ? strings!.compressing : strings!.compress;
-    progressEl!.hidden = !busy;
+    if (!busy) progressEl!.hidden = true;
     zone!.setAttribute("aria-disabled", String(busy));
     input!.disabled = busy;
     if (clearBtn) clearBtn.disabled = busy;
+    if (!busy) {
+      stopClock?.();
+      stopClock = null;
+    }
+  }
+
+  /** File byte line. Hidden while the image module is still compiling. */
+  function showFileLine() {
+    setFileProgressVisible(progressEl, true);
+    if (stopClock || !currentFile || !strings) return;
+    const label = progressEl!.querySelector<HTMLElement>(".ds-progress-label");
+    if (!label) return;
+    stopClock = startWallClockJob(strings.jobProgress, strings.compressing, currentFile.size, (text) => {
+      label.textContent = text;
+    });
   }
 
   function clearSelection() {
@@ -189,15 +209,19 @@ function init() {
     job = ctrl;
     activeOperation = operation;
     setBusy(true);
-    // First run loads the image-tools WASM in the worker: "Preparing…" if slow.
-    const prepared = startPreparing("image_tools", {
+    // Preparing covers the image-tools download. The byte line starts after module-ready.
+    const split = separateWasmLoad("image_tools", {
       host: compressBtn!.closest<HTMLElement>(".ds-action-row"),
       label: strings!.preparing,
+      alreadyReady: imageModuleReady(),
+      showFileWork(visible) {
+        if (visible) showFileLine();
+        else setFileProgressVisible(progressEl, false);
+      },
     });
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const { bytes: resultBytes, webpLossy } = await compressImage(bytes, targetFormat, quality, ctrl.signal);
-      prepared();
+      const { bytes: resultBytes, webpLossy } = await compressImage(bytes, targetFormat, quality, ctrl.signal, split.onModuleReady);
       if (ctrl.signal.aborted || currentFile !== file) return;
 
       const blob = new Blob([resultBytes as BlobPart], { type: mimeFor(targetFormat) });
@@ -219,6 +243,7 @@ function init() {
       revealOutput(resultEl);
       operation.complete();
     } catch (e) {
+      if (engineLost(e)) split.drop();
       if (ctrl.signal.aborted || (e instanceof WasmError && e.code === "aborted")) return;
       operation.fail(
         e instanceof WasmError && (e.code === "worker-failed" || e.code === "init-failed")
@@ -232,7 +257,7 @@ function init() {
       else if (resourceError) showError(resourceError);
       else showError(strings!.errorCompression, detail);
     } finally {
-      prepared();
+      split.finish();
       if (job === ctrl) job = null;
       if (activeOperation === operation) activeOperation = null;
       setBusy(false);

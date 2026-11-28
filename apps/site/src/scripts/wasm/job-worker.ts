@@ -17,11 +17,21 @@ interface JobProgressResponse extends JobProgress {
   type: "progress";
 }
 
-/** Worker reply shape: progress, a success payload, or a typed error. */
+/**
+ * Posted after the worker's WASM module is compiled and before file bytes move.
+ * Does not settle the job. Pages use it to end "Preparing…" and start the file line.
+ */
+interface JobModuleReadyResponse {
+  id: number;
+  type: "module-ready";
+}
+
+/** Worker reply shape: module-ready, progress, a success payload, or a typed error. */
 export type JobResponse<T> =
   | ({ id: number; ok: true } & T)
   | { id: number; ok: false; message: string; code?: WasmErrorCode }
-  | JobProgressResponse;
+  | JobProgressResponse
+  | JobModuleReadyResponse;
 
 export interface JobWorker<Req, Res> {
   /** Post `req` (an `id` is added) and resolve with the success reply. */
@@ -30,7 +40,10 @@ export interface JobWorker<Req, Res> {
     transfer?: Transferable[],
     signal?: AbortSignal,
     onProgress?: (info: JobProgress) => void,
+    onModuleReady?: () => void,
   ): Promise<Res>;
+  /** True when the live worker already compiled its module. A new worker after cancel is false. */
+  moduleReady(): boolean;
   /** Terminate the current worker and reject all of its outstanding jobs. */
   terminate(): void;
 }
@@ -41,15 +54,22 @@ interface PendingJob<Res> {
   signal?: AbortSignal;
   onAbort(): void;
   onProgress?: (info: JobProgress) => void;
+  onModuleReady?: () => void;
 }
 
 interface WorkerState<Res> {
   worker: Worker;
   pending: Map<number, PendingJob<Res>>;
   closed: boolean;
+  /** This instance already posted module-ready. The next job can reveal file work immediately. */
+  moduleReady: boolean;
   onMessage: (event: MessageEvent<JobResponse<Res>>) => void;
   onError: (event: ErrorEvent) => void;
   onMessageError: () => void;
+}
+
+function isModuleReadyResponse<T>(message: JobResponse<T>): message is JobModuleReadyResponse {
+  return "type" in message && message.type === "module-ready";
 }
 
 function isProgressResponse<T>(message: JobResponse<T>): message is JobProgressResponse {
@@ -112,6 +132,11 @@ export function createJobWorker<Req extends object, Res extends object>(spawn: (
       const pending = state.pending.get(message.id);
       if (!pending) return;
 
+      if (isModuleReadyResponse(message)) {
+        state.moduleReady = true;
+        pending.onModuleReady?.();
+        return;
+      }
       if (isProgressResponse(message)) {
         pending.onProgress?.({
           processed: message.processed,
@@ -127,7 +152,13 @@ export function createJobWorker<Req extends object, Res extends object>(spawn: (
       }
       if ("ok" in message && !message.ok) {
         const error = toWasmError(message.message, message.code ?? "unknown", message.message);
-        if (error.code === "worker-failed" || error.code === "init-failed" || error.code === "memory-exhausted") {
+        if (
+          error.code === "worker-failed" ||
+          error.code === "init-failed" ||
+          error.code === "memory-exhausted" ||
+          error.code === "storage-quota" ||
+          error.code === "resource-exhausted"
+        ) {
           discard(state, error);
         } else {
           cleanupJob(state, message.id, pending);
@@ -148,6 +179,7 @@ export function createJobWorker<Req extends object, Res extends object>(spawn: (
       worker: instance,
       pending: new Map(),
       closed: false,
+      moduleReady: false,
       onMessage,
       onError,
       onMessageError,
@@ -170,6 +202,7 @@ export function createJobWorker<Req extends object, Res extends object>(spawn: (
     transfer: Transferable[] = [],
     signal?: AbortSignal,
     onProgress?: (info: JobProgress) => void,
+    onModuleReady?: () => void,
   ): Promise<Res> {
     if (signal?.aborted) return Promise.reject(new WasmError("aborted", "Aborted"));
 
@@ -186,7 +219,7 @@ export function createJobWorker<Req extends object, Res extends object>(spawn: (
     const id = nextId++;
     const { promise, resolve, reject } = Promise.withResolvers<Res>();
     const onAbort = () => discard(current, new WasmError("aborted", "Aborted"));
-    const pending: PendingJob<Res> = { resolve, reject, signal, onAbort, onProgress };
+    const pending: PendingJob<Res> = { resolve, reject, signal, onAbort, onProgress, onModuleReady };
     current.pending.set(id, pending);
     signal?.addEventListener("abort", onAbort, { once: true });
 
@@ -197,6 +230,10 @@ export function createJobWorker<Req extends object, Res extends object>(spawn: (
       return promise;
     }
 
+    // A worker that already compiled its module can reveal the file line in this turn,
+    // before the worker posts module-ready again.
+    if (current.moduleReady) onModuleReady?.();
+
     try {
       current.worker.postMessage({ ...req, id }, transfer);
     } catch (error) {
@@ -205,11 +242,15 @@ export function createJobWorker<Req extends object, Res extends object>(spawn: (
     return promise;
   }
 
+  function moduleReady(): boolean {
+    return active !== null && !active.closed && active.moduleReady;
+  }
+
   function terminate(): void {
     if (active) discard(active, new WasmError("aborted", "Aborted"));
   }
 
-  return { run, terminate };
+  return { run, moduleReady, terminate };
 }
 
 /** Copy bytes into a standalone ArrayBuffer that can be transferred safely. */

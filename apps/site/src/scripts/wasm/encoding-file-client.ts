@@ -21,6 +21,8 @@ export interface EncodingFileResult {
 
 export interface EncodingRunOptions {
   onProgress?: (info: { processed: number; total: number; elapsedMs: number }) => void;
+  /** Fired after the encoding module is compiled. Each file job uses a new worker. */
+  onModuleReady?: () => void;
   signal?: AbortSignal;
 }
 
@@ -42,6 +44,7 @@ async function dispatch(
       [],
       opts.signal,
       opts.onProgress,
+      opts.onModuleReady,
     );
     return { text: result.text, bytes: result.bytes };
   } finally {

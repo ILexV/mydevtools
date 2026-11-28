@@ -15,11 +15,13 @@
  * a Cancel button: it aborts the job (terminates the pdf worker), the list
  * stays as it was and an info note says the merge was cancelled.
  */
-import { mergePdfs } from "@/scripts/wasm/pdf-client";
+import { readBlobBytes } from "@/scripts/blob-chunks";
+import { mergePdfs, pdfModuleReady } from "@/scripts/wasm/pdf-client";
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
-import { bindDropzone, revealOutput, withPreparing } from "@/scripts/tool-ui";
+import { bindDropzone, engineLost, revealOutput, separateWasmLoad, setFileProgressVisible } from "@/scripts/tool-ui";
 import { formatBytes } from "@/lib/format";
+import { paintByteJob } from "@/tools/byte-job-progress";
 import { classifyPdfError, isPdfFile, moveItem } from "@/tools/pdf-files";
 import { appendMeta, badge, buildFileRow, iconButton, PDF_ICONS } from "@/tools/pdf-file-ui";
 
@@ -42,7 +44,10 @@ interface Strings {
   /** `Common_Preparing` — first-run WASM load feedback. */
   preparing?: string;
   processingFailed: string;
+  jobProgress: string;
   memoryExhausted: string;
+  storageQuota: string;
+  resourceExhausted: string;
   invalidFormat: string;
   corruptInput: string;
 }
@@ -79,6 +84,8 @@ function init() {
   const errorBox = root.querySelector<HTMLElement>("[data-pdfm-error]");
   const noteBox = root.querySelector<HTMLElement>("[data-pdfm-note]");
   const progress = root.querySelector<HTMLElement>("[data-pdfm-progress]");
+  const progressBar = root.querySelector<HTMLElement>("[data-pdfm-progress-bar]");
+  const progressFill = root.querySelector<HTMLElement>("[data-pdfm-progress-fill]");
   const progressLabel = root.querySelector<HTMLElement>("[data-pdfm-progress-label]");
   const cancelBtn = root.querySelector<HTMLButtonElement>("[data-pdfm-cancel]");
   if (!zone || !input || !listEl || !items || !merge || !resultEl || !download) return;
@@ -227,21 +234,45 @@ function init() {
     job = ctrl;
     activeOperation = operation;
     const started = performance.now();
-    const tick = () => {
-      if (progressLabel) progressLabel.textContent = `${Math.floor((performance.now() - started) / 1000)} s`;
-    };
-    tick();
-    const timer = setInterval(tick, 1000);
+    const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+    let shownBytes = 0;
+    let opaque = false;
+    let wasmSplit: ReturnType<typeof separateWasmLoad> | null = null;
+    const paint = () => paintByteJob(
+      progressBar, progressFill, progressLabel, strings.jobProgress, strings.merging,
+      shownBytes, totalBytes, performance.now() - started, opaque,
+    );
+    paint();
+    const timer = setInterval(paint, 250);
     if (cancelBtn) cancelBtn.disabled = false;
-    if (progress) progress.hidden = false;
+    setFileProgressVisible(progress, true);
 
     try {
-      const buffers = await Promise.all(files.map(async (file) => new Uint8Array(await file.arrayBuffer())));
-      if (ctrl.signal.aborted) throw new WasmError("aborted", "Aborted");
-      const out = await withPreparing("pdf", mergePdfs(buffers, ctrl.signal), {
+      const buffers: Uint8Array[] = [];
+      for (const file of files) {
+        if (ctrl.signal.aborted) throw new WasmError("aborted", "Aborted");
+        const base = shownBytes;
+        const bytes = await readBlobBytes(file, {
+          signal: ctrl.signal,
+          onProgress: (loaded) => {
+            shownBytes = base + loaded;
+            paint();
+          },
+        });
+        shownBytes = base + file.size;
+        buffers.push(bytes);
+      }
+      opaque = true;
+      wasmSplit = separateWasmLoad("pdf", {
         host: merge!.closest<HTMLElement>(".ds-action-row"),
         label: strings.preparing,
+        alreadyReady: pdfModuleReady(),
+        showFileWork(visible) {
+          setFileProgressVisible(progress, visible);
+          if (visible) paint();
+        },
       });
+      const out = await mergePdfs(buffers, ctrl.signal, wasmSplit.onModuleReady);
       const blob = new Blob([out.slice()], { type: "application/pdf" });
       resultUrl = URL.createObjectURL(blob);
       if (resultSizeEl) resultSizeEl.textContent = formatBytes(blob.size, 2);
@@ -252,12 +283,14 @@ function init() {
       merge!.hidden = true;
       operation.complete();
     } catch (e) {
+      if (wasmSplit && engineLost(e)) wasmSplit.drop();
       if (ctrl.signal.aborted || (e instanceof WasmError && e.code === "aborted")) showNote(strings.mergeCanceled);
       else {
         operation.fail("processing_error");
         showError(errorMessage(e));
       }
     } finally {
+      wasmSplit?.finish();
       clearInterval(timer);
       if (progress) progress.hidden = true;
       job = null;

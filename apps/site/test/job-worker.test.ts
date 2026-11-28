@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createJobWorker } from "../src/scripts/wasm/job-worker.ts";
-import { classifyWorkerError, WasmError } from "../src/scripts/wasm/worker-protocol.ts";
+import { classifyWorkerError, localizeResourceLimit, WasmError } from "../src/scripts/wasm/worker-protocol.ts";
+import { StreamSaveError } from "../src/scripts/stream-save.ts";
 
 type WorkerEventType = "message" | "error" | "messageerror";
 type WorkerListener = (event: { data?: unknown; message?: string }) => void;
@@ -79,6 +80,44 @@ test("progress does not settle a job and successful sessions remain reusable", a
   worker.emitMessage({ id: secondId, ok: false, code: "input-too-large", message: "too large" });
   await assert.rejects(second, expectCode("input-too-large"));
   assert.equal(worker.terminated, false);
+});
+
+test("module-ready does not settle a job and a warm worker reveals before the next post", async () => {
+  const worker = new FakeWorker();
+  const jobs = createJobWorker<{ value: number }, { value: number }>(() => asWorker(worker));
+  let settled = false;
+  let readyCount = 0;
+  const first = jobs.run({ value: 1 }, [], undefined, undefined, () => { readyCount += 1; });
+  first.finally(() => { settled = true; }).catch(() => undefined);
+  const firstId = requestId(worker.sent[0]);
+  assert.equal(jobs.moduleReady(), false);
+
+  worker.emitMessage({ id: firstId, type: "module-ready" });
+  await Promise.resolve();
+  assert.equal(settled, false);
+  assert.equal(readyCount, 1);
+  assert.equal(jobs.moduleReady(), true);
+  assert.equal(worker.terminated, false);
+
+  // The callback runs in this turn, before postMessage, so the second request is not queued yet.
+  let sentWhenReady = -1;
+  const second = jobs.run({ value: 2 }, [], undefined, undefined, () => {
+    sentWhenReady = worker.sent.length;
+    readyCount += 1;
+  });
+  assert.equal(sentWhenReady, 1);
+  assert.equal(readyCount, 2);
+  assert.equal(worker.sent.length, 2);
+
+  const secondId = requestId(worker.sent[1]);
+  worker.emitMessage({ id: secondId, type: "module-ready" });
+  await Promise.resolve();
+  assert.equal(settled, false);
+  worker.emitMessage({ id: firstId, ok: true, value: 11 });
+  worker.emitMessage({ id: secondId, ok: true, value: 22 });
+  assert.deepEqual(await first, { id: firstId, ok: true, value: 11 });
+  assert.deepEqual(await second, { id: secondId, ok: true, value: 22 });
+  assert.equal(settled, true);
 });
 
 test("aborting one shared-worker job settles every pending job and a fresh run is isolated from late events", async () => {
@@ -196,6 +235,14 @@ test("construction, postMessage, and explicit termination reject instead of leav
   assert.equal(workers[0]?.listenerCount, 0);
 });
 
+const RESOURCE_MESSAGES = {
+  memoryExhausted: "memory",
+  storageQuota: "quota",
+  resourceExhausted: "resources",
+  invalidFormat: "format",
+  corruptInput: "corrupt",
+};
+
 test("resource classification prioritizes runtime memory evidence over format fallbacks", () => {
   assert.deepEqual(
     classifyWorkerError(new RangeError("WebAssembly.Memory(): could not allocate memory"), "invalid-format"),
@@ -203,6 +250,26 @@ test("resource classification prioritizes runtime memory evidence over format fa
   );
   assert.equal(classifyWorkerError(new Error("verified decoder rejection"), "corrupt-input").code, "corrupt-input");
   assert.equal(classifyWorkerError(new Error("unclassified failure")).code, "unknown");
+  assert.equal(classifyWorkerError(new RangeError("invalid array length")).code, "memory-exhausted");
+  assert.equal(classifyWorkerError(new Error("too many open files")).code, "resource-exhausted");
+  assert.equal(
+    classifyWorkerError(new DOMException("The quota has been exceeded.", "QuotaExceededError")).code,
+    "storage-quota",
+  );
+  assert.equal(
+    classifyWorkerError(new DOMException("quota exceeded", "AbortError")).code,
+    "aborted",
+  );
+  const saved = new StreamSaveError("storage-failed", "Could not write", {
+    cause: new DOMException("The quota has been exceeded.", "QuotaExceededError"),
+  });
+  assert.equal(classifyWorkerError(saved, "unknown").code, "storage-quota");
+  assert.equal(localizeResourceLimit(saved, RESOURCE_MESSAGES), "quota");
+  assert.equal(localizeResourceLimit(new WasmError("invalid-format", "bad header"), RESOURCE_MESSAGES), null);
+  assert.equal(
+    classifyWorkerError(new WasmError("invalid-format", "out of memory")).code,
+    "memory-exhausted",
+  );
 });
 
 test("memory exhaustion discards the affected worker and permits a clean rerun", async () => {
@@ -221,6 +288,29 @@ test("memory exhaustion discards the affected worker and permits a clean rerun",
   });
   await assert.rejects(first, expectCode("memory-exhausted"));
   assert.equal(workers[0]!.terminated, true);
+
+  const rerun = jobs.run({ value: 2 });
+  workers[1]!.emitMessage({ id: requestId(workers[1]!.sent[0]), ok: true, value: 20 });
+  assert.deepEqual(await rerun, { id: requestId(workers[1]!.sent[0]), ok: true, value: 20 });
+});
+
+test("storage quota discards the affected worker and permits a clean rerun", async () => {
+  const workers: FakeWorker[] = [];
+  const jobs = createJobWorker<{ value: number }, { value: number }>(() => {
+    const worker = new FakeWorker();
+    workers.push(worker);
+    return asWorker(worker);
+  });
+  const first = jobs.run({ value: 1 });
+  workers[0]!.emitMessage({
+    id: requestId(workers[0]!.sent[0]),
+    ok: false,
+    code: "storage-quota",
+    message: "The quota has been exceeded.",
+  });
+  await assert.rejects(first, expectCode("storage-quota"));
+  assert.equal(workers[0]!.terminated, true);
+  assert.equal(workers[0]!.listenerCount, 0);
 
   const rerun = jobs.run({ value: 2 });
   workers[1]!.emitMessage({ id: requestId(workers[1]!.sent[0]), ok: true, value: 20 });

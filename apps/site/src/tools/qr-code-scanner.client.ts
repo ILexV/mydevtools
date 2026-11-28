@@ -15,10 +15,10 @@
  * hidden when getUserMedia is missing in a secure context; on an insecure
  * page it stays and explains why the camera is unavailable.
  */
-import { qrDecode } from "@/scripts/wasm/qrcode-decode-client";
+import { qrDecode, qrModuleReady } from "@/scripts/wasm/qrcode-decode-client";
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
-import { bindDropzone, copyWithFeedback, revealOutput, setDropzoneHasFile } from "@/scripts/tool-ui";
+import { bindDropzone, copyWithFeedback, engineLost, revealOutput, separateWasmLoad, setDropzoneHasFile } from "@/scripts/tool-ui";
 import { formatBytes } from "@/lib/format";
 import { classifyDecodeError, isHttpUrl, isImageType, type CameraErrorKind } from "@/tools/qr-code";
 import { cameraSupported, createCameraScanner } from "@/tools/qr-camera";
@@ -40,8 +40,11 @@ interface Strings {
   errorCameraGeneric: string;
   processingFailed: string;
   memoryExhausted: string;
+  storageQuota: string;
+  resourceExhausted: string;
   invalidFormat: string;
   corruptInput: string;
+  preparing: string;
 }
 
 function readStrings(): Strings | null {
@@ -166,16 +169,22 @@ function init() {
     decodeJob?.abort(); // superseded: stop the old decode instead of waiting for it
     const ctrl = new AbortController();
     decodeJob = ctrl;
-    setBusy(true);
+    const split = separateWasmLoad("qrcode", {
+      host: zone,
+      label: strings.preparing,
+      alreadyReady: qrModuleReady(),
+      showFileWork(visible) { setBusy(visible); },
+    });
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const text = await qrDecode(bytes, ctrl.signal);
+      const text = await qrDecode(bytes, ctrl.signal, split.onModuleReady);
       if (mine !== seq) return;
       showResult(text);
       // Picking/dropping a file is the explicit action: bring the result into view on phones.
       revealOutput(resultEl);
       operation.complete();
     } catch (e) {
+      if (engineLost(e)) split.drop();
       if (mine !== seq) return;
       if (ctrl.signal.aborted || (e instanceof WasmError && e.code === "aborted")) return;
       operation.fail(
@@ -198,6 +207,7 @@ function init() {
         showError(strings.errorReading);
       }
     } finally {
+      split.finish();
       if (decodeJob === ctrl) decodeJob = null;
       if (mine === seq) setBusy(false);
     }
@@ -217,6 +227,8 @@ function init() {
     if (cameraSelectWrap) cameraSelectWrap.hidden = true;
     cameraStart?.removeAttribute("aria-expanded");
   }
+
+  let cameraLoad: ReturnType<typeof separateWasmLoad> | null = null;
 
   const camera = video
     ? createCameraScanner({
@@ -259,12 +271,16 @@ function init() {
           cameraOperation = null;
           hideCameraUi();
         },
+        onModuleReady: () => cameraLoad?.onModuleReady(),
       })
     : null;
 
   function closeCamera(explicit = false) {
     if (explicit) cameraOperation?.cancel();
     if (camera?.running) camera.stop();
+    cameraLoad?.finish();
+    if (!qrModuleReady()) cameraLoad?.drop();
+    cameraLoad = null;
     hideCameraUi();
     cameraOperation = null;
   }
@@ -280,6 +296,12 @@ function init() {
     clearError();
     if (cameraSection) cameraSection.hidden = false;
     cameraStart.setAttribute("aria-expanded", "true");
+    cameraLoad?.finish();
+    cameraLoad = separateWasmLoad("qrcode", {
+      host: cameraStart.closest<HTMLElement>(".ds-action-row") ?? zone,
+      label: strings.preparing,
+      alreadyReady: qrModuleReady(),
+    });
     void camera.start().then(() => {
       // Permission denial and unsupported/insecure contexts are not operations.
       if (camera.running && !cameraOperation) cameraOperation = startToolOperation("qr-scanner");

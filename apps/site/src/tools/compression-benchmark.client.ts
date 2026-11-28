@@ -4,7 +4,7 @@
  * The file and the results stay on this page and are not written to storage.
  */
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
-import { bindDropzone, setDropzoneHasFile, syncEmptyState } from "@/scripts/tool-ui";
+import { bindDropzone, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible, syncEmptyState } from "@/scripts/tool-ui";
 import { saveStreamedFile, saveWorkerStreamedFile, StreamSaveError } from "@/scripts/stream-save";
 import { createJobWorker, type JobProgress, type JobWorker } from "@/scripts/wasm/job-worker";
 import { localizeResourceError } from "@/scripts/wasm/worker-protocol";
@@ -113,7 +113,7 @@ function init(): void {
       : message === "no-runs" ? strings.ErrorNoRuns
       : error instanceof LevelListError ? formatString(strings.ErrorLevels, strings[CODEC_KEYS[error.codec]])
       : /^(corrupt|truncated|checksum):/u.test(message) ? strings.ErrorCorrupt
-      : localizeResourceError(error, { memoryExhausted: strings.MemoryExhausted, invalidFormat: strings.InvalidFormat, corruptInput: strings.CorruptInput })
+      : localizeResourceError(error, { memoryExhausted: strings.MemoryExhausted, storageQuota: strings.StorageQuota, resourceExhausted: strings.ResourceExhausted, invalidFormat: strings.InvalidFormat, corruptInput: strings.CorruptInput })
         ?? (typeof error === "object" && error !== null && "code" in error && error.code === "worker-failed" ? strings.ErrorWorker : strings.ErrorGeneric);
     errorBox.hidden = false;
     if (status) status.hidden = true;
@@ -138,9 +138,15 @@ function init(): void {
     for (const button of rowsEl!.querySelectorAll<HTMLButtonElement>("button")) button.disabled = busy;
   }
 
-  function setBusy(next: boolean, message?: string): void {
+  function setBusy(next: boolean, message?: string, showProgress = next): void {
     busy = next;
-    if (progressBlock) progressBlock.hidden = !next;
+    if (!next) {
+      if (progressBlock) progressBlock.hidden = true;
+    } else if (showProgress) {
+      setFileProgressVisible(progressBlock, true);
+    } else {
+      setFileProgressVisible(progressBlock, false);
+    }
     if (next) {
       if (progressFill) progressFill.style.width = "0%";
       progressBar?.setAttribute("aria-valuenow", "0");
@@ -148,6 +154,22 @@ function init(): void {
     }
     if (message) showStatus(message);
     syncActions();
+  }
+
+  /**
+   * Each measurement spawns a new worker, so the module compiles again.
+   * Preparing stays up until module-ready; the byte line and "Running" start then.
+   */
+  function beginMeasurement(statusLabel: string) {
+    return separateWasmLoad("compression", {
+      everyTime: true,
+      host: runButton!.closest<HTMLElement>(".ds-action-row"),
+      label: strings.Preparing,
+      showFileWork(visible) {
+        setFileProgressVisible(progressBlock, visible);
+        if (visible) showStatus(statusLabel);
+      },
+    });
   }
 
   function stopWorker(): void {
@@ -272,7 +294,7 @@ function init(): void {
     const sampleBytes = Number(sampleSelect!.value) * 1024 * 1024;
     const verify = verifyInput!.checked;
     const source = file;
-    setBusy(true, strings.StatusRunning);
+    setBusy(true, undefined, false);
     loaded!.hidden = false;
     syncEmptyState(output!, false);
     if (summaryEl) summaryEl.textContent = formatString(strings.SampleLine, formatBytes(Math.min(source.size, sampleBytes)), source.name);
@@ -282,8 +304,18 @@ function init(): void {
           `${codecLabel(run.codec)}${run.codec === "gzip-native" ? "" : ` ${run.level}`}`, phase, formatBytes(info.processed), formatBytes(info.total));
         // A fresh worker per measurement: its WASM heap starts empty.
         activeWorker = spawn();
-        const compressed = await activeWorker.run({ type: "compress", file: source, codec: run.codec, level: run.level, sampleBytes, keep: verify }, [], controller.signal,
-          (info) => { if (token === generation) setProgress(info, label("↓", info)); });
+        const compressSplit = beginMeasurement(strings.StatusRunning);
+        let compressed;
+        try {
+          compressed = await activeWorker.run({ type: "compress", file: source, codec: run.codec, level: run.level, sampleBytes, keep: verify }, [], controller.signal,
+            (info) => {
+              if (token !== generation) return;
+              compressSplit.onModuleReady();
+              setProgress(info, label("↓", info));
+            }, compressSplit.onModuleReady);
+        } finally {
+          compressSplit.finish();
+        }
         activeWorker.terminate();
         if (compressed.kind !== "compress") throw new Error("Unexpected response");
         let decompressMs: number | null = null;
@@ -291,8 +323,18 @@ function init(): void {
         let verified: boolean | null = null;
         if (verify) {
           activeWorker = spawn();
-          const restored = await activeWorker.run({ type: "decompress", codec: run.codec, chunks: compressed.chunks }, compressed.chunks, controller.signal,
-            (info) => { if (token === generation) setProgress(info, label("↑", info)); });
+          const decompressSplit = beginMeasurement(strings.StatusRunning);
+          let restored;
+          try {
+            restored = await activeWorker.run({ type: "decompress", codec: run.codec, chunks: compressed.chunks }, compressed.chunks, controller.signal,
+              (info) => {
+                if (token !== generation) return;
+                decompressSplit.onModuleReady();
+                setProgress(info, label("↑", info));
+              }, decompressSplit.onModuleReady);
+          } finally {
+            decompressSplit.finish();
+          }
           activeWorker.terminate();
           if (restored.kind !== "decompress") throw new Error("Unexpected response");
           decompressMs = restored.ms;
@@ -338,19 +380,28 @@ function init(): void {
     const controller = new AbortController();
     activeAbort = controller;
     const source = file;
-    setBusy(true, strings.StatusSaving);
+    setBusy(true, undefined, false);
     try {
       activeWorker = spawn();
       const worker = activeWorker;
       const ext = codecExtension(result.codec);
-      const saved = await saveWorkerStreamedFile({
-        suggestedName: `${source.name}.${ext}`,
-        mimeType: result.codec === "zstd" ? "application/zstd" : result.codec === "brotli" ? "application/x-brotli" : "application/gzip",
-        extensions: [ext],
-        fallbackMaxBytes: FALLBACK_MAX_BYTES,
-        signal: controller.signal,
-      }, (stream, workerSignal) => worker.run({ type: "save", file: source, codec: result.codec, level: result.level, stream }, [stream], workerSignal,
-        (info) => setProgress(info, formatString(strings.ProgressRun, "1", "1", `${codecLabel(result.codec)}${result.codec === "gzip-native" ? "" : ` ${result.level}`}`, "↓", formatBytes(info.processed), formatBytes(info.total)))));
+      const saveSplit = beginMeasurement(strings.StatusSaving);
+      let saved;
+      try {
+        saved = await saveWorkerStreamedFile({
+          suggestedName: `${source.name}.${ext}`,
+          mimeType: result.codec === "zstd" ? "application/zstd" : result.codec === "brotli" ? "application/x-brotli" : "application/gzip",
+          extensions: [ext],
+          fallbackMaxBytes: FALLBACK_MAX_BYTES,
+          signal: controller.signal,
+        }, (stream, workerSignal) => worker.run({ type: "save", file: source, codec: result.codec, level: result.level, stream }, [stream], workerSignal,
+          (info) => {
+            saveSplit.onModuleReady();
+            setProgress(info, formatString(strings.ProgressRun, "1", "1", `${codecLabel(result.codec)}${result.codec === "gzip-native" ? "" : ` ${result.level}`}`, "↓", formatBytes(info.processed), formatBytes(info.total)));
+          }, saveSplit.onModuleReady));
+      } finally {
+        saveSplit.finish();
+      }
       if (token !== generation) return;
       activeAbort = null;
       worker.terminate();

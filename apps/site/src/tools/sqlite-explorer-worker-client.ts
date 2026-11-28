@@ -5,7 +5,9 @@ import type { SqliteExportFormat } from "@/tools/sqlite-explorer-engine";
 type Success<K extends SqliteExplorerSuccess["kind"]> = Extract<SqliteExplorerSuccess, { kind: K }>;
 
 export interface SqliteExplorerWorkerClient {
-  open(file: File, writable: boolean, signal?: AbortSignal): Promise<Success<"open">>;
+  open(file: File, writable: boolean, signal?: AbortSignal, onModuleReady?: () => void): Promise<Success<"open">>;
+  /** True when this worker has already loaded sqlite-wasm. A replacement after cancel is false. */
+  moduleReady(): boolean;
   detail(name: string): Promise<Success<"detail">["detail"]>;
   browse(name: string, signal?: AbortSignal): Promise<Success<"result">>;
   run(sql: string, signal?: AbortSignal): Promise<Success<"result">>;
@@ -27,8 +29,11 @@ export function createSqliteExplorerWorker(): SqliteExplorerWorkerClient {
     () => new Worker(new URL("../workers/sqlite-explorer.worker.ts", import.meta.url), { type: "module" }),
   );
   return {
-    async open(file, writable, signal) {
-      return resultOfKind(await worker.run({ type: "open", file, writable }, [], signal), "open");
+    async open(file, writable, signal, onModuleReady) {
+      return resultOfKind(await worker.run({ type: "open", file, writable }, [], signal, undefined, onModuleReady), "open");
+    },
+    moduleReady() {
+      return worker.moduleReady();
     },
     async detail(name) {
       return resultOfKind(await worker.run({ type: "detail", name }), "detail").detail;

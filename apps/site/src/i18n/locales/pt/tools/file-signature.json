@@ -39,7 +39,7 @@
   "RawHint": "O padding RSA vale para chaves RSA, a codificação ECDSA para chaves ECDSA. Ed25519 assina o próprio arquivo (até 128 MiB) e ignora o hash.",
   "SignButton": "Assinar arquivo",
   "ProgressTitle": "Calculando o hash do arquivo…",
-  "ProgressLabel": "{0} / {1} · {2}/s",
+  "ProgressLabel": "{0} / {1} · {2}/s · {3}",
   "Cancel": "Cancelar",
   "Canceled": "Cancelado.",
   "ResultTitle": "Resultado",

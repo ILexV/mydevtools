@@ -200,6 +200,7 @@ self.addEventListener("message", async (ev: MessageEvent<AeadWorkerRequest>) => 
   const req = ev.data;
   try {
     await ensureReady();
+    (self as DedicatedWorkerGlobalScope).postMessage({ id: req.id, type: "module-ready" });
   } catch (e) {
     const error = classifyWorkerError(e, "init-failed");
     post({

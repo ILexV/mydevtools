@@ -39,7 +39,7 @@
   "RawHint": "RSA पैडिंग RSA की पर और ECDSA एन्कोडिंग ECDSA की पर लागू होती है। Ed25519 सीधे फ़ाइल को साइन करता है (128 MiB तक) और हैश को अनदेखा करता है।",
   "SignButton": "फ़ाइल साइन करें",
   "ProgressTitle": "फ़ाइल का हैश बन रहा है…",
-  "ProgressLabel": "{0} / {1} · {2}/s",
+  "ProgressLabel": "{0} / {1} · {2}/s · {3}",
   "Cancel": "रद्द करें",
   "Canceled": "रद्द किया गया।",
   "ResultTitle": "परिणाम",

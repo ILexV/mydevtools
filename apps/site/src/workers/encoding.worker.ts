@@ -69,6 +69,7 @@ self.addEventListener("message", async (ev: MessageEvent<EncodingWorkerRequest>)
   const { id, direction, options, file } = req;
   try {
     await ensureReady();
+    (self as DedicatedWorkerGlobalScope).postMessage({ id, type: "module-ready" });
     let text = "";
     let bytes: Uint8Array | undefined;
     if (direction === "encode") {

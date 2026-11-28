@@ -143,6 +143,7 @@ self.addEventListener("message", async (ev: MessageEvent<ImageWorkerRequest>) =>
   const req = ev.data;
   try {
     await ensureReady();
+    (self as DedicatedWorkerGlobalScope).postMessage({ id: req.id, type: "module-ready" });
     const { buf, webpLossy, dims } = await runJob(req);
     post({ id: req.id, ok: true, output: buf, webpLossy, dims }, [buf]);
   } catch (e) {

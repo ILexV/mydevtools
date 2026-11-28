@@ -1,4 +1,6 @@
 import { formatBytes, formatMs, formatString } from "@/lib/format";
+import { formatByteJob, formatCountJob } from "@/lib/job-status";
+import { classifyWorkerError } from "@/scripts/wasm/worker-protocol";
 import { createExplorerTable, type ExplorerTable } from "@/scripts/explorer-table";
 import { loadEditorKit, type MdtEditor } from "@/scripts/codemirror-loader";
 import { saveStreamedFile, StreamSaveError } from "@/scripts/stream-save";
@@ -46,6 +48,9 @@ interface Strings {
   ErrorSql: string;
   ErrorRestricted: string;
   ErrorMemory: string;
+  JobProgress: string;
+  StorageQuota: string;
+  ResourceExhausted: string;
   ErrorExport: string;
   ErrorCanceled: string;
   ErrorGeneric: string;
@@ -148,6 +153,10 @@ function init(): void {
   function localizedError(error: unknown, fallback: string): string {
     if (error instanceof StreamSaveError && error.code === "aborted") return strings.ErrorCanceled;
     if (error instanceof DOMException && error.name === "AbortError") return strings.ErrorCanceled;
+    const kind = classifyWorkerError(error).code;
+    if (kind === "memory-exhausted") return strings.ErrorMemory;
+    if (kind === "storage-quota") return strings.StorageQuota;
+    if (kind === "resource-exhausted") return strings.ResourceExhausted;
     const message = error instanceof Error ? error.message : String(error);
     if (/unsupported-format/.test(message)) return strings.ErrorFormat;
     if (/invalid-table-name|Catalog Error.*Table/.test(message)) return strings.ErrorTableName;
@@ -171,8 +180,14 @@ function init(): void {
 
   function updateProgress(info: EngineProgress): void {
     if (!progressLabel) return;
-    const processed = info.total ? `${numberFormat.format(info.processed)} / ${numberFormat.format(info.total)}` : numberFormat.format(info.processed);
-    progressLabel.textContent = formatString(strings.ProgressPattern, processed, formatMs(info.elapsedMs));
+    const state = info.phase === "loading" ? strings.StatusLoadingEngine
+      : info.phase === "importing" ? strings.StatusImporting
+      : info.phase === "exporting" ? strings.StatusExporting
+      : strings.StatusRunning;
+    const count = (value: number) => numberFormat.format(Math.round(value));
+    progressLabel.textContent = info.phase === "loading" || info.phase === "importing"
+      ? formatByteJob(strings.JobProgress, state, info.processed, info.total, info.elapsedMs).text
+      : formatCountJob(strings.JobProgress, state, info.processed, info.total, info.elapsedMs, count).text;
   }
 
   function resetResult(): void {
@@ -229,10 +244,21 @@ function init(): void {
     }
   }
 
+  let wasmStarted = 0;
   engine = createLocalDataEngine({
     onWasmLoad(load) {
       showStatus(strings.StatusLoadingEngine);
-      if (progressLabel && load.total > 0) progressLabel.textContent = `${formatBytes(load.loaded)} / ${formatBytes(load.total)}`;
+      if (!wasmStarted) wasmStarted = performance.now();
+      if (progress) progress.hidden = false;
+      if (progressLabel) {
+        progressLabel.textContent = formatByteJob(
+          strings.JobProgress,
+          strings.StatusLoadingEngine,
+          load.loaded,
+          load.total,
+          performance.now() - wasmStarted,
+        ).text;
+      }
     },
   });
 

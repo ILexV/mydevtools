@@ -25,7 +25,14 @@ export interface ProgressInfo {
 
 interface RunOptions {
   onProgress?: (info: ProgressInfo) => void;
+  /** Fired once the hash module is compiled, before the first byte of input. */
+  onModuleReady?: () => void;
   signal?: AbortSignal;
+}
+
+/** True when the live hash worker has already compiled its module. */
+export function hashModuleReady(): boolean {
+  return jobs.moduleReady();
 }
 
 interface StartPayload {
@@ -44,6 +51,7 @@ async function dispatch(payload: StartPayload, opts: RunOptions = {}): Promise<H
       [],
       opts.signal,
       opts.onProgress,
+      opts.onModuleReady,
     );
     return result.hashes;
   } catch (error) {

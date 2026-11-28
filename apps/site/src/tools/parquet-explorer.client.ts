@@ -7,7 +7,7 @@ import { startToolOperation, type ToolOperation } from "@/scripts/analytics/inst
 import { createExplorerTable, type ExplorerTable } from "@/scripts/explorer-table";
 import { bindDropzone, setDropzoneHasFile, syncEmptyState } from "@/scripts/tool-ui";
 import { saveWorkerStreamedFile, StreamSaveError } from "@/scripts/stream-save";
-import { localizeResourceError } from "@/scripts/wasm/worker-protocol";
+import { localizeResourceError, localizeResourceLimit } from "@/scripts/wasm/worker-protocol";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
 import { PARQUET_INSPECT_CHARS, PARQUET_MAX_EXPORT_BYTES, PARQUET_PREVIEW_CHARS } from "@/tools/parquet-explorer";
 import type { ParquetSessionSummary } from "@/tools/parquet-explorer-protocol";
@@ -55,6 +55,8 @@ interface Strings {
   ErrorSave: string;
   ErrorFallbackTooLarge: string;
   MemoryExhausted: string;
+  StorageQuota: string;
+  ResourceExhausted: string;
   InvalidFormat: string;
   CorruptInput: string;
   SchemaName: string;
@@ -203,6 +205,14 @@ function init(): void {
   }
 
   function localizedError(error: unknown): string {
+    const limit = localizeResourceLimit(error, {
+      memoryExhausted: strings.MemoryExhausted,
+      storageQuota: strings.StorageQuota,
+      resourceExhausted: strings.ResourceExhausted,
+      invalidFormat: strings.InvalidFormat,
+      corruptInput: strings.CorruptInput,
+    });
+    if (limit) return limit;
     switch (errorCode(error)) {
       case "empty": return strings.ErrorEmpty;
       case "invalid": return strings.ErrorInvalid;
@@ -224,6 +234,8 @@ function init(): void {
       default:
         return localizeResourceError(error, {
           memoryExhausted: strings.MemoryExhausted,
+          storageQuota: strings.StorageQuota,
+          resourceExhausted: strings.ResourceExhausted,
           invalidFormat: strings.InvalidFormat,
           corruptInput: strings.CorruptInput,
         }) ?? strings.ErrorGeneric;

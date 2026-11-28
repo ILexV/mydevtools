@@ -39,7 +39,7 @@
   "RawHint": "Le remplissage RSA s’applique aux clés RSA, l’encodage ECDSA aux clés ECDSA. Ed25519 signe le fichier lui-même (jusqu’à 128 Mio) et ignore le hachage.",
   "SignButton": "Signer le fichier",
   "ProgressTitle": "Hachage du fichier…",
-  "ProgressLabel": "{0} / {1} · {2}/s",
+  "ProgressLabel": "{0} / {1} · {2}/s · {3}",
   "Cancel": "Annuler",
   "Canceled": "Annulé.",
   "ResultTitle": "Résultat",

@@ -29,13 +29,20 @@ export interface ImageJobResult {
   webpLossy: boolean;
 }
 
-async function run(input: Uint8Array, payload: JobPayload, signal?: AbortSignal): Promise<ImageJobResult> {
+/** True when the shared image worker has already compiled its module. */
+export function imageModuleReady(): boolean {
+  return jobs.moduleReady();
+}
+
+async function run(input: Uint8Array, payload: JobPayload, signal?: AbortSignal, onModuleReady?: () => void): Promise<ImageJobResult> {
   if (signal?.aborted) throw new WasmError("aborted", "Aborted");
   const buffer = transferableCopy(input);
   const result = await jobs.run(
     { input: buffer, ...payload } as ImageJobRequest,
     [buffer],
     signal,
+    undefined,
+    onModuleReady,
   );
   return { bytes: new Uint8Array(result.output), webpLossy: result.webpLossy };
 }
@@ -46,8 +53,9 @@ export function compressImage(
   format: string,
   quality: number,
   signal?: AbortSignal,
+  onModuleReady?: () => void,
 ): Promise<ImageJobResult> {
-  return run(input, { op: "compress", format, quality }, signal);
+  return run(input, { op: "compress", format, quality }, signal, onModuleReady);
 }
 
 /** Convert an image to another format (quality 1-100 for jpeg/webp/png<90). */
@@ -56,8 +64,9 @@ export function convertImage(
   format: string,
   quality: number,
   signal?: AbortSignal,
+  onModuleReady?: () => void,
 ): Promise<ImageJobResult> {
-  return run(input, { op: "convert", format, quality }, signal);
+  return run(input, { op: "convert", format, quality }, signal, onModuleReady);
 }
 
 /** Resize an image to width×height → encoded bytes (jpeg/webp at quality 90). */
@@ -67,8 +76,9 @@ export function resizeImage(
   height: number,
   format: string,
   signal?: AbortSignal,
+  onModuleReady?: () => void,
 ): Promise<ImageJobResult> {
-  return run(input, { op: "resize", width, height, format }, signal);
+  return run(input, { op: "resize", width, height, format }, signal, onModuleReady);
 }
 
 /** Batch result: encoded output plus source and output pixel sizes. */
@@ -92,10 +102,10 @@ export function createImageWorkerPool(size: number) {
   const workers = Array.from({ length: Math.max(1, size) }, () => createJobWorker<ImageJobRequest, ImageJobSuccess>(spawnImageWorker));
   return {
     size: workers.length,
-    async process(slot: number, input: Uint8Array, options: ProcessImageOptions, signal?: AbortSignal): Promise<ProcessedImageResult> {
+    async process(slot: number, input: Uint8Array, options: ProcessImageOptions, signal?: AbortSignal, onModuleReady?: () => void): Promise<ProcessedImageResult> {
       if (signal?.aborted) throw new WasmError("aborted", "Aborted");
       const buffer = transferableCopy(input);
-      const result = await workers[slot % workers.length].run({ op: "process", input: buffer, ...options } as ImageJobRequest, [buffer], signal);
+      const result = await workers[slot % workers.length].run({ op: "process", input: buffer, ...options } as ImageJobRequest, [buffer], signal, undefined, onModuleReady);
       const dims = result.dims ?? { sourceWidth: 0, sourceHeight: 0, width: 0, height: 0 };
       return { bytes: new Uint8Array(result.output), webpLossy: result.webpLossy, ...dims };
     },

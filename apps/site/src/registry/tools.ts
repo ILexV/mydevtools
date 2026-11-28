@@ -76,7 +76,7 @@ const TOOL_CATALOG = [
   // ── encoding ──────────────────────────────────────────────────────────────
   { slug: "base64-encoder", monogram: "B64", category: "encoding", wasm: "encoding", capabilities: { file: "optional", chunked: true, progress: true, cancel: true, copy: true, download: true, swap: true } },
   { slug: "base32-encoder", monogram: "B32", category: "encoding", wasm: "encoding", capabilities: { file: "optional", chunked: true, progress: true, cancel: true, copy: true, download: true, swap: true } },
-  { slug: "base58-encoder", monogram: "B58", category: "encoding", wasm: "encoding", capabilities: { file: "optional", progress: true, copy: true, download: true, swap: true } },
+  { slug: "base58-encoder", monogram: "B58", category: "encoding", wasm: "encoding", capabilities: { file: "optional", progress: true, cancel: true, copy: true, download: true, swap: true } },
   { slug: "hex-encoder", monogram: "0x", category: "encoding", wasm: "encoding", capabilities: { file: "optional", chunked: true, progress: true, cancel: true, copy: true, download: true, swap: true } },
   { slug: "hex-viewer", monogram: "Hx", category: "encoding", wasm: null, capabilities: { file: "single", chunked: true, progress: true, cancel: true, download: true } },
   { slug: "archive-explorer", monogram: "ZIP", category: "encoding", wasm: "compression", capabilities: { file: "multi", chunked: true, progress: true, cancel: true, download: true } },
@@ -148,16 +148,16 @@ const TOOL_CATALOG = [
   { slug: "markdown-preview", monogram: "M↓", category: "design", wasm: null, capabilities: { copy: true, download: true } },
 
   // ── images ────────────────────────────────────────────────────────────────
-  { slug: "image-compressor", monogram: "−%", category: "images", wasm: "image_tools", capabilities: { file: "multi", progress: true, download: true } },
-  { slug: "image-converter", monogram: "png", category: "images", wasm: "image_tools", capabilities: { file: "single", download: true } },
+  { slug: "image-compressor", monogram: "−%", category: "images", wasm: "image_tools", capabilities: { file: "multi", progress: true, cancel: true, download: true } },
+  { slug: "image-converter", monogram: "png", category: "images", wasm: "image_tools", capabilities: { file: "single", progress: true, cancel: true, download: true } },
   { slug: "image-batch", monogram: "×N", category: "images", wasm: "image_tools", capabilities: { file: "multi", progress: true, cancel: true, download: true } },
-  { slug: "image-resizer", monogram: "px", category: "images", wasm: "image_tools", capabilities: { file: "single", download: true } },
+  { slug: "image-resizer", monogram: "px", category: "images", wasm: "image_tools", capabilities: { file: "single", progress: true, cancel: true, download: true } },
 
   // ── pdf ───────────────────────────────────────────────────────────────────
-  { slug: "pdf-compressor", monogram: "−KB", category: "pdf", wasm: "pdf", capabilities: { file: "multi", progress: true, download: true } },
-  { slug: "pdf-merger", monogram: "1+2", category: "pdf", wasm: "pdf", capabilities: { file: "multi", progress: true, download: true } },
+  { slug: "pdf-compressor", monogram: "−KB", category: "pdf", wasm: "pdf", capabilities: { file: "multi", progress: true, cancel: true, download: true } },
+  { slug: "pdf-merger", monogram: "1+2", category: "pdf", wasm: "pdf", capabilities: { file: "multi", progress: true, cancel: true, download: true } },
   { slug: "pdf-organizer", monogram: "3↔1", category: "pdf", wasm: "pdf", capabilities: { file: "single", progress: true, cancel: true, download: true } },
-  { slug: "pdf-to-text", monogram: "txt", category: "pdf", wasm: "pdf", capabilities: { file: "multi", progress: true, download: true } },
+  { slug: "pdf-to-text", monogram: "txt", category: "pdf", wasm: "pdf", capabilities: { file: "multi", progress: true, cancel: true, download: true } },
 
   // ── qrcode ────────────────────────────────────────────────────────────────
   { slug: "qr-code-generator", monogram: "→QR", category: "qrcode", wasm: "qrcode", capabilities: { file: "optional", download: true } },

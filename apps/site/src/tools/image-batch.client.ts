@@ -12,7 +12,7 @@
 import { createImageWorkerPool, type ImageWorkerPool } from "@/scripts/wasm/image-tools-client";
 import { startToolOperation } from "@/scripts/analytics/instrumentation";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
-import { bindDropzone, revealOutput, setDropzoneHasFile, startPreparing, syncEmptyState } from "@/scripts/tool-ui";
+import { bindDropzone, revealOutput, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible, syncEmptyState } from "@/scripts/tool-ui";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
 import { storedZip } from "@/tools/archive-format";
 import { downloadLink, iconButton, PDF_ICONS } from "@/tools/pdf-file-ui";
@@ -262,8 +262,6 @@ function init() {
     let lossless = false;
     const used = new Set<string>();
     const started = performance.now();
-    const prepared = startPreparing("image_tools", { host: runBtn!.closest<HTMLElement>(".ds-action-row"), label: s.Preparing });
-    if (progress) progress.hidden = false;
     const tick = () => {
       const elapsed = performance.now() - started;
       const percent = progressPercent(doneBytes, totalBytes);
@@ -274,8 +272,19 @@ function init() {
         progressLabel.textContent = formatString(s.ProgressLabel, doneCount, items.length, formatBytes(doneBytes, 1), formatBytes(speed, 1), formatMs(elapsed));
       }
     };
-    tick();
-    const timer = setInterval(tick, 500);
+    let timer = 0;
+    // A new pool compiles WASM again. Hold the file line until the first worker is ready.
+    const split = separateWasmLoad("image_tools", {
+      everyTime: true,
+      host: runBtn!.closest<HTMLElement>(".ds-action-row"),
+      label: s.Preparing,
+      showFileWork(visible) {
+        setFileProgressVisible(progress, visible);
+        if (!visible || timer) return;
+        tick();
+        timer = window.setInterval(tick, 500);
+      },
+    });
 
     const queue = [...items];
     const processOne = async (slot: number, item: Item) => {
@@ -286,8 +295,7 @@ function init() {
       const t0 = performance.now();
       try {
         const source = new Uint8Array(await file.arrayBuffer());
-        const r = await activePool.process(slot, source, { maxWidth, maxHeight, format, quality }, ctrl.signal);
-        prepared();
+        const r = await activePool.process(slot, source, { maxWidth, maxHeight, format, quality }, ctrl.signal, split.onModuleReady);
         const resized = r.width !== r.sourceWidth || r.height !== r.sourceHeight;
         const keep = keepsOriginal({ keepIfLarger, inputBytes: file.size, outputBytes: r.bytes.length, sameFormat: isSameFormat(file, format), resized });
         if (format === "webp" && !r.webpLossy) lossless = true;
@@ -311,7 +319,7 @@ function init() {
         row.status = "failed";
         row.error = isImageDecodeError(message)
           ? s.ErrorDamaged
-          : localizeResourceError(e, s as unknown as { memoryExhausted: string; invalidFormat: string; corruptInput: string }) ?? s.ErrorProcess;
+          : localizeResourceError(e, s as unknown as { memoryExhausted: string; storageQuota: string; resourceExhausted: string; invalidFormat: string; corruptInput: string }) ?? s.ErrorProcess;
       } finally {
         row.ms = performance.now() - t0;
         doneBytes += file.size;
@@ -324,8 +332,8 @@ function init() {
     };
     await Promise.all(Array.from({ length: activePool.size }, (_, slot) => lane(slot)));
 
-    clearInterval(timer);
-    prepared();
+    window.clearInterval(timer);
+    split.finish();
     const wallMs = performance.now() - started;
     activePool.terminate();
     if (pool === activePool) pool = null;

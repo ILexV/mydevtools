@@ -39,7 +39,7 @@
   "RawHint": "RSA 填充用于 RSA 密钥，ECDSA 编码用于 ECDSA 密钥。Ed25519 直接对文件本身签名（最大 128 MiB），并忽略哈希。",
   "SignButton": "签名文件",
   "ProgressTitle": "正在计算文件哈希…",
-  "ProgressLabel": "{0} / {1} · {2}/s",
+  "ProgressLabel": "{0} / {1} · {2}/s · {3}",
   "Cancel": "取消",
   "Canceled": "已取消。",
   "ResultTitle": "结果",

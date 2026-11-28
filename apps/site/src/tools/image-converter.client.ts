@@ -13,11 +13,12 @@
  * error (no raw decoder text); a thumbnail the browser can't show (TIFF,
  * TGA, damaged file) falls back to the generic image icon.
  */
-import { convertImage } from "@/scripts/wasm/image-tools-client";
+import { convertImage, imageModuleReady } from "@/scripts/wasm/image-tools-client";
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
-import { bindDropzone, revealOutput, setDropzoneHasFile, withPreparing } from "@/scripts/tool-ui";
+import { bindDropzone, engineLost, revealOutput, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible } from "@/scripts/tool-ui";
 import { formatBytes } from "@/lib/format";
+import { startWallClockJob } from "@/lib/job-status";
 import { bindImageCompare } from "@/scripts/image-compare";
 import { convertedName, isDecodableImage, isImageDecodeError, isImageFile, mimeFor } from "@/tools/image-tools";
 import { showImageError } from "@/tools/image-error-ui";
@@ -30,7 +31,10 @@ interface Strings {
   errorConversion: string;
   errorDamaged: string;
   webpLosslessNote: string;
+  jobProgress: string;
   memoryExhausted: string;
+  storageQuota: string;
+  resourceExhausted: string;
   invalidFormat: string;
   corruptInput: string;
   /** `Common_Preparing` — first-run WASM load feedback. */
@@ -90,6 +94,7 @@ function init() {
   let resultUrl: string | null = null;
   let resultName: string | null = null;
   let job: AbortController | null = null;
+  let stopClock: (() => void) | null = null;
   let activeOperation: ToolOperation | null = null;
 
   function showError(msg: string, detail?: string) {
@@ -118,10 +123,25 @@ function init() {
     actionBtn!.disabled = busy || !currentFile;
     actionBtn!.setAttribute("aria-busy", String(busy));
     if (actionLabel) actionLabel.textContent = busy ? strings!.processing : strings!.convert;
-    progressEl!.hidden = !busy;
+    if (!busy) progressEl!.hidden = true;
     zone!.setAttribute("aria-disabled", String(busy));
     input!.disabled = busy;
     if (clearBtn) clearBtn.disabled = busy;
+    if (!busy) {
+      stopClock?.();
+      stopClock = null;
+    }
+  }
+
+  /** File byte line. Hidden while the image module is still compiling. */
+  function showFileLine() {
+    setFileProgressVisible(progressEl, true);
+    if (stopClock || !currentFile || !strings) return;
+    const label = progressEl!.querySelector<HTMLElement>(".ds-progress-label");
+    if (!label) return;
+    stopClock = startWallClockJob(strings.jobProgress, strings.processing, currentFile.size, (text) => {
+      label.textContent = text;
+    });
   }
 
   function clearSelection() {
@@ -184,13 +204,18 @@ function init() {
     job = ctrl;
     activeOperation = operation;
     setBusy(true);
+    const split = separateWasmLoad("image_tools", {
+      host: actionBtn!.closest<HTMLElement>(".ds-action-row"),
+      label: strings!.preparing,
+      alreadyReady: imageModuleReady(),
+      showFileWork(visible) {
+        if (visible) showFileLine();
+        else setFileProgressVisible(progressEl, false);
+      },
+    });
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const { bytes: resultBytes, webpLossy } = await withPreparing(
-        "image_tools",
-        convertImage(bytes, targetFormat, quality, ctrl.signal),
-        { host: actionBtn!.closest<HTMLElement>(".ds-action-row"), label: strings!.preparing },
-      );
+      const { bytes: resultBytes, webpLossy } = await convertImage(bytes, targetFormat, quality, ctrl.signal, split.onModuleReady);
       if (ctrl.signal.aborted || currentFile !== file) return;
 
       const blob = new Blob([resultBytes as BlobPart], { type: mimeFor(targetFormat) });
@@ -206,6 +231,7 @@ function init() {
       revealOutput(resultEl);
       operation.complete();
     } catch (e) {
+      if (engineLost(e)) split.drop();
       if (ctrl.signal.aborted || (e instanceof WasmError && e.code === "aborted")) return;
       operation.fail(
         e instanceof WasmError && (e.code === "worker-failed" || e.code === "init-failed")
@@ -219,6 +245,7 @@ function init() {
       else if (resourceError) showError(resourceError);
       else showError(strings!.errorConversion, detail);
     } finally {
+      split.finish();
       if (job === ctrl) job = null;
       if (activeOperation === operation) activeOperation = null;
       setBusy(false);

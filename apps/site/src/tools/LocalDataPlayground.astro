@@ -23,7 +23,14 @@ const clientKeys = [
   "ErrorExport", "ErrorCanceled", "ErrorGeneric", "ExampleSelect", "ExampleWhere", "ExampleGroup", "ExampleJoin",
 ] as const;
 const strings = Object.fromEntries(clientKeys.map((key) => [key, t(lang, ns, key)]));
-const stringsJson = JSON.stringify({ ...strings, Lang: lang, Phrases: editorPhrases(lang) });
+const stringsJson = JSON.stringify({
+  ...strings,
+  Lang: lang,
+  Phrases: editorPhrases(lang),
+  JobProgress: t(lang, "common", "Common_JobProgress"),
+  StorageQuota: t(lang, "common", "Common_StorageQuota"),
+  ResourceExhausted: t(lang, "common", "Common_ResourceExhausted"),
+});
 ---
 
 <div class="ds-workbench ldp-workbench" data-local-data-tool>

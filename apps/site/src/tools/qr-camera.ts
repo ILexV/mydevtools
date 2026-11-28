@@ -24,6 +24,8 @@ export interface CameraScannerOptions {
   onDevices?(devices: MediaDeviceInfo[], activeId: string | undefined): void;
   /** The page was hidden and the camera released (UI should reset). */
   onInterrupted?(): void;
+  /** Fired when the QR module has compiled, before the frame is decoded. */
+  onModuleReady?: () => void;
 }
 
 export interface CameraScanner {
@@ -63,7 +65,7 @@ export function createCameraScanner(opts: CameraScannerOptions): CameraScanner {
   async function grab(width: number, height: number, signal: AbortSignal): Promise<string> {
     if (useBitmap) {
       const bitmap = await createImageBitmap(video, { resizeWidth: width, resizeHeight: height, resizeQuality: "medium" });
-      return qrDecodeBitmap(bitmap, signal);
+      return qrDecodeBitmap(bitmap, signal, opts.onModuleReady);
     }
     if (!fallbackCanvas) fallbackCanvas = document.createElement("canvas");
     fallbackCanvas.width = width;
@@ -71,7 +73,7 @@ export function createCameraScanner(opts: CameraScannerOptions): CameraScanner {
     const ctx = fallbackCanvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) throw new Error("no 2D context");
     ctx.drawImage(video, 0, 0, width, height);
-    return qrDecodeImageData(ctx.getImageData(0, 0, width, height), signal);
+    return qrDecodeImageData(ctx.getImageData(0, 0, width, height), signal, opts.onModuleReady);
   }
 
   function schedule(mine: number): void {

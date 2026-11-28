@@ -16,24 +16,29 @@ const jobs = createJobWorker<Req, { output?: ArrayBuffer; text?: string; outputs
   () => new Worker(new URL("../../workers/pdf.worker.ts", import.meta.url), { type: "module" }),
 );
 
+/** True when the live PDF worker has already compiled lopdf. */
+export function pdfModuleReady(): boolean {
+  return jobs.moduleReady();
+}
+
 /** Compress a PDF (lossless stream optimization) → compressed bytes. */
-export async function compressPdf(data: Uint8Array, signal?: AbortSignal): Promise<Uint8Array> {
+export async function compressPdf(data: Uint8Array, signal?: AbortSignal, onModuleReady?: () => void): Promise<Uint8Array> {
   const input = transferableCopy(data);
-  const res = await jobs.run({ op: "compress", input }, [input], signal);
+  const res = await jobs.run({ op: "compress", input }, [input], signal, undefined, onModuleReady);
   return new Uint8Array(res.output!);
 }
 
 /** Merge multiple PDFs in order → merged PDF bytes. */
-export async function mergePdfs(files: Uint8Array[], signal?: AbortSignal): Promise<Uint8Array> {
+export async function mergePdfs(files: Uint8Array[], signal?: AbortSignal, onModuleReady?: () => void): Promise<Uint8Array> {
   const inputs = files.map(transferableCopy);
-  const res = await jobs.run({ op: "merge", inputs }, inputs, signal);
+  const res = await jobs.run({ op: "merge", inputs }, inputs, signal, undefined, onModuleReady);
   return new Uint8Array(res.output!);
 }
 
 /** Extract plain text from a PDF → text content. */
-export async function extractText(data: Uint8Array, signal?: AbortSignal): Promise<string> {
+export async function extractText(data: Uint8Array, signal?: AbortSignal, onModuleReady?: () => void): Promise<string> {
   const input = transferableCopy(data);
-  const res = await jobs.run({ op: "extract", input }, [input], signal);
+  const res = await jobs.run({ op: "extract", input }, [input], signal, undefined, onModuleReady);
   return res.text ?? "";
 }
 
@@ -46,9 +51,9 @@ export interface PdfPageInfo {
 }
 
 /** Page sizes and rotation of a PDF (one entry per page, in page order). */
-export async function pdfPageInfo(data: Uint8Array, signal?: AbortSignal): Promise<PdfPageInfo[]> {
+export async function pdfPageInfo(data: Uint8Array, signal?: AbortSignal, onModuleReady?: () => void): Promise<PdfPageInfo[]> {
   const input = transferableCopy(data);
-  const res = await jobs.run({ op: "info", input }, [input], signal);
+  const res = await jobs.run({ op: "info", input }, [input], signal, undefined, onModuleReady);
   return (JSON.parse(res.text ?? "{}") as { pages?: PdfPageInfo[] }).pages ?? [];
 }
 
@@ -59,8 +64,8 @@ export interface PdfPlanPage {
 }
 
 /** Rebuild a PDF from page plans: one output file per plan (reorder / rotate / delete / split). */
-export async function organizePdf(data: Uint8Array, plans: PdfPlanPage[][], signal?: AbortSignal): Promise<Uint8Array[]> {
+export async function organizePdf(data: Uint8Array, plans: PdfPlanPage[][], signal?: AbortSignal, onModuleReady?: () => void): Promise<Uint8Array[]> {
   const input = transferableCopy(data);
-  const res = await jobs.run({ op: "organize", input, plan: JSON.stringify(plans) }, [input], signal);
+  const res = await jobs.run({ op: "organize", input, plan: JSON.stringify(plans) }, [input], signal, undefined, onModuleReady);
   return (res.outputs ?? []).map((b) => new Uint8Array(b));
 }

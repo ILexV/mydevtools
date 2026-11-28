@@ -11,7 +11,14 @@ interface Props { lang: LocaleCode }
 const { lang } = Astro.props;
 const ns = "tools/data-format-converter";
 const keys = ["Loading", "Importing", "Converting", "Ready", "Canceled", "Error", "ErrorJson", "Empty", "Row", "KeepType", "ColumnType", "Elapsed", "Saved", "ChooseFile", "PreviewNote"];
-const stringsJson = JSON.stringify({ ...Object.fromEntries(keys.map(key => [key, t(lang, ns, key)])), Lang: lang });
+const stringsJson = JSON.stringify({
+  ...Object.fromEntries(keys.map(key => [key, t(lang, ns, key)])),
+  Lang: lang,
+  JobProgress: t(lang, "common", "Common_JobProgress"),
+  MemoryExhausted: t(lang, "common", "Common_MemoryExhausted"),
+  StorageQuota: t(lang, "common", "Common_StorageQuota"),
+  ResourceExhausted: t(lang, "common", "Common_ResourceExhausted"),
+});
 ---
 <div class="ds-workbench ds-workbench-single converter-workbench" data-converter-tool>
   <ToolPanel title={t(lang, ns, "InputTitle")}>

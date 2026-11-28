@@ -12,11 +12,13 @@
  * message naming the file; the rest of the batch still runs. A headline
  * above the list sums the batch: total "−N%" with original → compressed sizes.
  */
-import { compressPdf } from "@/scripts/wasm/pdf-client";
+import { readBlobBytes } from "@/scripts/blob-chunks";
+import { compressPdf, pdfModuleReady } from "@/scripts/wasm/pdf-client";
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
-import { bindDropzone, revealOutput, startPreparing } from "@/scripts/tool-ui";
-import { formatBytes, progressPercent } from "@/lib/format";
+import { bindDropzone, engineLost, revealOutput, separateWasmLoad, setFileProgressVisible } from "@/scripts/tool-ui";
+import { formatBytes } from "@/lib/format";
+import { paintByteJob } from "@/tools/byte-job-progress";
 import { classifyPdfError, compressedFileName, isPdfFile, savingsPercent } from "@/tools/pdf-files";
 import { appendMeta, badge, buildFileRow, downloadLink, iconButton, PDF_ICONS, spinner } from "@/tools/pdf-file-ui";
 
@@ -35,7 +37,10 @@ interface Strings {
   error: string;
   preparing: string;
   processingFailed: string;
+  jobProgress: string;
   memoryExhausted: string;
+  storageQuota: string;
+  resourceExhausted: string;
   invalidFormat: string;
   corruptInput: string;
 }
@@ -118,15 +123,9 @@ function init() {
     if (compressLabel) compressLabel.textContent = on ? strings.processing : strings.compress;
     zone!.setAttribute("aria-disabled", String(on));
     input!.disabled = on;
-    if (progress) progress.hidden = !on;
+    if (on) setFileProgressVisible(progress, true);
+    else if (progress) progress.hidden = true;
     if (cancelBtn) cancelBtn.disabled = false;
-  }
-
-  function setProgress(done: number, total: number, current: string) {
-    const pct = progressPercent(done, total);
-    if (progressFill) progressFill.style.width = `${pct}%`;
-    progressBar?.setAttribute("aria-valuenow", String(Math.round(pct)));
-    if (progressLabel) progressLabel.textContent = current ? `${done} / ${total} · ${current}` : `${done} / ${total}`;
   }
 
   /** Batch headline over all compressed rows; hidden until one is done. */
@@ -211,34 +210,70 @@ function init() {
     activeOperation = operation;
     setBusy(true);
     const errors: string[] = [];
-    let done = 0;
-    setProgress(0, queue.length, queue[0]?.file.name ?? "");
+    const started = performance.now();
+    const totalBytes = queue.reduce((sum, item) => sum + item.file.size, 0);
+    let shownBytes = 0;
+    let opaque = false;
+    const paint = () => paintByteJob(
+      progressBar, progressFill, progressLabel, strings.jobProgress, strings.processing,
+      shownBytes, totalBytes, performance.now() - started, opaque,
+    );
+    paint();
+    const timer = setInterval(paint, 250);
 
+    try {
     for (const item of queue) {
       if (ctrl.signal.aborted) break;
       if (!files.includes(item)) continue;
       item.processing = true;
       item.error = null;
       render();
-      setProgress(done, queue.length, item.file.name);
+      opaque = false;
+      const base = shownBytes;
       try {
-        const bytes = new Uint8Array(await item.file.arrayBuffer());
-        // First file loads the pdf WASM in the worker: "Preparing…" if slow.
-        const compressed = await withPdfPreparing(compressPdf(bytes, ctrl.signal));
-        item.compressedSize = compressed.length;
-        item.url = URL.createObjectURL(new Blob([compressed.slice()], { type: "application/pdf" }));
+        const bytes = await readBlobBytes(item.file, {
+          signal: ctrl.signal,
+          onProgress: (loaded) => {
+            shownBytes = base + loaded;
+            paint();
+          },
+        });
+        shownBytes = base + item.file.size;
+        opaque = true;
+        const split = separateWasmLoad("pdf", {
+          host: compress.closest<HTMLElement>(".ds-action-row"),
+          label: strings.preparing,
+          alreadyReady: pdfModuleReady(),
+          showFileWork(visible) {
+            setFileProgressVisible(progress, visible);
+            if (visible) paint();
+          },
+        });
+        try {
+          const compressed = await compressPdf(bytes, ctrl.signal, split.onModuleReady);
+          item.compressedSize = compressed.length;
+          item.url = URL.createObjectURL(new Blob([compressed.slice()], { type: "application/pdf" }));
+        } catch (e) {
+          if (engineLost(e)) split.drop();
+          throw e;
+        } finally {
+          split.finish();
+        }
       } catch (e) {
-        if (e instanceof WasmError && e.code === "aborted") {
+        if (ctrl.signal.aborted || (e instanceof WasmError && e.code === "aborted") || (e instanceof DOMException && e.name === "AbortError")) {
           // Cancelled mid-file: the row goes back to "ready".
           item.processing = false;
           break;
         }
         item.error = errorMessage(e, item.file.name);
         errors.push(item.error);
+        shownBytes = base + item.file.size;
       }
       item.processing = false;
-      done++;
-      setProgress(done, queue.length, "");
+      opaque = false;
+    }
+    } finally {
+      clearInterval(timer);
     }
 
     job = null;
@@ -251,11 +286,6 @@ function init() {
       else operation.complete();
     }
     if (activeOperation === operation) activeOperation = null;
-  }
-
-  function withPdfPreparing<T>(work: Promise<T>): Promise<T> {
-    const done = startPreparing("pdf", { host: compress.closest<HTMLElement>(".ds-action-row"), label: strings.preparing });
-    return work.finally(done);
   }
 
   bindDropzone(zone, input, addFiles);

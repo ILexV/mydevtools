@@ -9,7 +9,7 @@
  * command to check it elsewhere. Nothing is persisted: keys, passphrases and
  * signatures live only in the form.
  */
-import { signFile, verifyFileSignature, type SignOutput, type VerifyVerdict } from "@/scripts/wasm/file-signature-client";
+import { fileSignatureModuleReady, signFile, verifyFileSignature, type SignOutput, type VerifyVerdict } from "@/scripts/wasm/file-signature-client";
 import type { SignOptions } from "@/scripts/wasm/file-signature-protocol";
 import { startToolOperation } from "@/scripts/analytics/instrumentation";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
@@ -17,9 +17,11 @@ import {
   bindDropzone,
   copyWithFeedback,
   prepareCopyButton,
+  engineLost,
   revealOutput,
+  separateWasmLoad,
+  setFileProgressVisible,
   setDropzoneHasFile,
-  startPreparing,
   syncEmptyState,
 } from "@/scripts/tool-ui";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
@@ -220,21 +222,24 @@ function init() {
   }
 
   function startProgress(total: number) {
-    if (progress) progress.hidden = false;
+    setFileProgressVisible(progress, true);
     if (progressFill) progressFill.style.width = "0%";
     progressBar?.setAttribute("aria-valuenow", "0");
-    if (progressLabel) progressLabel.textContent = formatString(s.ProgressLabel, formatBytes(0, 1), formatBytes(total, 1), formatBytes(0, 1));
+    if (progressLabel) progressLabel.textContent = formatString(s.ProgressLabel, formatBytes(0, 1), formatBytes(total, 1), formatBytes(0, 1), formatMs(0));
   }
 
+  let revealModule: (() => void) | null = null;
+
   function onProgress(p: { processed: number; total: number; elapsedMs: number }) {
+    revealModule?.();
     const percent = progressPercent(p.processed, p.total);
     if (progressFill) progressFill.style.width = `${percent}%`;
     progressBar?.setAttribute("aria-valuenow", String(Math.round(percent)));
     const speed = p.elapsedMs > 0 ? p.processed / (p.elapsedMs / 1000) : 0;
-    if (progressLabel) progressLabel.textContent = formatString(s.ProgressLabel, formatBytes(p.processed, 1), formatBytes(p.total, 1), formatBytes(speed, 1));
+    if (progressLabel) progressLabel.textContent = formatString(s.ProgressLabel, formatBytes(p.processed, 1), formatBytes(p.total, 1), formatBytes(speed, 1), formatMs(p.elapsedMs));
   }
 
-  async function run(work: (signal: AbortSignal) => Promise<void>) {
+  async function run(work: (signal: AbortSignal, onModuleReady: () => void) => Promise<void>) {
     clearResult();
     if (!file) {
       show(errorBox, s.ErrorNoFile);
@@ -246,13 +251,22 @@ function init() {
     busy = true;
     syncControls();
     const runBtn = mode === "verify" ? verifyBtn : signBtn;
-    const prepared = startPreparing("cryptography", { host: runBtn!.closest<HTMLElement>(".ds-action-row"), label: s.Preparing });
-    startProgress(file.size);
+    const split = separateWasmLoad("cryptography", {
+      host: runBtn!.closest<HTMLElement>(".ds-action-row"),
+      label: s.Preparing,
+      alreadyReady: fileSignatureModuleReady(),
+      showFileWork(visible) {
+        if (visible) startProgress(file!.size);
+        else setFileProgressVisible(progress, false);
+      },
+    });
+    revealModule = split.onModuleReady;
     try {
-      await work(ctrl.signal);
+      await work(ctrl.signal, split.onModuleReady);
       operation.complete();
       revealOutput(output);
     } catch (error) {
+      if (engineLost(error)) split.drop();
       if (error instanceof WasmError && error.code === "aborted") {
         operation.cancel();
         show(noteBox, s.Canceled);
@@ -262,7 +276,8 @@ function init() {
         show(errorBox, errorText(error));
       }
     } finally {
-      prepared();
+      revealModule = null;
+      split.finish();
       if (progress) progress.hidden = true;
       busy = false;
       job = null;
@@ -345,7 +360,7 @@ function init() {
       show(errorBox, file ? s.ErrorNoSignature : s.ErrorNoFile);
       return;
     }
-    void run(async (signal) => {
+    void run(async (signal, onModuleReady) => {
       const t0 = performance.now();
       const verdict = await verifyFileSignature(
         file!,
@@ -354,6 +369,7 @@ function init() {
         verifyNamespace!.value,
         signal,
         onProgress,
+        onModuleReady,
       );
       renderVerdict(verdict, performance.now() - t0);
     });
@@ -372,9 +388,9 @@ function init() {
       padding: paddingSel!.value === "pss" ? "pss" : "pkcs1",
       encoding: encodingSel!.value === "p1363" ? "p1363" : "der",
     };
-    void run(async (signal) => {
+    void run(async (signal, onModuleReady) => {
       const t0 = performance.now();
-      const out = await signFile(file!, privateKeyInput!.value, passphraseInput!.value, options, signal, onProgress);
+      const out = await signFile(file!, privateKeyInput!.value, passphraseInput!.value, options, signal, onProgress, onModuleReady);
       renderSigned(out, options, performance.now() - t0);
     });
   }

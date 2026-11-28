@@ -80,6 +80,16 @@ function ready(): Promise<unknown> {
   return wasm;
 }
 
+/** Job whose codec load should announce module-ready. Set at the start of handle(); the queue is serial. */
+let activeJobId = 0;
+
+/** ZIP directory reads never call this. Extract, create, and compressed opens do. */
+async function codecReady(): Promise<unknown> {
+  const exports = await ready();
+  (self as DedicatedWorkerGlobalScope).postMessage({ id: activeJobId, type: "module-ready" });
+  return exports;
+}
+
 function post(message: ArchiveWorkerMessage): void {
   (self as DedicatedWorkerGlobalScope).postMessage(message);
 }
@@ -125,7 +135,7 @@ async function decodeRange(
   sink: (bytes: Uint8Array) => Promise<void> | void,
   onInput?: (consumed: number) => void,
 ): Promise<void> {
-  await ready();
+  await codecReady();
   const decoder = new Decoder(codec);
   try {
     const drain = async () => {
@@ -167,7 +177,7 @@ async function copyRange(read: ReadRange, offset: number, length: number, sink: 
 
 /** First decompressed bytes of a stream, enough to recognize a TAR header. */
 async function peekStream(file: File, codec: StreamCodec): Promise<{ head: Uint8Array; name: string | null }> {
-  await ready();
+  await codecReady();
   const decoder = new Decoder(codec);
   const parts: Uint8Array[] = [];
   let have = 0;
@@ -527,7 +537,7 @@ async function extract(id: number, current: Session, target: ExtractTarget, stre
   current.selected.forEach((flag, index) => { if (flag) chosen.push(index); });
   if (chosen.length === 0) throw new ArchiveError("need-selection", "Nothing to extract");
   // Stored ZIP entries and plain TAR members still need the WASM CRC-32.
-  await ready();
+  await codecReady();
   const files: number[] = [];
   const dirs: number[] = [];
   for (const index of chosen) {
@@ -666,7 +676,7 @@ async function extract(id: number, current: Session, target: ExtractTarget, stre
 async function create(id: number, files: File[], paths: string[], format: ArchiveCreateFormat, level: number, port: MessagePort): Promise<{ entries: number; inputBytes: number; outputBytes: number }> {
   if (files.length === 0) throw new ArchiveError("need-selection", "Nothing to add");
   if (files.length > ARCHIVE_MAX_ENTRIES) throw new ArchiveError("too-many-entries", "Too many files");
-  await ready();
+  await codecReady();
   const writer = createWorkerByteWriter(port);
   const out = chunkedOutput((bytes) => writer.write(bytes));
   const total = files.reduce((sum, file) => sum + file.size, 0);
@@ -748,6 +758,7 @@ async function create(id: number, files: File[], paths: string[], format: Archiv
 }
 
 async function handle(id: number, request: ArchiveRequest): Promise<void> {
+  activeJobId = id;
   try {
     let result: ArchiveSuccess;
     switch (request.type) {

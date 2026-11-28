@@ -24,6 +24,7 @@ self.addEventListener("message", async (ev: MessageEvent<PdfWorkerRequest>) => {
   const req = ev.data;
   try {
     await ensureReady();
+    post({ id: req.id, type: "module-ready" });
   } catch (e) {
     const error = classifyWorkerError(e, "init-failed");
     post({

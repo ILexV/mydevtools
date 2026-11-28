@@ -30,6 +30,7 @@ export type AeadWorkerRequest =
   | { id: number; op: "decrypt"; file: File; passwords: string[] };
 
 export type AeadWorkerResponse =
+  | { id: number; type: "module-ready" }
   | { id: number; type: "progress"; processed: number; total: number; elapsedMs: number }
   | { id: number; type: "result"; blob: Blob; headerHex: string; format: 2 | 3; passwordIndex: number; kdf: AeadKdfParams | null }
   | { id: number; type: "error"; failure: AeadFailure; message: string; code?: WasmErrorCode };

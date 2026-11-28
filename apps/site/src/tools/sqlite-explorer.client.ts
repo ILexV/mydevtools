@@ -1,9 +1,10 @@
 import { formatBytes, formatMs, formatString } from "@/lib/format";
+import { formatCountJob } from "@/lib/job-status";
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { createExplorerTable, type ExplorerTable } from "@/scripts/explorer-table";
 import { loadEditorKit, type MdtEditor } from "@/scripts/codemirror-loader";
 import { saveStreamedFile, saveWorkerStreamedFile, StreamSaveError } from "@/scripts/stream-save";
-import { bindDropzone, setDropzoneHasFile, syncEmptyState } from "@/scripts/tool-ui";
+import { bindDropzone, engineLost, forgetEngine, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible, syncEmptyState } from "@/scripts/tool-ui";
 import { classifyWorkerError } from "@/scripts/wasm/worker-protocol";
 import {
   quoteSqliteIdentifier,
@@ -29,6 +30,7 @@ interface Strings {
   EditorLabel: string;
   StatusReady: string;
   StatusOpening: string;
+  Preparing: string;
   StatusOpened: string;
   StatusRunning: string;
   StatusComplete: string;
@@ -69,6 +71,9 @@ interface Strings {
   ErrorReadOnly: string;
   ErrorSql: string;
   ErrorMemory: string;
+  JobProgress: string;
+  StorageQuota: string;
+  ResourceExhausted: string;
   ErrorExport: string;
   ErrorEngine: string;
   ErrorGeneric: string;
@@ -158,6 +163,7 @@ function init(): void {
   let busy = false;
   let dirty = false;
   let timer = 0;
+  let detailedProgress = false;
 
   function showStatus(message: string): void {
     status.textContent = message;
@@ -187,6 +193,8 @@ function init(): void {
     }
     const { code } = classifyWorkerError(error);
     if (code === "memory-exhausted") return strings.ErrorMemory;
+    if (code === "storage-quota") return strings.StorageQuota;
+    if (code === "resource-exhausted") return strings.ResourceExhausted;
     if (code === "init-failed" || code === "worker-failed") return strings.ErrorEngine;
     return fallback;
   }
@@ -215,20 +223,33 @@ function init(): void {
     for (const button of objectList.querySelectorAll<HTMLButtonElement>("button")) button.disabled = busy;
   }
 
-  function startBusy(label: string): AbortController {
+  function startBusy(label: string, line = true): AbortController {
     activeAbort = new AbortController();
     busy = true;
-    progress.hidden = false;
     clearError();
+    detailedProgress = false;
+    window.clearInterval(timer);
+    if (line) revealBusyLine(label);
+    else {
+      setFileProgressVisible(progress, false);
+      syncControls();
+    }
+    return activeAbort;
+  }
+
+  /** Elapsed line for the open/query itself. Hidden while sqlite-wasm is still downloading. */
+  function revealBusyLine(label: string): void {
+    setFileProgressVisible(progress, true);
     showStatus(label);
+    detailedProgress = false;
     const started = performance.now();
     progressLabel.textContent = label;
     window.clearInterval(timer);
     timer = window.setInterval(() => {
+      if (detailedProgress) return;
       progressLabel.textContent = formatString(strings.ProgressElapsed, label, formatMs(performance.now() - started));
     }, 250);
     syncControls();
-    return activeAbort;
   }
 
   function endBusy(): void {
@@ -375,12 +396,22 @@ function init(): void {
 
   /** After a cancel or a crashed worker the copy is gone: start a fresh worker and reopen the file. */
   async function recover(message: string): Promise<void> {
+    forgetEngine("sqlite");
     worker.terminate();
     worker = createSqliteExplorerWorker();
     resetResult();
     if (!file) return;
+    const abort = startBusy(strings.StatusOpening, false);
+    const split = separateWasmLoad("sqlite", {
+      host: dropzone,
+      label: strings.Preparing,
+      alreadyReady: false,
+      showFileWork(visible) {
+        if (visible) revealBusyLine(strings.StatusOpening);
+      },
+    });
     try {
-      const opened = await worker.open(file, writableInput.checked);
+      const opened = await worker.open(file, writableInput.checked, abort.signal, split.onModuleReady);
       info = opened.info;
       objects = opened.objects;
       selected = "";
@@ -394,6 +425,9 @@ function init(): void {
       renderInfo();
       renderObjects();
       showError(localizedError(error, strings.ErrorGeneric));
+    } finally {
+      split.finish();
+      if (busy) endBusy();
     }
   }
 
@@ -403,11 +437,19 @@ function init(): void {
       writableInput.checked = info?.writable ?? writableInput.checked;
       return;
     }
-    const abort = startBusy(strings.StatusOpening);
+    const abort = startBusy(strings.StatusOpening, false);
+    const split = separateWasmLoad("sqlite", {
+      host: dropzone,
+      label: strings.Preparing,
+      alreadyReady: worker.moduleReady(),
+      showFileWork(visible) {
+        if (visible) revealBusyLine(strings.StatusOpening);
+      },
+    });
     const operation = explicit && next.size > 0 ? startToolOperation("sqlite-explorer") : null;
     resetResult();
     try {
-      const opened = await worker.open(next, writableInput.checked, abort.signal);
+      const opened = await worker.open(next, writableInput.checked, abort.signal, split.onModuleReady);
       file = next;
       info = opened.info;
       objects = opened.objects;
@@ -423,7 +465,9 @@ function init(): void {
       if (editor && !editor.getValue().trim() && first) editor.setValue(`SELECT *\nFROM ${quoteSqliteIdentifier(first.name)}\nLIMIT 100;`);
       operation?.complete();
     } catch (error) {
+      if (engineLost(error)) split.drop();
       if (abort.signal.aborted) {
+        split.finish();
         operation?.cancel();
         endBusy();
         await recover(strings.StatusCanceled);
@@ -438,6 +482,7 @@ function init(): void {
       showError(localizedError(error, strings.ErrorGeneric));
       operation?.fail(failureReason(error));
     } finally {
+      split.finish();
       if (busy) endBusy();
     }
   }
@@ -529,7 +574,15 @@ function init(): void {
         fallbackMaxBytes: 256 * 1024 * 1024,
         signal: abort.signal,
       }, (port, signal) => worker.exportResult(format, port, signal, (info) => {
-        progressLabel.textContent = formatString(strings.ProgressRows, numberFormat.format(info.processed), numberFormat.format(info.total));
+        detailedProgress = true;
+        progressLabel.textContent = formatCountJob(
+          strings.JobProgress,
+          strings.StatusExporting,
+          info.processed,
+          info.total,
+          info.elapsedMs,
+          (value) => numberFormat.format(Math.round(value)),
+        ).text;
       }));
       showStatus(formatString(strings.StatusExported, numberFormat.format(saved.value), formatBytes(saved.bytesWritten)));
     } catch (error) {

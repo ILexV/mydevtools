@@ -1,7 +1,7 @@
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { createExplorerTable, type ExplorerColumn } from "@/scripts/explorer-table";
 import { saveStreamedFile, StreamSaveError } from "@/scripts/stream-save";
-import { localizeResourceError } from "@/scripts/wasm/worker-protocol";
+import { localizeResourceError, localizeResourceLimit } from "@/scripts/wasm/worker-protocol";
 import { bindDropzone, setDropzoneHasFile, syncEmptyState } from "@/scripts/tool-ui";
 import { JSON_EXPLORER_LIMITS, type JsonExplorerDiagnostic, type JsonViewFilter, type TreeChild } from "@/tools/json-explorer-core";
 import type { JsonInputFormat, JsonExportCursor, OpenJsonResult } from "@/tools/json-explorer-protocol";
@@ -11,7 +11,7 @@ interface Strings {
   loadingRows: string; emptyRows: string; rowLabel: string; statusReady: string; statusOpening: string; statusFiltering: string;
   statusDone: string; statusCanceled: string; statusExporting: string; statusExported: string; stats: string; progressStats: string;
   selectedMeta: string; exportTooLarge: string; saveFailed: string; fileRequired: string; columnsTruncated: string; loadMore: string; processingFailed: string;
-  memoryExhausted: string; invalidFormat: string; corruptInput: string;
+  memoryExhausted: string; storageQuota: string; resourceExhausted: string; invalidFormat: string; corruptInput: string;
   errorInvalidJson: string; errorMalformedJsonl: string; errorEmptyJson: string; errorInvalidUtf8: string; errorDepthLimit: string;
   errorRecordLimit: string; errorOrdinaryLimit: string; errorFieldLimit: string; errorInvalidPath: string; errorSessionMissing: string;
   errorRowRange: string; errorTreeUnavailable: string;
@@ -169,6 +169,8 @@ function init(): void {
     else if (error instanceof JsonExplorerClientError) message = diagnosticMessage(error.diagnostic);
     else message = localizeResourceError(error, {
       memoryExhausted: strings.memoryExhausted,
+      storageQuota: strings.storageQuota,
+      resourceExhausted: strings.resourceExhausted,
       invalidFormat: strings.invalidFormat,
       corruptInput: strings.corruptInput,
     }) ?? strings.processingFailed;
@@ -503,7 +505,15 @@ function init(): void {
       if (runGeneration === generation) {
         if (error instanceof StreamSaveError && error.code === "aborted") showStatus(strings.statusCanceled);
         else if (error instanceof StreamSaveError && error.code === "fallback-too-large") showError(strings.exportTooLarge);
-        else if (error instanceof StreamSaveError && error.code === "storage-failed") showError(strings.saveFailed);
+        else if (error instanceof StreamSaveError && error.code === "storage-failed") {
+          showError(localizeResourceLimit(error, {
+            memoryExhausted: strings.memoryExhausted,
+            storageQuota: strings.storageQuota,
+            resourceExhausted: strings.resourceExhausted,
+            invalidFormat: strings.invalidFormat,
+            corruptInput: strings.corruptInput,
+          }) ?? strings.saveFailed);
+        }
         else {
           showError(error);
           if (!(error instanceof JsonExplorerClientError) && !(error instanceof LocalizedUiError)) invalidateSession();

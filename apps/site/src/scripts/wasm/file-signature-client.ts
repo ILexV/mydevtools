@@ -13,6 +13,11 @@ const jobs = createJobWorker<Req, FileSignatureReply>(
   () => new Worker(new URL("../../workers/file-signature.worker.ts", import.meta.url), { type: "module" }),
 );
 
+/** True when the live signature worker has already compiled the cryptography module. */
+export function fileSignatureModuleReady(): boolean {
+  return jobs.moduleReady();
+}
+
 /** Parsed `FileSignatureVerifier` verdict (see wasm/cryptography/src/filesig.rs). */
 export interface VerifyVerdict {
   valid: boolean;
@@ -65,8 +70,9 @@ export async function verifyFileSignature(
   namespace: string,
   signal?: AbortSignal,
   onProgress?: (info: JobProgress) => void,
+  onModuleReady?: () => void,
 ): Promise<VerifyVerdict> {
-  const res = await jobs.run({ op: "verify", file, signature, key, namespace }, undefined, signal, onProgress);
+  const res = await jobs.run({ op: "verify", file, signature, key, namespace }, undefined, signal, onProgress, onModuleReady);
   return JSON.parse(res.result) as VerifyVerdict;
 }
 
@@ -77,8 +83,9 @@ export async function signFile(
   options: SignOptions,
   signal?: AbortSignal,
   onProgress?: (info: JobProgress) => void,
+  onModuleReady?: () => void,
 ): Promise<SignOutput> {
-  const res = await jobs.run({ op: "sign", file, key, passphrase, options }, undefined, signal, onProgress);
+  const res = await jobs.run({ op: "sign", file, key, passphrase, options }, undefined, signal, onProgress, onModuleReady);
   const out = JSON.parse(res.result) as { armored?: string; signature?: string };
   return {
     info: JSON.parse(res.info) as SignInfo,

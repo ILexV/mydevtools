@@ -43,6 +43,7 @@ self.addEventListener("message", async (ev: MessageEvent<WorkerRequest>) => {
   const { id, algorithms } = req;
   try {
     await ensureReady();
+    post({ id, type: "module-ready" });
     // Convert text once, inside the worker; every algorithm consumes the same bytes.
     const hashes = await hashBlob(req.file ?? new Blob([req.text ?? ""]), algorithms, id);
     post({ id, ok: true, hashes });

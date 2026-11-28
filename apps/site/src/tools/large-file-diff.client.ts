@@ -7,7 +7,7 @@ import { startToolOperation, type ToolOperation } from "@/scripts/analytics/inst
 import { createExplorerTable, type ExplorerTable } from "@/scripts/explorer-table";
 import { bindDropzone, setDropzoneHasFile, syncEmptyState } from "@/scripts/tool-ui";
 import { saveWorkerStreamedFile, StreamSaveError } from "@/scripts/stream-save";
-import { localizeResourceError } from "@/scripts/wasm/worker-protocol";
+import { localizeResourceError, localizeResourceLimit } from "@/scripts/wasm/worker-protocol";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
 import { FILE_DIFF_MAX_CONTEXT, formatHexOffset, type WhitespaceMode } from "@/tools/large-file-diff";
 import type { FileDiffCompareResult, FileDiffMode, FileDiffSideSummary } from "@/tools/large-file-diff-protocol";
@@ -59,6 +59,8 @@ interface Strings {
   ErrorWorker: string;
   ErrorGeneric: string;
   MemoryExhausted: string;
+  StorageQuota: string;
+  ResourceExhausted: string;
   InvalidFormat: string;
   CorruptInput: string;
 }
@@ -165,6 +167,14 @@ function init(): void {
   }
 
   function localizedError(error: unknown): string {
+    const limit = localizeResourceLimit(error, {
+      memoryExhausted: strings.MemoryExhausted,
+      storageQuota: strings.StorageQuota,
+      resourceExhausted: strings.ResourceExhausted,
+      invalidFormat: strings.InvalidFormat,
+      corruptInput: strings.CorruptInput,
+    });
+    if (limit) return limit;
     switch (errorCode(error)) {
       case "need-both": return strings.ErrorNeedBoth;
       case "too-many-lines": return strings.ErrorTooManyLines;
@@ -176,6 +186,8 @@ function init(): void {
       default:
         return localizeResourceError(error, {
           memoryExhausted: strings.MemoryExhausted,
+          storageQuota: strings.StorageQuota,
+          resourceExhausted: strings.ResourceExhausted,
           invalidFormat: strings.InvalidFormat,
           corruptInput: strings.CorruptInput,
         }) ?? strings.ErrorGeneric;

@@ -19,7 +19,7 @@ import {
 } from "@/scripts/wasm/aead-file-client";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
 import { formatBytes, formatString } from "@/lib/format";
-import { revealOutput, startPreparing, syncEmptyState } from "@/scripts/tool-ui";
+import { revealOutput, separateWasmLoad, setFileProgressVisible, syncEmptyState } from "@/scripts/tool-ui";
 import {
   AEAD_KDF_LIMITS,
   AEAD_KDF_PRESETS,
@@ -54,6 +54,8 @@ interface Strings {
   preparing?: string;
   processingFailed: string;
   memoryExhausted: string;
+  storageQuota: string;
+  resourceExhausted: string;
   invalidFormat: string;
   corruptInput: string;
 }
@@ -172,8 +174,8 @@ function init() {
   }
 
   function showProgress(file: File) {
+    setFileProgressVisible(progressPanel, true);
     setProgress(0, `${file.name} • ${formatBytes(file.size, 2)}`);
-    progressPanel.hidden = false;
   }
 
   function updateProgress({ processed, total, elapsedMs }: AeadProgress) {
@@ -280,18 +282,25 @@ function init() {
     resetOutput();
     const trigger = mode === "encrypt" ? encryptButton : decryptButton;
     setBusy(true, trigger);
-    showProgress(file);
-    // First-run "Preparing…" until the AEAD worker reports progress or finishes.
-    const prepared = startPreparing("cryptography:aead", {
+    // Each AEAD job releases its worker, so the module may compile again. The byte line waits.
+    const split = separateWasmLoad("cryptography:aead", {
+      everyTime: true,
       host: trigger.closest<HTMLElement>(".ds-action-row"),
       label: strings.preparing,
+      showFileWork(visible) {
+        if (visible) showProgress(file);
+        else setFileProgressVisible(progressPanel, false);
+      },
     });
     try {
       const opts = {
         signal: ctrl.signal,
+        onModuleReady: () => {
+          if (mine === operationEpoch) split.onModuleReady();
+        },
         onProgress: (info: AeadProgress) => {
           if (mine !== operationEpoch) return;
-          prepared();
+          split.onModuleReady();
           updateProgress(info);
         },
       };
@@ -337,7 +346,7 @@ function init() {
         }
       }
     } finally {
-      prepared();
+      split.finish();
       if (mine === operationEpoch) {
         progressPanel.hidden = true;
         setBusy(false, null);

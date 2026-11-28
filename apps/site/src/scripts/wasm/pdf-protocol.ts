@@ -14,6 +14,8 @@ export type PdfWorkerRequest =
   | { id: number; op: "organize"; input: ArrayBuffer; plan: string };
 
 export type PdfWorkerResponse =
+  /** Posted after the PDF module compiles and before lopdf reads the buffers. Does not settle the job. */
+  | { id: number; type: "module-ready" }
   | { id: number; ok: true; output: ArrayBuffer }
   | { id: number; ok: true; text: string }
   | { id: number; ok: true; outputs: ArrayBuffer[] }

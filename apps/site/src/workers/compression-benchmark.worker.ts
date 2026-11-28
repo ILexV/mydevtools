@@ -22,7 +22,15 @@ export type BenchSuccess =
 type BenchMessage =
   | ({ id: number; ok: true } & BenchSuccess)
   | { id: number; ok: false; message: string; code?: string }
-  | { id: number; type: "progress"; processed: number; total: number; elapsedMs: number };
+  | { id: number; type: "progress"; processed: number; total: number; elapsedMs: number }
+  | { id: number; type: "module-ready" };
+
+/** Compile the codec module, then tell the page so the file line can start. */
+async function readyFor(id: number): Promise<InitOutput> {
+  const exports = await ready();
+  post({ id, type: "module-ready" });
+  return exports;
+}
 
 let wasm: Promise<InitOutput> | null = null;
 
@@ -82,7 +90,7 @@ async function nativeStream(stream: CompressionStream | DecompressionStream, inp
 }
 
 async function compress(id: number, request: Extract<BenchRequest, { type: "compress" }>): Promise<BenchSuccess> {
-  const exports = await ready();
+  const exports = await readyFor(id);
   const sample = await readSample(request.file, request.sampleBytes);
   const inputBytes = sample.reduce((sum, chunk) => sum + chunk.length, 0);
   const tick = ticker(id, inputBytes);
@@ -126,7 +134,7 @@ async function compress(id: number, request: Extract<BenchRequest, { type: "comp
 }
 
 async function decompress(id: number, request: Extract<BenchRequest, { type: "decompress" }>): Promise<BenchSuccess> {
-  const exports = await ready();
+  const exports = await readyFor(id);
   const input = request.chunks.map((buffer) => new Uint8Array(buffer));
   const total = input.reduce((sum, chunk) => sum + chunk.length, 0);
   const tick = ticker(id, total);
@@ -170,7 +178,7 @@ async function decompress(id: number, request: Extract<BenchRequest, { type: "de
 }
 
 async function save(id: number, request: Extract<BenchRequest, { type: "save" }>): Promise<BenchSuccess> {
-  await ready();
+  await readyFor(id);
   const writer = createWorkerByteWriter(request.stream);
   const tick = ticker(id, request.file.size);
   let outputBytes = 0;

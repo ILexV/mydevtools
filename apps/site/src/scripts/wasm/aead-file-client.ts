@@ -32,6 +32,8 @@ export interface AeadProgress {
 
 export interface AeadRunOptions {
   onProgress?: (info: AeadProgress) => void;
+  /** Fired after the cryptography module is compiled and before chunk progress. */
+  onModuleReady?: () => void;
   signal?: AbortSignal;
 }
 
@@ -142,6 +144,10 @@ function createWorkerState(): WorkerState {
     if (!message || typeof message.id !== "number") return;
     const pending = state.pending.get(message.id);
     if (!pending) return;
+    if (message.type === "module-ready") {
+      pending.options.onModuleReady?.();
+      return;
+    }
     if (message.type === "progress") {
       pending.options.onProgress?.({
         processed: message.processed,

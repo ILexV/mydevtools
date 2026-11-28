@@ -17,6 +17,7 @@ import { TOOLS, resolveTool } from "@/registry/tools";
 import { assertRegistryValid } from "@/registry/validate";
 import { relatedTools, categoryLabel } from "@/registry/catalog";
 import { embedsAsWorkspace } from "@/desktop/embed-layout";
+import { browserLimitMessageKey, browserLimits } from "@/lib/browser-limits";
 import { t } from "@/i18n/messages";
 import HashCalculator from "@/tools/HashCalculator.astro";
 import UuidGenerator from "@/tools/UuidGenerator.astro";
@@ -116,6 +117,8 @@ const relatedMixed = related.some((rel) => rel.category !== tool.category);
 const relatedLabel = relatedMixed ? t(lang, "common", "Common_RelatedTools") : catLabel;
 const homeLabel = t(lang, "common", "Nav_Home");
 const privacyLabel = slug === "http-client" || slug === "path-trace" || slug === "dns-lookup" || slug === "tcp-connect" || slug === "tls-inspect" || slug === "whois-lookup" || slug === "asn-lookup" || slug === "port-scanner" || slug === "network-scanner" ? t(lang, namespace, "PrivacyShort") : t(lang, "common", "NoDataSent");
+const limitIds = browserLimits(tool);
+const limitSummary = limitIds.map((id) => t(lang, "common", browserLimitMessageKey(id, "short"))).join(" · ");
 
 // Seo_HowToSteps drives both the HowTo JSON-LD and the visible SEO block.
 // `t()` returns the raw key when missing — pass undefined in that case.
@@ -243,6 +246,14 @@ const ActiveTool = TOOL_COMPONENTS[slug];
           </div>
         </div>
       </noscript>
+      {limitIds.length > 0 && (
+        <details class="browser-limits">
+          <summary>{limitSummary}</summary>
+          <ul>
+            {limitIds.map((id) => <li>{t(lang, "common", browserLimitMessageKey(id, "long"))}</li>)}
+          </ul>
+        </details>
+      )}
       {ActiveTool && <ActiveTool lang={lang} />}
       <ToolTransfer lang={lang} slug={slug} />
     </div>
@@ -414,6 +425,27 @@ const ActiveTool = TOOL_COMPONENTS[slug];
   .share-btn:hover svg { transform: none; }
 
   .tool-body { margin-top: 1.5rem; }
+  /* One collapsed line in the tool body, so a desktop window still shows it
+     after the page header is hidden. The summary names the limits; the list
+     is the explanation. */
+  .browser-limits {
+    flex: 0 0 auto;
+    margin: 0 0 0.85rem;
+    max-width: 72ch;
+    min-width: 0;
+    color: var(--mdt-text-faint);
+    font-size: var(--mdt-fs-label, 0.8125rem);
+    line-height: 1.4;
+  }
+  .browser-limits summary {
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+  .browser-limits ul {
+    margin: 0.4rem 0 0;
+    padding-left: 1.15rem;
+  }
+  .browser-limits li + li { margin-top: 0.3rem; }
   .nojs-banner {
     display: flex;
     gap: 0.85rem;

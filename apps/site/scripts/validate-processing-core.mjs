@@ -16,6 +16,17 @@ const MIB = 1024 * KIB;
 /** Acceptance hash sizes: 10 MiB, 100 MiB, 1 GiB and 5 GiB. A bad list fails in parseArgs, before a browser starts. */
 const DEFAULT_HASH_SIZES_MIB = [10, 100, 1024, 5120];
 const DEFAULT_REPETITIONS = 3;
+
+/** MiB/s for one processing-core operation, rounded to 3 decimals. Zero bytes or a non-positive time have no rate. */
+export function throughputMiBPerSecond(bytes, elapsedMs) {
+  if (!(bytes > 0) || !(elapsedMs > 0)) return null;
+  return Number(((bytes / MIB) / (elapsedMs / 1000)).toFixed(3));
+}
+
+/** Highest process-tree RSS sample. Shared pages can be counted twice, so this is not unique RAM. */
+export function peakProcessTreeRss(samples) {
+  return samples.reduce((best, value) => !best || value.rssBytes > best.rssBytes ? value : best, null);
+}
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
 const ASSETS = path.join(DIST, "_astro");
 const BROWSER_CONFIG = {
@@ -309,7 +320,7 @@ function createRssSampler(rootPid) {
         supported: false,
         reason: process.platform !== "linux" ? "Linux /proc is required" : "Browser PID was unavailable",
       };
-      const peak = samples.reduce((best, value) => !best || value.rssBytes > best.rssBytes ? value : best, null);
+      const peak = peakProcessTreeRss(samples);
       return {
         supported: true,
         metric: "browser process-tree RSS",
@@ -457,6 +468,7 @@ async function installHarness(page, urls) {
       ));
       runner.terminate();
       result.fixtureBytes = file.size;
+      // Same 3-decimal MiB/s rounding as throughputMiBPerSecond. validateReport rejects a drift.
       result.throughputMiBPerSecond = bytes > 0 && result.elapsedMs > 0
         ? Number(((bytes / MIB) / (result.elapsedMs / 1000)).toFixed(3))
         : null;
@@ -671,6 +683,10 @@ function validateReport(results, digests, repetitions) {
   for (const result of results.hashBenchmarks) {
     assertResult(result.ok, `${result.label} did not complete`);
     assertResult(result.digest === digests.get(result.fixtureBytes), `${result.label} digest mismatch`);
+    assertResult(
+      result.throughputMiBPerSecond === throughputMiBPerSecond(result.fixtureBytes, result.elapsedMs),
+      `${result.label} throughput does not match bytes and elapsed time`,
+    );
     assertResult(result.finalProgress?.processed === result.fixtureBytes, `${result.label} did not report complete progress`);
   }
   for (const cycle of results.hashCancellationRestart) {

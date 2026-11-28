@@ -10,6 +10,7 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { chromium, firefox, webkit } from "@playwright/test";
+import { COLD_HASH_LOOPBACK_MS, WASM_MODULE_BYTES } from "./wasm-size-budget.mjs";
 
 const KIB = 1024;
 const MIB = 1024 * KIB;
@@ -689,6 +690,12 @@ function validateReport(results, digests, repetitions) {
     );
     assertResult(result.finalProgress?.processed === result.fixtureBytes, `${result.label} did not report complete progress`);
   }
+  const cold = results.hashBenchmarks[0];
+  assertResult(cold?.fixtureBytes === 0, "the first hash fixture is not the empty file");
+  assertResult(
+    cold.elapsedMs <= COLD_HASH_LOOPBACK_MS,
+    `cold hash took ${cold.elapsedMs} ms, above the ${COLD_HASH_LOOPBACK_MS} ms loopback budget`,
+  );
   for (const cycle of results.hashCancellationRestart) {
     assertResult(cycle.canceled.rejected && cycle.canceled.error.code === "aborted", `hash cancellation ${cycle.iteration} was not typed aborted`);
     assertResult(cycle.restart?.hashes?.some((item) => item.id === "sha256" && item.hex === digests.get(1024)), `hash restart ${cycle.iteration} was incorrect`);
@@ -784,6 +791,12 @@ async function run(options, assets) {
     hashBenchmarks.push(await page.evaluate((size) => globalThis.__processingCoreQa.runHash(size), coldBytes));
     await page.waitForTimeout(50);
     const firstHashLazyLoads = network.slice(hashNetworkStart);
+    const wasmLoads = firstHashLazyLoads.filter((entry) => entry.url.split("?")[0].endsWith(".wasm"));
+    assertResult(wasmLoads.length === 1, "cold hash did not fetch exactly one wasm module");
+    assertResult(
+      wasmLoads[0].contentLength !== null && wasmLoads[0].contentLength <= WASM_MODULE_BYTES.hash,
+      `hash wasm Content-Length ${wasmLoads[0].contentLength} exceeds the ${WASM_MODULE_BYTES.hash} byte ceiling`,
+    );
     for (const bytes of allHashBytes.slice(1)) {
       process.stderr.write(`Hashing ${(bytes / MIB).toFixed(bytes < MIB ? 3 : 0)} MiB in ${options.browser}\n`);
       hashBenchmarks.push(await page.evaluate((size) => globalThis.__processingCoreQa.runHash(size), bytes));

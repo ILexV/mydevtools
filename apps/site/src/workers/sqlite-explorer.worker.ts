@@ -8,9 +8,9 @@ import {
   jsonSqliteCell,
   quoteSqliteIdentifier,
   sqlLiteralSqliteCell,
+  sqliteDatabaseTooLarge,
   SqliteExplorerEngine,
   SqliteExplorerError,
-  SQLITE_LIMITS,
   type SqliteExportFormat,
 } from "@/tools/sqlite-explorer-engine";
 import {
@@ -93,7 +93,7 @@ async function handle(id: number, request: SqliteExplorerRequest): Promise<void>
     const transfer: Transferable[] = [];
     switch (request.type) {
       case "open": {
-        if (request.file.size > SQLITE_LIMITS.maxDatabaseBytes) throw new SqliteExplorerError("file-too-large", "");
+        if (sqliteDatabaseTooLarge(request.file.size)) throw new SqliteExplorerError("file-too-large", "");
         const bytes = new Uint8Array(await request.file.arrayBuffer());
         resultRowCount = 0;
         result = { kind: "open", ...current.open(bytes, request.file.name, request.writable) };

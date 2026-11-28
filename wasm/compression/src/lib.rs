@@ -640,4 +640,31 @@ mod tests {
         assert!(Encoder::create("zstd", 0, -1.0, None).is_err());
         assert!(Encoder::create("lzma", 1, -1.0, None).is_err());
     }
+
+    /// Frames of ASCII "abc" built outside this crate.
+    ///
+    /// gzip is `gzip -c -n` (mtime 0, no file name). zlib and raw deflate are
+    /// Python's zlib at level 6 (`wbits=-15` for raw). zstd is the zstd 1.5.7
+    /// CLI. Brotli is Node `zlib.brotliCompressSync` (no brotli CLI here).
+    /// A self-round-trip would still pass if Encoder and Decoder shared a bug.
+    #[test]
+    fn external_frames_of_abc_decode() {
+        fn unhex(text: &str) -> Vec<u8> {
+            (0..text.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
+                .collect()
+        }
+        let frames = [
+            ("gzip", "1f8b08000000000000034b4c4a0600c241243503000000"),
+            ("zlib", "789c4b4c4a0600024d0127"),
+            ("deflate", "4b4c4a0600"),
+            ("zstd", "28b52ffd0058190000616263"),
+            ("brotli", "0b018061626303"),
+        ];
+        for (codec, hex_frame) in frames {
+            let packed = unhex(hex_frame);
+            assert_eq!(decompress(codec, &packed, 64, 64).unwrap(), b"abc", "{codec}");
+        }
+    }
 }

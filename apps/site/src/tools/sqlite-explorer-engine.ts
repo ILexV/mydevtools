@@ -11,6 +11,23 @@ export const SQLITE_LIMITS = {
   maxPageRows: 500,
 } as const;
 
+/**
+ * Refuse a database before it is copied into WASM memory.
+ * The worker applies the same check to `File.size`, so those bytes are not read.
+ * A file exactly at the 512 MiB cap is still accepted.
+ */
+export function sqliteDatabaseTooLarge(byteLength: number): boolean {
+  return byteLength > SQLITE_LIMITS.maxDatabaseBytes;
+}
+
+/**
+ * Refuse a script before SQLite prepares it.
+ * A script exactly at the 1 MiB character cap is still accepted.
+ */
+export function sqliteSqlTooLarge(charLength: number): boolean {
+  return charLength > SQLITE_LIMITS.maxSqlChars;
+}
+
 const SQLITE_HEADER = "SQLite format 3\u0000";
 const RESULT_TABLE = "temp._mdt_result";
 
@@ -232,7 +249,7 @@ export class SqliteExplorerEngine {
 
   /** Copy `bytes` into WebAssembly memory and open it; the caller's buffer may be reused afterwards. */
   open(bytes: Uint8Array, fileName: string, writable: boolean): { info: SqliteDatabaseInfo; objects: SqliteObject[] } {
-    if (bytes.length > SQLITE_LIMITS.maxDatabaseBytes) throw new SqliteExplorerError("file-too-large", "file-too-large");
+    if (sqliteDatabaseTooLarge(bytes.length)) throw new SqliteExplorerError("file-too-large", "file-too-large");
     if (!hasSqliteHeader(bytes)) throw new SqliteExplorerError("not-sqlite", "not-sqlite");
     this.close();
     const { capi, wasm, oo1 } = this.sqlite3;
@@ -350,7 +367,7 @@ export class SqliteExplorerEngine {
    */
   run(sql: string): SqliteResultSummary {
     const db = this.requireDb();
-    if (sql.length > SQLITE_LIMITS.maxSqlChars) throw new SqliteExplorerError("sql-too-large", "sql-too-large");
+    if (sqliteSqlTooLarge(sql.length)) throw new SqliteExplorerError("sql-too-large", "sql-too-large");
     const started = performance.now();
     const changesBefore = this.sqlite3.capi.sqlite3_total_changes(db);
     this.dropResultTable();

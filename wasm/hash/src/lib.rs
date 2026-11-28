@@ -122,6 +122,11 @@ impl Algorithm {
     }
 }
 
+/// Unknown page ids are refused before any hasher is built.
+fn require_algorithm(id: &str) -> Result<Algorithm, &'static str> {
+    Algorithm::parse(id).ok_or("Unknown hash algorithm")
+}
+
 enum HasherImpl {
     Md5(md5::Md5),
     Sha1(sha1::Sha1),
@@ -335,8 +340,7 @@ pub struct Hasher {
 impl Hasher {
     #[wasm_bindgen(constructor)]
     pub fn new(algorithm: &str) -> Result<Hasher, JsValue> {
-        let algorithm = Algorithm::parse(algorithm)
-            .ok_or_else(|| JsValue::from_str("Unknown hash algorithm"))?;
+        let algorithm = require_algorithm(algorithm).map_err(JsValue::from_str)?;
 
         Ok(Hasher {
             algorithm,
@@ -756,5 +760,213 @@ mod tests {
             one_shot,
             "9e107d9d372bb6826bd81d3542a419d6"
         );
+    }
+
+    /// Reference digest for every id the hash page offers.
+    ///
+    /// `other_algorithms_match_reference` hashes with the same crate the wrapper
+    /// calls, so a wrong crate still passes. The cryptographic and checksum
+    /// literals below come from Python hashlib, OpenSSL, the LLVM BLAKE3 test,
+    /// the RIPEMD authors, the published Streebog empty string, xxHash's sanity
+    /// table, zlib, the FNV parameters, and the SipHash reference C. SeaHash
+    /// follows its reference specification (the author's decimal for
+    /// "to be or not to be"). FxHash follows rustc-hash 1.1.0's source: the
+    /// page is wasm32 (4-byte chunks), and this host run locks the 64-bit
+    /// build. MetroHash is that crate's own seed-0 test, not a second
+    /// implementation. HighwayHash with an all-zero key has no published vector;
+    /// the hex only freezes the bytes this build prints.
+    #[test]
+    fn every_catalog_id_matches_a_reference_digest() {
+        // Input is raw bytes. Most published strings are ASCII "abc" with no newline.
+        let cases: &[(&str, &[u8], &str)] = &[
+            ("md5", b"abc", "900150983cd24fb0d6963f7d28e17f72"),
+            ("sha1", b"abc", "a9993e364706816aba3e25717850c26c9cd0d89d"),
+            ("sha224", b"abc", "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7"),
+            ("sha256", b"abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+            ("sha384", b"abc", "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7"),
+            ("sha512", b"abc", "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"),
+            ("sha512-224", b"abc", "4634270f707b6a54daae7530460842e20e37ed265ceee9a43e8924aa"),
+            ("sha512-256", b"abc", "53048e2681941ef99b2e29b76b4c7dabe4c2d0c634fc6d46e0e2f13107e7af23"),
+            ("sha3-224", b"abc", "e642824c3f8cf24ad09234ee7d3c766fc9a3a5168d0c94ad73b46fdf"),
+            ("sha3-256", b"abc", "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532"),
+            ("sha3-384", b"abc", "ec01498288516fc926459f58e2c6ad8df9b473cb0fc08c2596da7cf0e49be4b298d88cea927ac7f539f1edf228376d25"),
+            ("sha3-512", b"abc", "b751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0"),
+            // Keccak is the pre-standard padding. OpenSSL `dgst -keccak-*` of "abc", not SHA-3.
+            ("keccak-224", b"abc", "c30411768506ebe1c2871b1ee2e87d38df342317300a9b97a95ec6a8"),
+            ("keccak-256", b"abc", "4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45"),
+            ("keccak-384", b"abc", "f7df1165f033337be098e7d288ad6a2f74409d7a60b49c36642218de161b1f99f8c681e4afaf31a34db29fb763e3c28e"),
+            ("keccak-512", b"abc", "18587dc2ea106b9a1563e32b3312421ca164c7f1f07bc922a9c83d77cea3a1e5d0c69910739025372dc14ac9642629379540c17e2a65b19d77aa511a9d00bb96"),
+            // SHAKE128-256 / SHAKE256-256: first 32 bytes. Python hashlib shake_*.hexdigest(32).
+            ("shake128", b"abc", "5881092dd818bf5cf8a3ddb793fbcba74097d5c526a6d35f97b83351940f2cc8"),
+            ("shake256", b"abc", "483366601360a8771c6863080cc4114d8db44530f8f1e1ee4f94ea37e78b5739"),
+            // LLVM llvm/unittests/Support/BLAKE3Test.cpp, input "abc".
+            ("blake3", b"abc", "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85"),
+            ("blake2s", b"abc", "508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982"),
+            ("blake2b", b"abc", "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923"),
+            // RIPEMD-128/160/256: Bosselaers' table. RIPEMD-320("abc"): Linux crypto/testmgr.h.
+            ("ripemd128", b"abc", "c14a12199c66e4ba84636b0f69144c77"),
+            ("ripemd160", b"abc", "8eb208f7e05d987a9b044a8e98c6b087f15a0bfc"),
+            ("ripemd256", b"abc", "afbd6e228b9d8cbbcef5ca2d03e6dba10ac0bc7dcbe4680e1e42d2e975459b65"),
+            ("ripemd320", b"abc", "de4c01b3054f8930a79d09ae738e92301e5a17085beffdc1b8d116713e74f82fa942d64cdbc4682d"),
+            // Published empty-string vectors. Streebog: GOST R 34.11-2012. xxHash: xsum_sanity_check.c, seed 0.
+            ("streebog-256", b"", "3f539a213e97c802cc229d474c6aa32a825a360b2a933a949fd925208d9ce1bb"),
+            ("streebog-512", b"", "8e945da209aa869f0455928529bcae4679e9873ab707b55315f56ceb98bef0a7362f715528356ee83cda5f2aac4c6ad2ba3a715c1bcd81cb8e9f90bf4c1c1a8a"),
+            ("xxh32", b"", "02cc5d05"),
+            ("xxh64", b"", "ef46db3751d8e999"),
+            ("xxh3", b"", "2d06800538d394c2"),
+            // CRC-32/ISO-HDLC and Adler-32, same bytes zlib prints.
+            ("crc32", b"123456789", "cbf43926"),
+            ("adler32", b"Wikipedia", "11e60398"),
+            // FNV-1a 64 of "a": offset basis 14695981039346656037, prime 1099511628211.
+            ("fnv", b"a", "af63dc4c8601ec8c"),
+            // SipHash reference C (veorq/SipHash), key (0, 0), output little-endian.
+            // The paper vector (key 00..0f, message 00..0e) is 0xa129ca6149be45e5; that key is not ours.
+            ("siphash13", b"abc", "f2302604a0c33bc0"),
+            ("siphash24", b"abc", "deee70479684c83f"),
+            // SeaHash 4 reference: hash(b"to be or not to be") == 1988685042348123509.
+            // "abc" is the same specification, printed big-endian, the way the page does.
+            ("seahash", b"to be or not to be", "1b993a826f4ae575"),
+            ("seahash", b"abc", "80796d63c232ed86"),
+        ];
+
+        let mut seen = Vec::new();
+        for (id, input, digest) in cases {
+            assert_eq!(hash_bytes(id, input).unwrap(), *digest, "{id}");
+            if !seen.contains(id) {
+                seen.push(*id);
+            }
+        }
+
+        // rustc-hash 1.1.0. Host tests are 64-bit; the browser module is wasm32.
+        #[cfg(target_pointer_width = "64")]
+        {
+            assert_eq!(hash_bytes("fxhash", b"abc").unwrap(), "c360d75917ea8923");
+            seen.push("fxhash");
+        }
+        #[cfg(target_pointer_width = "32")]
+        {
+            assert_eq!(hash_bytes("fxhash", b"abc").unwrap(), "00000000cb1d9396");
+            seen.push("fxhash");
+        }
+
+        // metrohash 1.0.7 tests.rs, seed 0, 63-byte ASCII key. Little-endian bytes
+        // of that u64. This is the crate's own contract, not a second implementation.
+        let metro_key = b"012345678901234567890123456789012345678901234567890123456789012";
+        assert_eq!(metro_key.len(), 63);
+        assert_eq!(hash_bytes("metrohash64", metro_key).unwrap(), "6b753dae06704bad");
+        seen.push("metrohash64");
+
+        // HighwayHash64, key all zeros, input "abc", big-endian. Google's golden
+        // file uses key 0706050403020100, 0f0e0d0c0b0a0908, 1716151413121110,
+        // 1f1e1d1c1b1a1918, so this hex is a pin of highway 1.3.0's zero-key
+        // output, not an independent proof.
+        assert_eq!(hash_bytes("highwayhash64", b"abc").unwrap(), "79c22973b1c34e09");
+        seen.push("highwayhash64");
+
+        seen.sort_unstable();
+        let mut catalog = [
+            "adler32", "blake2b", "blake2s", "blake3", "crc32", "fnv", "fxhash",
+            "highwayhash64", "keccak-224", "keccak-256", "keccak-384", "keccak-512",
+            "md5", "metrohash64", "ripemd128", "ripemd160", "ripemd256", "ripemd320",
+            "seahash", "sha1", "sha224", "sha256", "sha3-224", "sha3-256", "sha3-384",
+            "sha3-512", "sha384", "sha512", "sha512-224", "sha512-256", "shake128",
+            "shake256", "siphash13", "siphash24", "streebog-256", "streebog-512",
+            "xxh3", "xxh32", "xxh64",
+        ];
+        catalog.sort_unstable();
+        assert_eq!(seen.as_slice(), catalog.as_slice(), "every hash-page id needs a reference digest");
+    }
+
+    /// Empty input for every id the hash page offers, and a rejected name.
+    ///
+    /// A zero-length file must not panic, and a hasher that receives no bytes
+    /// must match the one-shot call. MD5, SHA-1, SHA-2, SHA-3, SHAKE (first 32
+    /// bytes), BLAKE2 and RIPEMD-160 come from Python hashlib. Keccak comes
+    /// from OpenSSL `dgst -keccak-*` of an empty stdin (not SHA-3). CRC-32 and
+    /// Adler-32 come from zlib. FNV-1a 64 of no bytes is the FNV offset basis.
+    /// Streebog and xxHash reuse the published empty digests above. BLAKE3,
+    /// the other RIPEMD widths, SeaHash, SipHash, FxHash, MetroHash and
+    /// HighwayHash lock only the digest width here.
+    #[test]
+    fn empty_input_hashes_and_unknown_algorithm_is_rejected() {
+        let cases: &[(&str, usize, Option<&str>)] = &[
+            ("md5", 32, Some("d41d8cd98f00b204e9800998ecf8427e")),
+            ("sha1", 40, Some("da39a3ee5e6b4b0d3255bfef95601890afd80709")),
+            ("sha224", 56, Some("d14a028c2a3a2bc9476102bb288234c415a2b01f828ea62ac5b3e42f")),
+            ("sha256", 64, Some("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")),
+            ("sha384", 96, Some("38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da274edebfe76f65fbd51ad2f14898b95b")),
+            ("sha512", 128, Some("cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e")),
+            ("sha512-224", 56, Some("6ed0dd02806fa89e25de060c19d3ac86cabb87d6a0ddd05c333b84f4")),
+            ("sha512-256", 64, Some("c672b8d1ef56ed28ab87c3622c5114069bdd3ad7b8f9737498d0c01ecef0967a")),
+            ("sha3-224", 56, Some("6b4e03423667dbb73b6e15454f0eb1abd4597f9a1b078e3f5b5a6bc7")),
+            ("sha3-256", 64, Some("a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a")),
+            ("sha3-384", 96, Some("0c63a75b845e4f7d01107d852e4c2485c51a50aaaa94fc61995e71bbee983a2ac3713831264adb47fb6bd1e058d5f004")),
+            ("sha3-512", 128, Some("a69f73cca23a9ac5c8b567dc185a756e97c982164fe25859e0d1dcc1475c80a615b2123af1f5f94c11e3e9402c3ac558f500199d95b6d3e301758586281dcd26")),
+            // OpenSSL `dgst -keccak-*` of empty stdin. Not SHA-3.
+            ("keccak-224", 56, Some("f71837502ba8e10837bdd8d365adb85591895602fc552b48b7390abd")),
+            ("keccak-256", 64, Some("c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470")),
+            ("keccak-384", 96, Some("2c23146a63a29acf99e73b88f8c24eaa7dc60aa771780ccc006afbfa8fe2479b2dd2b21362337441ac12b515911957ff")),
+            ("keccak-512", 128, Some("0eab42de4c3ceb9235fc91acffe746b29c29a8c366b7c60e4e67c466f36a4304c00fa9caf9d87976ba469bcbe06713b435f091ef2769fb160cdab33d3670680e")),
+            ("shake128", 64, Some("7f9c2ba4e88f827d616045507605853ed73b8093f6efbc88eb1a6eacfa66ef26")),
+            ("shake256", 64, Some("46b9dd2b0ba88d13233b3feb743eeb243fcd52ea62b81b82b50c27646ed5762f")),
+            ("blake2s", 64, Some("69217a3079908094e11121d042354a7c1f55b6482ca1a51e1b250dfd1ed0eef9")),
+            ("blake2b", 128, Some("786a02f742015903c6c6fd852552d272912f4740e15847618a86e217f71f5419d25e1031afee585313896444934eb04b903a685b1448b755d56f701afe9be2ce")),
+            ("blake3", 64, None),
+            ("ripemd160", 40, Some("9c1185a5c5e9fc54612808977ee8f548b2258d31")),
+            ("ripemd128", 32, None),
+            ("ripemd256", 64, None),
+            ("ripemd320", 80, None),
+            ("streebog-256", 64, Some("3f539a213e97c802cc229d474c6aa32a825a360b2a933a949fd925208d9ce1bb")),
+            ("streebog-512", 128, Some("8e945da209aa869f0455928529bcae4679e9873ab707b55315f56ceb98bef0a7362f715528356ee83cda5f2aac4c6ad2ba3a715c1bcd81cb8e9f90bf4c1c1a8a")),
+            ("xxh32", 8, Some("02cc5d05")),
+            ("xxh64", 16, Some("ef46db3751d8e999")),
+            ("xxh3", 16, Some("2d06800538d394c2")),
+            ("crc32", 8, Some("00000000")),
+            ("adler32", 8, Some("00000001")),
+            ("fnv", 16, Some("cbf29ce484222325")),
+            ("siphash13", 16, None),
+            ("siphash24", 16, None),
+            ("seahash", 16, None),
+            ("fxhash", 16, None),
+            ("highwayhash64", 16, None),
+            ("metrohash64", 16, None),
+        ];
+
+        let mut seen = Vec::new();
+        for (id, width, expected) in cases {
+            let one_shot = hash_bytes(id, b"").unwrap();
+            assert_eq!(one_shot.len(), *width, "{id}");
+            assert!(
+                one_shot.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()),
+                "{id} {one_shot}"
+            );
+            if let Some(digest) = expected {
+                assert_eq!(one_shot, *digest, "{id}");
+            }
+            assert_eq!(Hasher::new(id).unwrap().finalize(), one_shot, "{id} with no updates");
+            let mut streaming = Hasher::new(id).unwrap();
+            streaming.update(b"");
+            streaming.update(&[]);
+            assert_eq!(streaming.finalize(), one_shot, "{id} empty chunks");
+            seen.push(*id);
+        }
+
+        seen.sort_unstable();
+        let mut catalog = [
+            "adler32", "blake2b", "blake2s", "blake3", "crc32", "fnv", "fxhash",
+            "highwayhash64", "keccak-224", "keccak-256", "keccak-384", "keccak-512",
+            "md5", "metrohash64", "ripemd128", "ripemd160", "ripemd256", "ripemd320",
+            "seahash", "sha1", "sha224", "sha256", "sha3-224", "sha3-256", "sha3-384",
+            "sha3-512", "sha384", "sha512", "sha512-224", "sha512-256", "shake128",
+            "shake256", "siphash13", "siphash24", "streebog-256", "streebog-512",
+            "xxh3", "xxh32", "xxh64",
+        ];
+        catalog.sort_unstable();
+        assert_eq!(seen.as_slice(), catalog.as_slice(), "every hash-page id needs an empty-input digest");
+
+        assert_eq!(hash_bytes("  SHA-256  ", b"").unwrap(), hash_bytes("sha256", b"").unwrap());
+        for id in ["not-a-hash", "", "   ", "sha"] {
+            assert_eq!(require_algorithm(id).unwrap_err(), "Unknown hash algorithm", "{id}");
+        }
     }
 }

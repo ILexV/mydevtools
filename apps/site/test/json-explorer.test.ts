@@ -137,3 +137,17 @@ test("depth limit and malformed JSON are deterministic", () => {
     assert.throws(() => parseJsonLossless(invalid), JsonExplorerError, invalid);
   }
 });
+
+test("blank JSON and a non-UTF-8 JSONL byte are explicit errors", () => {
+  for (const blank of ["", " \n\t"]) {
+    assert.throws(
+      () => parseJsonLossless(blank),
+      (error) => error instanceof JsonExplorerError && error.code === "empty-json",
+      JSON.stringify(blank),
+    );
+  }
+  assert.throws(
+    () => new JsonlLineDecoder(64).push(new Uint8Array([0xff, 0x0a])),
+    (error) => error instanceof JsonExplorerError && error.code === "invalid-utf8",
+  );
+});

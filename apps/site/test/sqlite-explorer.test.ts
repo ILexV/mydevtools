@@ -11,6 +11,8 @@ import {
   previewSqliteCell,
   quoteSqliteIdentifier,
   sqlLiteralSqliteCell,
+  sqliteDatabaseTooLarge,
+  sqliteSqlTooLarge,
   SqliteExplorerEngine,
   SqliteExplorerError,
   SQLITE_LIMITS,
@@ -129,4 +131,55 @@ test("a writable copy accepts changes and exports a database with them", () => {
   reopened.run("SELECT count(*) AS n FROM notes");
   assert.deepEqual(reopened.readRows(0, 1), [["3"]]);
   assert.equal(reopened.resultName(), "query_result");
+});
+
+test("empty file, corrupt pages and the size caps are refused before work", () => {
+  assert.equal(sqliteDatabaseTooLarge(0), false);
+  assert.equal(sqliteDatabaseTooLarge(SQLITE_LIMITS.maxDatabaseBytes), false);
+  assert.equal(sqliteDatabaseTooLarge(SQLITE_LIMITS.maxDatabaseBytes + 1), true);
+  assert.equal(sqliteSqlTooLarge(SQLITE_LIMITS.maxSqlChars), false);
+  assert.equal(sqliteSqlTooLarge(SQLITE_LIMITS.maxSqlChars + 1), true);
+
+  assert.throws(
+    () => new SqliteExplorerEngine(sqlite3).open(new Uint8Array(0), "empty.db", false),
+    (error: unknown) => error instanceof SqliteExplorerError && error.code === "not-sqlite",
+  );
+
+  const corrupt = sampleDatabase();
+  corrupt.fill(0x5a, 100);
+  assert.equal(hasSqliteHeader(corrupt), true);
+  assert.throws(
+    () => new SqliteExplorerEngine(sqlite3).open(corrupt, "corrupt.db", false),
+    (error: unknown) => error instanceof SqliteExplorerError && error.code === "corrupt",
+  );
+
+  const sample = sampleDatabase();
+  const limits = SQLITE_LIMITS as { maxDatabaseBytes: number; maxSqlChars: number };
+  const savedBytes = limits.maxDatabaseBytes;
+  const savedSql = limits.maxSqlChars;
+  try {
+    limits.maxDatabaseBytes = sample.length;
+    const atCap = new SqliteExplorerEngine(sqlite3);
+    assert.equal(atCap.open(sample, "at-cap.db", false).info.fileSize, sample.length);
+    atCap.close();
+    limits.maxDatabaseBytes = sample.length - 1;
+    assert.throws(
+      () => new SqliteExplorerEngine(sqlite3).open(sample, "over-cap.db", false),
+      (error: unknown) => error instanceof SqliteExplorerError && error.code === "file-too-large",
+    );
+
+    limits.maxDatabaseBytes = savedBytes;
+    const sqlEngine = new SqliteExplorerEngine(sqlite3);
+    sqlEngine.open(sampleDatabase(), "sql.db", false);
+    limits.maxSqlChars = "SELECT 1".length;
+    assert.equal(sqlEngine.run("SELECT 1").rowCount, 1);
+    limits.maxSqlChars = "SELECT 1".length - 1;
+    assert.throws(
+      () => sqlEngine.run("SELECT 1"),
+      (error: unknown) => error instanceof SqliteExplorerError && error.code === "sql-too-large",
+    );
+  } finally {
+    limits.maxDatabaseBytes = savedBytes;
+    limits.maxSqlChars = savedSql;
+  }
 });

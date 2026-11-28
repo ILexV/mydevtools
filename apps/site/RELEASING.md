@@ -148,13 +148,25 @@ Check menu bounds at 375px in all locales and both themes. Privacy text remains
 available in the compact help disclosure below the tree.
 
 In desktop embed mode (`?embed=1`), HTTP fills the window without a second
-border, rounded frame, or outer gutters. Above 64rem the workspace uses the
-iframe viewport height: the tree and request/response content scroll internally,
-and the response fills the remaining height. Resize to 1440×900 and 1100×600;
-check the Body editor does not overlap the response and a long response keeps
-its final-URL footer inside the viewport. At 375px retain the stacked layout
-and document scrolling without horizontal overflow. Check both themes and
-confirm the standalone page still has its normal card framing.
+border, rounded frame, or outer gutters. From 40rem (640px) the workspace uses
+the iframe viewport height and keeps the saved-request column beside the
+request: the tree and request/response content scroll internally, and the
+response fills the remaining height. The full page still stacks that column
+below 64rem. Resize to 1440×900, a standard ~960px window and a half-width
+frame (~700×700); check the Body editor does not overlap the response and a
+long response keeps its final-URL footer inside the viewport. At 375px retain
+the stacked layout and document scrolling without horizontal overflow. Check
+both themes and confirm the standalone page still has its normal card framing.
+
+Workspace tools marked `is-fill` (`apps/site/src/desktop/embed-layout.ts`)
+also fill the embed frame: the table or editor scrolls, not the document.
+Two columns start at 40rem inside the frame only. Short tools are not marked,
+so the shell can still shrink those windows to their content. Hex in a window
+starts with the UTF-8 column off and with jump, search, entropy and export
+closed; offset, hex and ASCII must fit ~720–960px and a half-width window
+without a horizontal scrollbar. The full page keeps UTF-8 on. Smoke a
+maximized explorer (the table reaches the bottom of the frame), a 1:1 split
+and a ~480px window, in both themes.
 
 HTTP Client belongs to the `networking` category (Network utilities), not
 Converters. Catalog, palette and desktop folder use the same registry entry.

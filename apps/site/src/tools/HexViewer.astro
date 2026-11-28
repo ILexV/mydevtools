@@ -62,23 +62,29 @@ const stringsJson = JSON.stringify({
 
   <OutputPanel panel label={t(lang, ns, "ResultsTitle")} emptyHint={t(lang, ns, "ResultsEmpty")} data-hex-output>
     <div class="ds-when-filled hx-results" data-hex-loaded hidden>
-      <p class="hx-summary" data-hex-summary></p>
+      <div class="hx-summary-row">
+        <p class="hx-summary" data-hex-summary></p>
+        <label class="ds-check-row hx-utf8">
+          <input type="checkbox" class="ds-check" data-hex-utf8 />
+          <span>{t(lang, ns, "ColumnUtf8")}</span>
+        </label>
+      </div>
       <p class="hx-header" data-hex-header></p>
 
-      <section class="hx-section" aria-labelledby="hx-goto-title">
-        <h3 class="ds-label" id="hx-goto-title">{t(lang, ns, "GotoTitle")}</h3>
+      <details class="hx-fold">
+        <summary class="ds-label" id="hx-goto-title">{t(lang, ns, "GotoTitle")}</summary>
         <Field label={t(lang, ns, "GotoLabel")} for="hx-offset">
           <div class="ds-input-group">
             <input id="hx-offset" class="ds-field mono" data-hex-offset spellcheck="false" autocomplete="off" placeholder={t(lang, ns, "GotoPlaceholder")} disabled />
             <button type="button" class="ds-btn" data-hex-goto disabled>{t(lang, ns, "GotoButton")}</button>
           </div>
         </Field>
-      </section>
+      </details>
 
       <div class="hx-table" data-hex-table></div>
 
-      <section class="hx-section" aria-labelledby="hx-search-title">
-        <h3 class="ds-label" id="hx-search-title">{t(lang, ns, "SearchTitle")}</h3>
+      <details class="hx-fold">
+        <summary class="ds-label" id="hx-search-title">{t(lang, ns, "SearchTitle")}</summary>
         <div class="ds-settings">
           <Field label={t(lang, ns, "SearchMode")} for="hx-search-mode">
             <select id="hx-search-mode" class="ds-field-select" data-hex-search-mode disabled>
@@ -95,10 +101,10 @@ const stringsJson = JSON.stringify({
         </div>
         <p class="ds-hint" data-hex-matches-note hidden></p>
         <div class="hx-matches" data-hex-matches></div>
-      </section>
+      </details>
 
-      <section class="hx-section" aria-labelledby="hx-entropy-title">
-        <h3 class="ds-label" id="hx-entropy-title">{t(lang, ns, "EntropyTitle")}</h3>
+      <details class="hx-fold">
+        <summary class="ds-label" id="hx-entropy-title">{t(lang, ns, "EntropyTitle")}</summary>
         <p class="ds-hint">{t(lang, ns, "EntropyHint")}</p>
         <div class="ds-action-row">
           <button type="button" class="ds-btn" data-hex-entropy-button disabled>{t(lang, ns, "EntropyButton")}</button>
@@ -106,10 +112,10 @@ const stringsJson = JSON.stringify({
         <p class="hx-summary" data-hex-entropy-average hidden></p>
         <p class="ds-hint" data-hex-entropy-note hidden></p>
         <div class="hx-entropy" data-hex-entropy hidden></div>
-      </section>
+      </details>
 
-      <section class="hx-section" aria-labelledby="hx-export-title">
-        <h3 class="ds-label" id="hx-export-title">{t(lang, ns, "ExportTitle")}</h3>
+      <details class="hx-fold">
+        <summary class="ds-label" id="hx-export-title">{t(lang, ns, "ExportTitle")}</summary>
         <div class="ds-settings">
           <Field label={t(lang, ns, "ExportStart")} for="hx-export-start">
             <input id="hx-export-start" class="ds-field mono" data-hex-export-start spellcheck="false" autocomplete="off" placeholder={t(lang, ns, "GotoPlaceholder")} disabled />
@@ -123,7 +129,7 @@ const stringsJson = JSON.stringify({
         <div class="ds-action-row">
           <button type="button" class="ds-btn ds-btn-primary" data-hex-download disabled><Icon name="download" size={16} />{t(lang, ns, "Download")}</button>
         </div>
-      </section>
+      </details>
     </div>
   </OutputPanel>
 </div>
@@ -142,9 +148,19 @@ const stringsJson = JSON.stringify({
   .hx-table :global(.ds-explorer-cell) {
     padding-inline: 0.4rem;
   }
-  .hx-results { display: grid; gap: 1rem; min-width: 0; }
-  .hx-section { display: grid; gap: 0.65rem; min-width: 0; }
-  .hx-section + .hx-section { padding-top: 0.9rem; border-top: 1px solid var(--mdt-border-soft); }
+  .hx-results { display: grid; gap: 0.75rem; min-width: 0; }
+  .hx-summary-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35rem 1rem; }
+  .hx-summary-row .hx-summary { flex: 1 1 12rem; }
+  .hx-utf8 { flex: none; margin: 0; }
+  /* Closed by default so the dump stays the main block, same as explorer folds. */
+  .hx-fold {
+    border: 1px solid var(--mdt-border-soft);
+    border-radius: var(--mdt-radius-sm);
+    padding: 0.45rem 0.75rem;
+    min-width: 0;
+  }
+  .hx-fold > summary { cursor: pointer; }
+  .hx-fold[open] { display: grid; gap: 0.65rem; }
   .hx-summary { margin: 0; font-size: var(--mdt-fs-label); color: var(--mdt-text-muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .hx-header { margin: 0; font-family: var(--mdt-font-mono); font-size: var(--mdt-fs-small); overflow-wrap: anywhere; }
   .hx-matches { display: flex; flex-wrap: wrap; gap: 0.35rem; max-height: 8.5rem; overflow: auto; }

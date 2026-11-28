@@ -49,16 +49,29 @@ html.is-embed .http-workbench {
   border-radius: 0;
 }
 
-/* Narrow windows keep the stacked layout and document scrolling. */
-@media (min-width: 64.001rem) {
+/* A desktop window is often under 1024px (standard frame, or two frames
+   side by side). Keep the request/response fill down to 640px. Narrower
+   frames stay a stacked, scrolling page. The full page still stacks its
+   sidebar below 64rem; these rules put it back beside the request. */
+@media (min-width: 40rem) {
   html.is-embed .http-workbench {
     height: 100dvh;
     min-height: 0;
+    grid-template-columns: minmax(12rem, var(--http-sidebar-width)) 0.55rem minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
   }
 
   html.is-embed .http-saved {
     min-height: 0;
+    border-bottom: 0;
+  }
+
+  html.is-embed .http-saved-list {
+    max-height: none;
+  }
+
+  html.is-embed .http-sidebar-resizer {
+    display: block;
   }
 
   html.is-embed .http-main {
@@ -115,6 +128,362 @@ html.is-embed .http-workbench {
     flex: 1 1 0;
     min-height: 0;
     height: auto;
+  }
+}
+
+/* ---------- workspace frames ----------
+   Tools marked `.is-fill` (desktop/embed-layout.ts) use the window as the
+   viewport: one height, the main table or editor grows, the page itself
+   does not scroll. Short tools are not marked, so the shell can still
+   shrink those frames to their content. */
+
+html.is-embed:has(.tool.is-fill),
+html.is-embed:has(.tool.is-fill) body {
+  height: 100%;
+  overflow: hidden;
+}
+
+html.is-embed .tool.is-fill {
+  box-sizing: border-box;
+  height: 100dvh;
+  max-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+html.is-embed .tool.is-fill .tool-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* The window is already a frame. Drop the second rounded border and the
+   card padding that made a frame inside the frame. The panel head's
+   negative margin is tied to that padding, so it shrinks with it. */
+html.is-embed .tool.is-fill .ds-card {
+  border-radius: 0;
+  border-inline: 0;
+  padding: 0.45rem 0.75rem 0.55rem;
+}
+
+html.is-embed .tool.is-fill .ds-card > .ds-panel-head:first-child {
+  margin: -0.45rem -0.75rem 0.4rem;
+  padding: 0.15rem 0.45rem 0.15rem 0.75rem;
+  min-height: 2.25rem;
+}
+
+html.is-embed .tool.is-fill .ds-stack {
+  gap: 0.45rem;
+}
+
+/* Two columns from the frame width. The full page still waits for 900px,
+   because there the viewport is the browser, not a window. */
+@media (min-width: 40rem) {
+  html.is-embed .ds-workbench:not(.ds-workbench-single) {
+    grid-template-columns: var(--ds-workbench-cols, minmax(0, 1fr) minmax(0, 1fr));
+  }
+  html.is-embed .ds-tool-grid {
+    grid-template-columns: var(--ds-tool-grid-cols, minmax(0, 1fr) minmax(0, 1fr));
+  }
+}
+
+html.is-embed .tool.is-fill .tool-body > .ds-workbench,
+html.is-embed .tool.is-fill .tool-body > .ds-stack {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* File / settings stay reachable; the result panel takes the rest of the frame. */
+html.is-embed .tool.is-fill .tool-body > .ds-workbench-single {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  overflow: hidden;
+  gap: 0;
+}
+
+html.is-embed .tool.is-fill .tool-body > .ds-workbench-single > * {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+/* A fixed cap, not a percentage: a taller window must give the extra
+   height to the dump. The file controls stay above it and scroll if the
+   settings are taller than the cap. */
+html.is-embed .tool.is-fill .tool-body > .ds-workbench-single > :not(.ds-output) {
+  overflow: auto;
+  max-height: 12rem;
+}
+
+html.is-embed .tool.is-fill .tool-body > .ds-workbench-single > .ds-output {
+  flex: 1 1 0;
+  max-height: none;
+  min-height: 0;
+  overflow: hidden;
+}
+
+html.is-embed .tool.is-fill .tool-body > .ds-workbench-single > :only-child {
+  flex: 1 1 auto;
+  max-height: none;
+  overflow: auto;
+}
+
+/* Result panel: the primary dump grows. A hidden block stays hidden — an
+   unlayered display would beat the layered [hidden] rule and show an empty table. */
+html.is-embed .tool.is-fill .ds-output.ds-stack {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+html.is-embed .tool.is-fill .ds-output > .ds-panel-head {
+  flex: none;
+}
+
+html.is-embed .tool.is-fill .ds-output > .ds-when-filled:not([hidden]) {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+/* Filters, inspector and export follow the dump. A short window then shows
+   the rows; those blocks stay one scroll away instead of squeezing the table
+   down to a couple of pixels. Summary lines stay above it. */
+html.is-embed .tool.is-fill .ds-output > .ds-when-filled > * {
+  flex: 0 0 auto;
+  min-width: 0;
+  order: 2;
+}
+
+html.is-embed .tool.is-fill .ds-output > .ds-when-filled > :is(p, .hx-summary-row, .hx-header) {
+  order: 0;
+}
+
+html.is-embed .tool.is-fill .ds-output > .ds-when-filled > .ds-explorer-table,
+html.is-embed .tool.is-fill .ds-output > .ds-when-filled > :has(> .ds-explorer-table) {
+  order: 1;
+  flex: 1 0 auto;
+  /* Leave room for the summary line above the dump so the grid ends on the
+     frame instead of sliding a few rows past it. */
+  min-height: calc(100% - 2.75rem);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+html.is-embed .tool.is-fill .ds-output > .ds-when-filled > :has(> .ds-explorer-table) > :not(.ds-explorer-table) {
+  flex: none;
+}
+
+html.is-embed .tool.is-fill .ds-output > .ds-when-filled > :has(> .ds-explorer-table) > .ds-explorer-table {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+html.is-embed .tool.is-fill .ds-output .ds-explorer-header-clip {
+  flex: none;
+}
+
+html.is-embed .tool.is-fill .ds-output .ds-explorer-viewport {
+  flex: 1 1 0;
+  height: auto;
+  max-height: none;
+  min-height: 0;
+}
+
+html.is-embed .tool.is-fill .ds-output details .ds-explorer-table {
+  display: block;
+  flex: none;
+  min-height: 0;
+  overflow: visible;
+}
+
+html.is-embed .tool.is-fill .ds-output details .ds-explorer-viewport {
+  flex: none;
+  height: auto;
+  max-height: 22rem;
+  min-height: 0;
+}
+
+/* Editors grow with the frame instead of staying at 20–25rem / 50vh. */
+html.is-embed .tool.is-fill .ds-editor {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+html.is-embed .tool.is-fill .ds-editor > .ds-field-textarea,
+html.is-embed .tool.is-fill .ds-editor > .mdt-cm,
+html.is-embed .tool.is-fill .sqlx-editor {
+  flex: 1 1 0;
+  height: auto;
+  max-height: none;
+  min-height: 8rem;
+}
+
+html.is-embed .tool.is-fill .mdt-cm .cm-editor,
+html.is-embed .tool.is-fill .mdt-cm .cm-scroller {
+  height: 100%;
+}
+
+/* Side-by-side workbenches (diff, markdown, regex, SQL, beautifier pairs). */
+html.is-embed .tool.is-fill .ds-workbench:not(.ds-workbench-single) {
+  height: 100%;
+  align-items: stretch;
+  overflow: hidden;
+}
+
+/* A workbench nested in a stack (markdown, regex) shares the frame with
+   whatever sits under it. height: 100% would cover that sibling. */
+html.is-embed .tool.is-fill .tool-body > .ds-stack > .ds-workbench:not(.ds-workbench-single) {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
+
+html.is-embed .tool.is-fill .ds-workbench:not(.ds-workbench-single) > .ds-card {
+  min-height: 0;
+  height: 100%;
+  overflow: auto;
+}
+
+@media (min-width: 40rem) {
+  html.is-embed .tool.is-fill .tool-body > .ds-workbench:not(.ds-workbench-single),
+  html.is-embed .tool.is-fill .tool-body > .ds-stack > .ds-workbench:not(.ds-workbench-single) {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  html.is-embed .tool.is-fill .ds-workbench:not(.ds-workbench-single):has(> .ds-workbench-wide) {
+    grid-template-rows: minmax(0, 0.85fr) auto minmax(8rem, 1.15fr);
+  }
+}
+
+html.is-embed .tool.is-fill .ds-workbench-wide.ds-output {
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+html.is-embed .tool.is-fill .diff-textarea {
+  min-height: 6rem;
+  height: 100%;
+}
+
+html.is-embed .tool.is-fill .diff-result {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+html.is-embed .tool.is-fill .diff-output {
+  max-height: none;
+  height: 100%;
+  min-height: 6rem;
+}
+
+html.is-embed .tool.is-fill .tool-body > .ds-stack:not(:has(.ds-workbench)) {
+  overflow: auto;
+}
+
+html.is-embed .tool.is-fill .tool-body > .ds-stack:has(.ds-workbench) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+html.is-embed .tool.is-fill .md-input,
+html.is-embed .tool.is-fill .md-preview {
+  height: auto;
+  min-height: 8rem;
+  max-height: none;
+  flex: 1 1 auto;
+}
+
+html.is-embed .tool.is-fill .rx-tables {
+  flex: 0 1 auto;
+  max-height: 30%;
+  overflow: auto;
+}
+
+html.is-embed .tool.is-fill .rx-tool .ds-field-group:has(.rx-textwrap) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+html.is-embed .tool.is-fill .rx-textwrap {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 8rem;
+}
+
+html.is-embed .tool.is-fill .hx-fold {
+  padding: 0.2rem 0.65rem;
+}
+
+/* The dump's ch tracks follow this size. 0.84rem keeps offset + hex + ASCII
+   inside a half-width window (~680px) without a horizontal scrollbar. */
+html.is-embed .tool.is-fill .hx-table {
+  font-size: 0.84rem;
+}
+
+/* Below 640px the columns stack. Let the frame scroll instead of clipping. */
+@media (max-width: 39.999rem) {
+  html.is-embed:has(.tool.is-fill),
+  html.is-embed:has(.tool.is-fill) body {
+    height: auto;
+    overflow: auto;
+  }
+
+  html.is-embed .tool.is-fill,
+  html.is-embed .tool.is-fill .tool-body,
+  html.is-embed .tool.is-fill .ds-stack,
+  html.is-embed .tool.is-fill .ds-workbench:not(.ds-workbench-single),
+  html.is-embed .tool.is-fill .tool-body > .ds-workbench-single {
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  html.is-embed .tool.is-fill {
+    min-height: 100dvh;
+  }
+
+  html.is-embed .tool.is-fill .tool-body > .ds-workbench-single > :not(.ds-output) {
+    max-height: none;
+  }
+
+  /* An unconstrained flex dump would grow with every row. Keep the familiar
+     viewport and let the page scroll. */
+  html.is-embed .tool.is-fill .ds-output > .ds-when-filled:not([hidden]) {
+    overflow: visible;
+    flex: none;
+  }
+
+  html.is-embed .tool.is-fill .ds-output > .ds-when-filled > *,
+  html.is-embed .tool.is-fill .ds-output > .ds-when-filled > .ds-explorer-table,
+  html.is-embed .tool.is-fill .ds-output > .ds-when-filled > :has(> .ds-explorer-table) {
+    order: 0;
+    flex: none;
+    min-height: 0;
+    height: auto;
+  }
+
+  html.is-embed .tool.is-fill .ds-output .ds-explorer-viewport {
+    flex: none;
+    height: min(28rem, 65vh);
+    max-height: 65vh;
+    min-height: 8rem;
   }
 }
 

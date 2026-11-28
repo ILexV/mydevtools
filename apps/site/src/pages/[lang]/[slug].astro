@@ -16,6 +16,7 @@ import { LOCALES, type LocaleCode } from "@/registry/locales";
 import { TOOLS, resolveTool } from "@/registry/tools";
 import { assertRegistryValid } from "@/registry/validate";
 import { relatedTools, categoryLabel } from "@/registry/catalog";
+import { embedsAsWorkspace } from "@/desktop/embed-layout";
 import { t } from "@/i18n/messages";
 import HashCalculator from "@/tools/HashCalculator.astro";
 import UuidGenerator from "@/tools/UuidGenerator.astro";
@@ -192,7 +193,7 @@ const ActiveTool = TOOL_COMPONENTS[slug];
   <span data-visit-slug data-slug={slug} hidden></span>
   <span data-desk-return data-label={t(lang, "desktop", "ReturnToDesk")} hidden></span>
   <div class="scroll-progress" aria-hidden="true"></div>
-  <main class="tool" style={`--mdt-cat: var(--mdt-cat-${tool.category})`}>
+  <main class:list={["tool", embedsAsWorkspace(slug) && "is-fill"]} style={`--mdt-cat: var(--mdt-cat-${tool.category})`}>
     <header class="tool-head">
       <nav class="crumbs" aria-label="breadcrumb">
         <a href={`/${lang}/`}>{homeLabel}</a>

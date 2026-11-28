@@ -86,6 +86,27 @@ export function offsetWidth(fileSize: number): number {
   return Math.max(8, (fileSize - 1).toString(16).length);
 }
 
+/**
+ * CSS grid tracks for the dump. Glyphs are fixed: offset, 48 of grouped hex,
+ * 16 of ASCII, and optionally 16 of UTF-8. Shared explorer columns min at
+ * 10rem, which forces a horizontal scrollbar; these tracks follow the glyphs
+ * instead. Without UTF-8 the row fits a desktop window around 720–960px.
+ */
+export function hexDumpTracks(fileSize: number, includeUtf8: boolean): { template: string; minWidth: string; rowTrack: string } {
+  const rows = hexRowCount(fileSize);
+  const digits = Math.max(2, String(Math.max(1, rows)).length);
+  const offsetCh = offsetWidth(fileSize);
+  const textTracks = includeUtf8
+    ? "minmax(calc(16ch + 0.8rem), 1fr) minmax(calc(16ch + 0.8rem), 1.1fr)"
+    : "minmax(calc(16ch + 0.8rem), 1fr)";
+  const glyphCh = offsetCh + 48 + (includeUtf8 ? 32 : 16);
+  return {
+    rowTrack: `calc(${digits}ch + 1rem)`,
+    template: `var(--ds-explorer-row-track) minmax(calc(${offsetCh}ch + 0.8rem), 0.5fr) minmax(calc(48ch + 0.8rem), 2.6fr) ${textTracks}`,
+    minWidth: `max(100%, calc(var(--ds-explorer-row-track) + 3.2rem + ${glyphCh}ch))`,
+  };
+}
+
 /** Lowercase hex offset without a prefix, padded for the dump column. */
 export function formatOffsetHex(offset: number, width: number): string {
   return offset.toString(16).padStart(width, "0");

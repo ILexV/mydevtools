@@ -2237,7 +2237,12 @@ function init(): void {
     applyRequest(next);
   }
 
-  const sidebarMedia = window.matchMedia("(max-width: 64rem)");
+  // The full page stacks the saved-request sidebar below 64rem. A desktop
+  // window is often 640–1000px, so embed keeps the sidebar beside the request
+  // until the frame itself is narrow (matches embed.css).
+  const sidebarMedia = window.matchMedia(
+    document.documentElement.classList.contains("is-embed") ? "(max-width: 40rem)" : "(max-width: 64rem)",
+  );
   let resizePointer: number | null = null;
   let resizePreviewWidth = workspace.sidebarWidth;
 

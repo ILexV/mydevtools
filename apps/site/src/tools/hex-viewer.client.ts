@@ -16,6 +16,7 @@ import {
   formatHexBytes,
   formatHexRows,
   formatOffset,
+  hexDumpTracks,
   hexRowCount,
   offsetWidth,
   parseExportRange,
@@ -129,6 +130,10 @@ function init(): void {
   const exportStartElement = root.querySelector<HTMLInputElement>("[data-hex-export-start]");
   const exportEndElement = root.querySelector<HTMLInputElement>("[data-hex-export-end]");
   const downloadButtonElement = root.querySelector<HTMLButtonElement>("[data-hex-download]");
+  const utf8Toggle = root.querySelector<HTMLInputElement>("[data-hex-utf8]");
+  // A desktop window is narrower than the full page. UTF-8 is optional there
+  // so offset + hex + ASCII fit without a horizontal scrollbar.
+  if (utf8Toggle) utf8Toggle.checked = !document.documentElement.classList.contains("is-embed");
   if (
     !zoneElement || !fileInputElement || !clearButton || !outputElement || !loadedElement
     || !offsetInputElement || !offsetButtonElement || !tableHostElement
@@ -320,7 +325,7 @@ function init(): void {
         { key: "offset", label: strings.ColumnOffset },
         { key: "hex", label: strings.ColumnHex },
         { key: "ascii", label: strings.ColumnAscii },
-        { key: "utf8", label: strings.ColumnUtf8 },
+        ...(includeUtf8() ? [{ key: "utf8", label: strings.ColumnUtf8 }] : []),
       ],
       emptyLabel: strings.TableEmpty,
       loadingLabel: strings.TableLoading,
@@ -330,29 +335,24 @@ function init(): void {
         const byteEnd = Math.min(opened.file.size, (start + count) * HEX_BYTES_PER_ROW);
         if (byteEnd <= byteStart) return [];
         const bytes = new Uint8Array(await opened.file.slice(byteStart, byteEnd).arrayBuffer());
-        return formatHexRows(bytes, start, opened.file.size);
+        const rows = formatHexRows(bytes, start, opened.file.size);
+        return includeUtf8() ? rows : rows.map((row) => row.slice(0, 3));
       },
       onError(error) {
         showError(error);
       },
     });
-    // Shared columns min at 10rem, so a dump would scroll inside the panel.
-    // Glyphs are fixed: offset (at least 8 hex digits), 48 of grouped hex,
-    // 16 of ASCII, 16 of UTF-8. The row-number track grows with the last
-    // index. Hex cells pad 0.4rem a side, tighter than the shared 0.75rem,
-    // otherwise a 6-digit index brings the horizontal scrollbar back.
     const rows = hexRowCount(opened.file.size);
-    const digits = Math.max(2, String(Math.max(1, rows)).length);
-    const offsetCh = opened.width;
-    const glyphCh = offsetCh + 48 + 16 + 16;
-    const rowTrack = `calc(${digits}ch + 1rem)`;
-    tableHost.style.setProperty(
-      "--ds-explorer-template",
-      `var(--ds-explorer-row-track) minmax(calc(${offsetCh}ch + 0.8rem), 0.5fr) minmax(calc(48ch + 0.8rem), 2.6fr) minmax(calc(16ch + 0.8rem), 1fr) minmax(calc(16ch + 0.8rem), 1.1fr)`,
-    );
-    tableHost.style.setProperty("--ds-explorer-width", `max(100%, calc(var(--ds-explorer-row-track) + 3.2rem + ${glyphCh}ch))`);
+    const tracks = hexDumpTracks(opened.file.size, includeUtf8());
+    tableHost.style.setProperty("--ds-explorer-template", tracks.template);
+    tableHost.style.setProperty("--ds-explorer-width", tracks.minWidth);
     table.setRowCount(rows);
-    tableHost.style.setProperty("--ds-explorer-row-track", rowTrack);
+    tableHost.style.setProperty("--ds-explorer-row-track", tracks.rowTrack);
+  }
+
+  /** UTF-8 column is a checkbox so a narrow window can hide it and a wide one can bring it back. */
+  function includeUtf8(): boolean {
+    return utf8Toggle ? utf8Toggle.checked : true;
   }
 
   function jumpToOffset(offset: number): void {
@@ -572,6 +572,9 @@ function init(): void {
   });
   entropyButton.addEventListener("click", () => void runEntropy());
   downloadButton.addEventListener("click", downloadRange);
+  utf8Toggle?.addEventListener("change", () => {
+    if (current) createTable(current);
+  });
   syncActions();
   showStatus(strings.StatusReady);
 }

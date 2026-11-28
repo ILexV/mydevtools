@@ -7,11 +7,13 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { performance } from "node:perf_hooks";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { realpathSync } from "node:fs";
 import { chromium, firefox, webkit } from "@playwright/test";
 
 const KIB = 1024;
 const MIB = 1024 * KIB;
+/** Acceptance hash sizes: 10 MiB, 100 MiB, 1 GiB and 5 GiB. A bad list fails in parseArgs, before a browser starts. */
 const DEFAULT_HASH_SIZES_MIB = [10, 100, 1024, 5120];
 const DEFAULT_REPETITIONS = 3;
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
@@ -870,7 +872,22 @@ async function main() {
   process.stdout.write(json);
 }
 
-main().catch((error) => {
-  process.stderr.write(`${error?.stack ?? error}\n`);
-  process.exitCode = 1;
-});
+/** True only for `node validate-processing-core.mjs`. Importing the parser must not start the benchmark. */
+function invokedAsCli() {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
+  } catch {
+    return false;
+  }
+}
+
+if (invokedAsCli()) {
+  main().catch((error) => {
+    process.stderr.write(`${error?.stack ?? error}\n`);
+    process.exitCode = 1;
+  });
+}
+
+export { parseArgs };

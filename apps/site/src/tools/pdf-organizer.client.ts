@@ -14,6 +14,7 @@ import { startToolOperation } from "@/scripts/analytics/instrumentation";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
 import { bindDropzone, engineLost, revealOutput, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible } from "@/scripts/tool-ui";
 import { formatBytes, formatString } from "@/lib/format";
+import { readBlobBytes } from "@/scripts/blob-chunks";
 import { paintByteJob } from "@/tools/byte-job-progress";
 import { classifyPdfError, isPdfFile } from "@/tools/pdf-files";
 import { appendMeta, buildFileRow, downloadLink, iconButton, PDF_ICONS } from "@/tools/pdf-file-ui";
@@ -58,6 +59,7 @@ interface Strings {
   errorBuild: string;
   thumbsUnavailable: string;
   preparing?: string;
+  loading: string;
   processingFailed: string;
   working: string;
   jobProgress: string;
@@ -133,6 +135,10 @@ function init() {
   const progressFill = $<HTMLElement>("[data-pdfo-progress-fill]");
   const progressLabel = $<HTMLElement>("[data-pdfo-progress-label]");
   const cancelBtn = $<HTMLButtonElement>("[data-pdfo-cancel]");
+  const loadCancel = $<HTMLButtonElement>("[data-pdfo-load-cancel]");
+  const loadingBar = loading?.querySelector<HTMLElement>(":scope > .ds-progress") ?? null;
+  const loadingFill = loadingBar?.querySelector<HTMLElement>("i") ?? null;
+  const loadingLabel = loading?.querySelector<HTMLElement>(".ds-progress-label") ?? null;
   const noteBox = $<HTMLElement>("[data-pdfo-note]");
   const resultPanel = $<HTMLElement>("[data-pdfo-result]");
   const resultMeta = $<HTMLElement>("[data-pdfo-result-meta]");
@@ -151,6 +157,8 @@ function init() {
   let loadToken = 0;
   let busy = false;
   let job: AbortController | null = null;
+  /** Open-file read. Abort drops the partial buffer before lopdf sees it. */
+  let loadCtrl: AbortController | null = null;
   let results: ResultFile[] = [];
   let dragSource: number | null = null;
 
@@ -355,6 +363,8 @@ function init() {
   }
 
   function resetState() {
+    loadCtrl?.abort();
+    loadCtrl = null;
     loadToken++;
     thumbs?.destroy();
     thumbs = null;
@@ -390,15 +400,46 @@ function init() {
     }
     resetState();
     const token = loadToken;
-    if (loading) loading.hidden = false;
+    const ctrl = new AbortController();
+    loadCtrl = ctrl;
+    const started = performance.now();
+    let shown = 0;
+    let opaque = false;
+    const paint = () => paintByteJob(
+      loadingBar, loadingFill, loadingLabel, strings.jobProgress, strings.loading,
+      shown, picked.size, performance.now() - started, opaque,
+    );
     const split = separateWasmLoad("pdf", {
       host: loading,
       label: strings.preparing,
       alreadyReady: pdfModuleReady(),
+      showFileWork(visible) {
+        setFileProgressVisible(loading, visible);
+        if (visible) paint();
+      },
     });
+    const timer = setInterval(paint, 250);
     try {
-      const data = new Uint8Array(await picked.arrayBuffer());
-      const pageInfo = await pdfPageInfo(data, undefined, split.onModuleReady);
+      // 1 MiB slices so cancel or a replacement drops the partial buffer.
+      // lopdf and the thumbnail renderer still need the assembled PDF.
+      const data = await readBlobBytes(picked, {
+        signal: ctrl.signal,
+        onProgress: (loaded) => {
+          shown = loaded;
+          paint();
+        },
+      });
+      if (token !== loadToken || ctrl.signal.aborted) return;
+      shown = picked.size;
+      opaque = true;
+      paint();
+      let pageInfo: PdfPageInfo[];
+      try {
+        pageInfo = await pdfPageInfo(data, ctrl.signal, split.onModuleReady);
+      } catch (e) {
+        if (engineLost(e)) split.drop();
+        throw e;
+      }
       if (token !== loadToken) return;
       if (pageInfo.length === 0) throw new Error("Failed to load PDF: no pages");
       file = picked;
@@ -432,12 +473,16 @@ function init() {
         }
       }
     } catch (e) {
-      if (engineLost(e)) split.drop();
-      if (token !== loadToken) return;
+      const aborted = ctrl.signal.aborted
+        || (e instanceof DOMException && e.name === "AbortError")
+        || (e instanceof WasmError && e.code === "aborted");
+      if (token !== loadToken || aborted) return;
       setDropzoneHasFile(zone!, false);
       showError(loadErrorMessage(e, picked.name));
     } finally {
+      clearInterval(timer);
       split.finish();
+      if (loadCtrl === ctrl) loadCtrl = null;
       if (token === loadToken && loading) loading.hidden = true;
     }
   }
@@ -683,6 +728,11 @@ function init() {
   cancelBtn?.addEventListener("click", () => {
     cancelBtn.disabled = true;
     job?.abort();
+  });
+  loadCancel?.addEventListener("click", () => {
+    if (!loadCtrl) return;
+    resetState();
+    if (loading) loading.hidden = true;
   });
   downloadAllBtn?.addEventListener("click", () => {
     if (results.length < 2 || !file) return;

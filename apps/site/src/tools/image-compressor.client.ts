@@ -21,6 +21,7 @@ import { startToolOperation, type ToolOperation } from "@/scripts/analytics/inst
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
 import { bindDropzone, engineLost, revealOutput, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible } from "@/scripts/tool-ui";
 import { formatBytes } from "@/lib/format";
+import { readBlobBytes } from "@/scripts/blob-chunks";
 import { startWallClockJob } from "@/lib/job-status";
 import { bindImageCompare } from "@/scripts/image-compare";
 import {
@@ -220,7 +221,8 @@ function init() {
       },
     });
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
+      // 1 MiB slices: cancel drops the partial buffer. image-rs still decodes the whole file.
+      const bytes = await readBlobBytes(file, { signal: ctrl.signal });
       const { bytes: resultBytes, webpLossy } = await compressImage(bytes, targetFormat, quality, ctrl.signal, split.onModuleReady);
       if (ctrl.signal.aborted || currentFile !== file) return;
 

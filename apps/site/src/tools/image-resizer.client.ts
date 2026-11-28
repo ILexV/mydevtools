@@ -22,6 +22,7 @@ import { startToolOperation, type ToolOperation } from "@/scripts/analytics/inst
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
 import { bindDropzone, engineLost, revealOutput, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible, syncEmptyState } from "@/scripts/tool-ui";
 import { formatBytes } from "@/lib/format";
+import { readBlobBytes } from "@/scripts/blob-chunks";
 import { startWallClockJob } from "@/lib/job-status";
 import { bindImageCompare } from "@/scripts/image-compare";
 import {
@@ -113,6 +114,8 @@ function init() {
   let resultUrl: string | null = null;
   let resultName: string | null = null;
   let job: AbortController | null = null;
+  /** TIFF/TGA preview read. Separate from the resize job so picking a file stays possible. */
+  let previewCtrl: AbortController | null = null;
   let stopClock: (() => void) | null = null;
   let activeOperation: ToolOperation | null = null;
 
@@ -179,6 +182,8 @@ function init() {
 
   function clearSelection() {
     job?.abort();
+    previewCtrl?.abort();
+    previewCtrl = null;
     input!.value = "";
     currentFile = null;
     originalWidth = 0;
@@ -203,6 +208,7 @@ function init() {
   function handleFiles(files: File[]) {
     const file = files[0];
     if (!file || job) return;
+    previewCtrl?.abort();
     clearError();
     hideOutput();
     if (!isDecodableImage(file)) {
@@ -262,15 +268,22 @@ function init() {
   });
 
   async function wasmPreview(file: File) {
+    previewCtrl?.abort();
+    const ctrl = new AbortController();
+    previewCtrl = ctrl;
     try {
-      const { bytes } = await convertImage(new Uint8Array(await file.arrayBuffer()), "png", 100);
+      // Preview of a format the browser cannot paint. Replacing the file aborts this read.
+      const source = await readBlobBytes(file, { signal: ctrl.signal });
+      const { bytes } = await convertImage(source, "png", 100, ctrl.signal);
       if (currentFile !== file) return;
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       previewUrl = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "image/png" }));
       preview!.src = previewUrl;
     } catch {
-      if (currentFile !== file) return;
+      if (ctrl.signal.aborted || currentFile !== file) return;
       setFileBroken(true);
+    } finally {
+      if (previewCtrl === ctrl) previewCtrl = null;
     }
   }
 
@@ -317,7 +330,8 @@ function init() {
       },
     });
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
+      // 1 MiB slices: cancel drops the partial buffer. image-rs still decodes the whole file.
+      const bytes = await readBlobBytes(file, { signal: ctrl.signal });
       const { bytes: resultBytes } = await resizeImage(bytes, width, height, format, ctrl.signal, split.onModuleReady);
       if (ctrl.signal.aborted || currentFile !== file) return;
 

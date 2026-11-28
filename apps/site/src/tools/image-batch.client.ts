@@ -14,6 +14,7 @@ import { startToolOperation } from "@/scripts/analytics/instrumentation";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
 import { bindDropzone, revealOutput, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible, syncEmptyState } from "@/scripts/tool-ui";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
+import { readBlobBytes } from "@/scripts/blob-chunks";
 import { storedZip } from "@/tools/archive-format";
 import { downloadLink, iconButton, PDF_ICONS } from "@/tools/pdf-file-ui";
 import { formatSizeChange, isDecodableImage, isImageDecodeError, mimeFor, savingsPercent } from "@/tools/image-tools";
@@ -294,7 +295,8 @@ function init() {
       paint(item);
       const t0 = performance.now();
       try {
-        const source = new Uint8Array(await file.arrayBuffer());
+        // 1 MiB slices: cancel drops this file's partial buffer. The decoder still needs all of it.
+        const source = await readBlobBytes(file, { signal: ctrl.signal });
         const r = await activePool.process(slot, source, { maxWidth, maxHeight, format, quality }, ctrl.signal, split.onModuleReady);
         const resized = r.width !== r.sourceWidth || r.height !== r.sourceHeight;
         const keep = keepsOriginal({ keepIfLarger, inputBytes: file.size, outputBytes: r.bytes.length, sameFormat: isSameFormat(file, format), resized });

@@ -92,7 +92,14 @@ const stringsJson = JSON.stringify(s);
     inputProps={{ "data-pdfo-file": true }}
   />
 
-  <Progress indeterminate title={s.loading} data-pdfo-loading labelProps={{ "data-pdfo-loading-label": true }} />
+  <Progress
+    indeterminate
+    title={s.loading}
+    cancelLabel={s.cancel}
+    data-pdfo-loading
+    cancelProps={{ "data-pdfo-load-cancel": true }}
+    labelProps={{ "data-pdfo-loading-label": true }}
+  />
   <StatusMessage kind="error" data-pdfo-error />
 
   <ToolPanel title={s.pagesTitle} meta="" metaProps={{ "data-pdfo-meta": true }} data-pdfo-pages hidden>

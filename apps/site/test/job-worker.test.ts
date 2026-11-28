@@ -326,3 +326,81 @@ test("worker crash memory evidence is not downgraded to an infrastructure error"
   assert.equal(worker.terminated, true);
   assert.equal(worker.listenerCount, 0);
 });
+
+test("an already aborted signal does not spawn a worker", async () => {
+  let spawned = 0;
+  const jobs = createJobWorker<{ value: number }, { value: number }>(() => {
+    spawned += 1;
+    return asWorker(new FakeWorker());
+  });
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(jobs.run({ value: 1 }, [], controller.signal), expectCode("aborted"));
+  assert.equal(spawned, 0);
+  assert.equal(jobs.moduleReady(), false);
+});
+
+test("abort while installing the listener terminates the worker before any post", async () => {
+  const workers: FakeWorker[] = [];
+  const jobs = createJobWorker<{ value: number }, { value: number }>(() => {
+    const worker = new FakeWorker();
+    workers.push(worker);
+    return asWorker(worker);
+  });
+  const controller = new AbortController();
+  const signal = controller.signal;
+  const original = signal.addEventListener.bind(signal);
+  signal.addEventListener = ((type: string, listener: EventListener, options?: boolean | AddEventListenerOptions) => {
+    original(type, listener, options);
+    if (type === "abort") controller.abort();
+  }) as typeof signal.addEventListener;
+  let ready = 0;
+  const run = jobs.run({ value: 1 }, [], signal, undefined, () => { ready += 1; });
+  await assert.rejects(run, expectCode("aborted"));
+  assert.equal(workers.length, 1);
+  assert.equal(workers[0]!.sent.length, 0);
+  assert.equal(workers[0]!.terminated, true);
+  assert.equal(workers[0]!.listenerCount, 0);
+  assert.equal(ready, 0);
+  assert.equal(jobs.moduleReady(), false);
+});
+
+test("three cancels before module-ready leave each worker terminated and the next one cold", async () => {
+  const workers: FakeWorker[] = [];
+  const jobs = createJobWorker<{ value: number }, { value: number }>(() => {
+    const worker = new FakeWorker();
+    workers.push(worker);
+    return asWorker(worker);
+  });
+
+  for (let cycle = 0; cycle < 3; cycle++) {
+    const controller = new AbortController();
+    let ready = 0;
+    const run = jobs.run({ value: cycle }, [], controller.signal, undefined, () => { ready += 1; });
+    const worker = workers[cycle]!;
+    assert.equal(worker.sent.length, 1);
+    assert.equal(jobs.moduleReady(), false);
+    controller.abort();
+    await assert.rejects(run, expectCode("aborted"));
+    assert.equal(ready, 0);
+    assert.equal(jobs.moduleReady(), false);
+    assert.equal(worker.terminated, true);
+    assert.equal(worker.listenerCount, 0);
+    worker.emitMessage({ id: requestId(worker.sent[0]), type: "module-ready" });
+    assert.equal(ready, 0);
+    assert.equal(jobs.moduleReady(), false);
+  }
+
+  let ready = 0;
+  const again = jobs.run({ value: 9 }, [], undefined, undefined, () => { ready += 1; });
+  const current = workers[3]!;
+  assert.equal(jobs.moduleReady(), false);
+  assert.equal(ready, 0);
+  current.emitMessage({ id: requestId(current.sent[0]), type: "module-ready" });
+  assert.equal(ready, 1);
+  assert.equal(jobs.moduleReady(), true);
+  current.emitMessage({ id: requestId(current.sent[0]), ok: true, value: 9 });
+  assert.deepEqual(await again, { id: requestId(current.sent[0]), ok: true, value: 9 });
+  assert.equal(workers.filter((worker) => worker.terminated).length, 3);
+  assert.equal(current.terminated, false);
+});

@@ -183,3 +183,59 @@ test("empty file, corrupt pages and the size caps are refused before work", () =
     limits.maxSqlChars = savedSql;
   }
 });
+
+test("a replacement open closes the previous database handle", () => {
+  const firstBytes = sampleDatabase();
+  const secondBytes = sampleDatabase();
+  const corruptBytes = sampleDatabase();
+  corruptBytes.fill(0x5a, 100);
+  const thirdBytes = sampleDatabase();
+  const probe = new sqlite3.oo1.DB();
+  const prototype = Object.getPrototypeOf(probe) as { close?: (this: unknown) => unknown };
+  probe.close();
+  assert.equal(typeof prototype.close, "function");
+  const original = prototype.close!;
+  let closes = 0;
+  prototype.close = function (this: unknown) {
+    closes += 1;
+    return original.call(this);
+  };
+  try {
+    const engine = new SqliteExplorerEngine(sqlite3);
+    engine.open(firstBytes, "first.db", true);
+    engine.run("CREATE TABLE extra(id INTEGER); INSERT INTO extra VALUES (7);");
+    const started = closes;
+    engine.open(secondBytes, "second.db", false);
+    assert.equal(closes - started, 1, "the first database is closed before the next copy is installed");
+    assert.throws(
+      () => engine.browse("extra"),
+      (error: unknown) => error instanceof SqliteExplorerError && error.code === "unknown-object",
+    );
+    assert.equal(engine.browse("people").rowCount, 2);
+
+    const beforeCorrupt = closes;
+    assert.throws(
+      () => engine.open(corruptBytes, "bad.db", false),
+      (error: unknown) => error instanceof SqliteExplorerError && error.code === "corrupt",
+    );
+    assert.equal(closes - beforeCorrupt, 2, "the live database and the rejected copy are both closed");
+    assert.throws(
+      () => engine.browse("people"),
+      (error: unknown) => error instanceof SqliteExplorerError && error.code === "no-database",
+    );
+
+    const beforeThird = closes;
+    engine.open(thirdBytes, "third.db", false);
+    assert.equal(closes - beforeThird, 0, "the rejected open left no handle to close");
+    assert.equal(engine.browse("people").rowCount, 2);
+    const beforeFinal = closes;
+    engine.close();
+    assert.equal(closes - beforeFinal, 1);
+    assert.throws(
+      () => engine.run("SELECT 1"),
+      (error: unknown) => error instanceof SqliteExplorerError && error.code === "no-database",
+    );
+  } finally {
+    prototype.close = original;
+  }
+});

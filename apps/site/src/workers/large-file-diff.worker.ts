@@ -8,11 +8,11 @@ import { classifyWorkerError, createWorkerByteWriter } from "@/scripts/wasm/work
 import {
   DiffLayout,
   DiffRowKind,
-  FILE_DIFF_MAX_CONTEXT,
   FILE_DIFF_MAX_EXPORT_LINE_BYTES,
   FILE_DIFF_RANGE_PREVIEW_BYTES,
   FileDiffError,
   LineCursor,
+  clampDiffContext,
   clipLine,
   compareBinary,
   diffLineHashes,
@@ -114,7 +114,7 @@ function sideSummary(file: File, index: LineIndex) {
 }
 
 function clampContext(value: number): number {
-  return Number.isFinite(value) ? Math.max(0, Math.min(FILE_DIFF_MAX_CONTEXT, Math.floor(value))) : 3;
+  return clampDiffContext(value);
 }
 
 async function compare(id: number, request: Extract<FileDiffRequest, { type: "compare" }>): Promise<FileDiffSuccess> {

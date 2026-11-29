@@ -26,6 +26,14 @@ export const FILE_DIFF_PREVIEW_CHARS = 2000;
 /** A line longer than this cannot be exported. */
 export const FILE_DIFF_MAX_EXPORT_LINE_BYTES = 16 * 1024 * 1024;
 export const FILE_DIFF_MAX_CONTEXT = 20;
+
+/**
+ * Context lines around a diff hunk. Exactly 20 is kept. One more is clamped to 20.
+ * A value that is not a finite number falls back to 3. Zero is kept.
+ */
+export function clampDiffContext(value: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.min(FILE_DIFF_MAX_CONTEXT, Math.floor(value))) : 3;
+}
 /** Myers steps one gap may spend before it is reported as a replace block. */
 const MYERS_GAP_WORK = 50_000_000;
 /** Myers steps for the whole comparison. */

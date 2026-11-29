@@ -4,9 +4,11 @@ import {
   DiffLayout,
   DiffRowKind,
   FILE_DIFF_CHUNK_BYTES,
+  FILE_DIFF_MAX_CONTEXT,
   FILE_DIFF_CHECKPOINT_LINES,
   FILE_DIFF_PREVIEW_CHARS,
   LineCursor,
+  clampDiffContext,
   clipLine,
   compareBinary,
   diffLineHashes,
@@ -17,6 +19,15 @@ import {
   type FileDiffTextOptions,
   type LineIndex,
 } from "../src/tools/large-file-diff.ts";
+
+test("diff context of exactly 20 lines is kept and one more line is clamped", () => {
+  assert.equal(FILE_DIFF_MAX_CONTEXT, 20);
+  assert.equal(clampDiffContext(FILE_DIFF_MAX_CONTEXT), FILE_DIFF_MAX_CONTEXT);
+  assert.equal(clampDiffContext(FILE_DIFF_MAX_CONTEXT + 1), FILE_DIFF_MAX_CONTEXT);
+  assert.equal(clampDiffContext(0), 0);
+  assert.equal(clampDiffContext(-1), 0);
+  assert.equal(clampDiffContext(Number.NaN), 3);
+});
 
 test("a diff line of exactly 2000 characters is shown and one more is cut", () => {
   assert.equal(FILE_DIFF_PREVIEW_CHARS, 2000);

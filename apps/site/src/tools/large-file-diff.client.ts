@@ -9,7 +9,7 @@ import { bindDropzone, setDropzoneHasFile, syncEmptyState } from "@/scripts/tool
 import { saveWorkerStreamedFile, StreamSaveError } from "@/scripts/stream-save";
 import { localizeResourceError, localizeResourceLimit } from "@/scripts/wasm/worker-protocol";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
-import { FILE_DIFF_MAX_CONTEXT, formatHexOffset, type WhitespaceMode } from "@/tools/large-file-diff";
+import { clampDiffContext, formatHexOffset, type WhitespaceMode } from "@/tools/large-file-diff";
 import type { FileDiffCompareResult, FileDiffMode, FileDiffSideSummary } from "@/tools/large-file-diff-protocol";
 import { createFileDiffWorker, type FileDiffWorkerClient } from "@/tools/large-file-diff-worker-client";
 
@@ -399,7 +399,7 @@ function init(): void {
 
   function contextValue(): number {
     const value = Number(contextInput!.value);
-    return Number.isFinite(value) ? Math.max(0, Math.min(FILE_DIFF_MAX_CONTEXT, Math.floor(value))) : 3;
+    return clampDiffContext(value);
   }
 
   async function runCompare(): Promise<void> {

@@ -11,8 +11,10 @@ import {
   convertCsvCellOrThrow,
   csvTypedJson,
   csvTypedText,
+  CSV_MAX_GROUPS,
   CSV_SORT_MAX_KEY_CHARS,
   CSV_SORT_MAX_ROWS,
+  csvGroupLimitReached,
   csvSortKeyTooLarge,
   csvSortTooLarge,
   detectCsvColumnType,
@@ -30,6 +32,13 @@ test("CSV sort keys of exactly 32 MiB are kept and one extra character is refuse
   assert.equal(csvSortKeyTooLarge(CSV_SORT_MAX_KEY_CHARS), false);
   assert.equal(csvSortKeyTooLarge(CSV_SORT_MAX_KEY_CHARS + 1), true);
   assert.equal(csvSortKeyTooLarge(0), false);
+});
+
+test("a CSV aggregate of exactly 100000 groups is kept and one more group is refused", () => {
+  assert.equal(CSV_MAX_GROUPS, 100_000);
+  assert.equal(csvGroupLimitReached(CSV_MAX_GROUPS - 1), false);
+  assert.equal(csvGroupLimitReached(CSV_MAX_GROUPS), true);
+  assert.equal(csvGroupLimitReached(0), false);
 });
 
 test("cells convert strictly to integer, number and boolean", () => {

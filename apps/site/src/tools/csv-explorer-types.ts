@@ -28,6 +28,15 @@ export function csvSortKeyTooLarge(chars: number): boolean {
   return chars > CSV_SORT_MAX_KEY_CHARS;
 }
 
+/**
+ * Distinct CSV groups already stored.
+ * Exactly 100000 groups are kept. One more new group is refused.
+ * An existing group can still be updated. The groups are not allocated here.
+ */
+export function csvGroupLimitReached(size: number): boolean {
+  return size >= CSV_MAX_GROUPS;
+}
+
 const INT64_MIN = -(2n ** 63n);
 const INT64_MAX = 2n ** 63n - 1n;
 const INTEGER_PATTERN = /^[+-]?\d+$/u;
@@ -195,7 +204,7 @@ export class CsvAggregator {
     const mapKey = groupValue === null ? "\u0000null" : `${typeof groupValue}:${csvTypedText(groupValue)}`;
     let group = this.groups.get(mapKey);
     if (!group) {
-      if (this.groups.size >= CSV_MAX_GROUPS) throw new Error("too-many-groups");
+      if (csvGroupLimitReached(this.groups.size)) throw new Error("too-many-groups");
       group = { key: groupValue, count: 0, present: 0, integerSum: 0n, floatSum: 0, floatCompensation: 0, min: null, max: null };
       this.groups.set(mapKey, group);
     }

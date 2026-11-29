@@ -12,7 +12,10 @@ export const PORT_TIMEOUT_DEFAULT = 1_000;
 export const PORT_PARALLEL_MIN = 1;
 export const PORT_PARALLEL_MAX = 64;
 export const PORT_PARALLEL_DEFAULT = 64;
-/** The agent accepts at most this many ranges in one scan. */
+/**
+ * The agent accepts at most this many ranges in one scan.
+ * A custom list of exactly this many ranges is kept. One more range is refused.
+ */
 export const MAX_PORT_RANGES = 1024;
 
 export type PortPreset = "common" | "well-known" | "all" | "custom";

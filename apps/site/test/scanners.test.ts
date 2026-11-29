@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   COMMON_PORTS,
   formatPortReport,
+  MAX_PORT_RANGES,
   parsePortList,
   parsePortScannerSettings,
   presetPorts,
@@ -32,6 +33,17 @@ test("presets cover the common list, 1-1024 and every port", () => {
   assert.equal(presetPorts("custom", "443")!.count, 1);
   const tooMany = Array.from({ length: 1025 }, (_, index) => String(index * 2 + 1)).join(",");
   assert.equal(presetPorts("custom", tooMany), null, "more ranges than the agent accepts");
+});
+
+test("a custom port list of exactly 1024 ranges is kept and one more is refused", () => {
+  assert.equal(MAX_PORT_RANGES, 1024);
+  const atCap = Array.from({ length: MAX_PORT_RANGES }, (_, index) => String(index * 2 + 1)).join(",");
+  const kept = presetPorts("custom", atCap);
+  assert.equal(kept?.ranges.length, MAX_PORT_RANGES);
+  assert.equal(kept?.ranges[0]?.[0], 1);
+  assert.equal(kept?.ranges[MAX_PORT_RANGES - 1]?.[0], MAX_PORT_RANGES * 2 - 1);
+  const over = Array.from({ length: MAX_PORT_RANGES + 1 }, (_, index) => String(index * 2 + 1)).join(",");
+  assert.equal(presetPorts("custom", over), null);
 });
 
 test("port scanner settings keep known values and never a host", () => {

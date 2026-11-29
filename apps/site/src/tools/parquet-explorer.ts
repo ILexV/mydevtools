@@ -57,6 +57,20 @@ export function parquetExportBytesTooLarge(written: number, next: number, maxByt
 export const PARQUET_MAX_CELL_CHARS = 1024 * 1024;
 /** Clipped table cell. The inspector and the export use higher limits. */
 export const PARQUET_PREVIEW_CHARS = 512;
+
+/**
+ * Characters kept in one grouped Parquet cell after the value is already text.
+ * Exactly 512 characters stay whole. One more is cut and an ellipsis is added.
+ * A surrogate pair on the cut is split. This is not the table-cell preview.
+ */
+export const PARQUET_GROUP_PREVIEW_CHARS = 512;
+
+/** Grouped Parquet cell text. Exactly 512 characters stay whole. One more is cut. A surrogate on the cut is split. */
+export function parquetGroupCellPreview(text: string): string {
+  return text.length > PARQUET_GROUP_PREVIEW_CHARS
+    ? `${text.slice(0, PARQUET_GROUP_PREVIEW_CHARS)}…`
+    : text;
+}
 /** Selected-row inspector. Longer values stay in the export. */
 export const PARQUET_INSPECT_CHARS = 64 * 1024;
 /** Footer key/value pairs copied into the summary. */

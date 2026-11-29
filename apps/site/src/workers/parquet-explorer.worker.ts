@@ -5,7 +5,7 @@
  * file handle and any half-built download.
  */
 import { classifyWorkerError, createWorkerByteWriter } from "@/scripts/wasm/worker-protocol";
-import { ParquetExplorerError } from "@/tools/parquet-explorer";
+import { ParquetExplorerError, parquetGroupCellPreview } from "@/tools/parquet-explorer";
 import {
   ParquetViewReader,
   asyncBufferFromBlob,
@@ -31,7 +31,6 @@ interface Session {
 }
 
 const LIMIT_ERRORS = new Set(["too-many-groups"]);
-const GROUP_PREVIEW_CHARS = 512;
 
 function context(current: Session): ParquetReadContext {
   return { metadata: current.metadata, selection: current.selection, reader: current.reader, aggregate: current.aggregate };
@@ -131,7 +130,7 @@ async function handle(id: number, request: ParquetExplorerRequest): Promise<void
           .map((row) => row.map((value) => {
             if (value === null) return null;
             const text = csvTypedText(value);
-            return text.length > GROUP_PREVIEW_CHARS ? `${text.slice(0, GROUP_PREVIEW_CHARS)}…` : text;
+            return parquetGroupCellPreview(text);
           }));
         result = { kind: "read-groups", sessionId: current.id, start: request.start, rows };
         break;

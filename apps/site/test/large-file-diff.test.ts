@@ -7,6 +7,7 @@ import {
   FILE_DIFF_CHUNK_BYTES,
   FILE_DIFF_EXPORT_FALLBACK_BYTES,
   FILE_DIFF_MAX_EXPORT_LINE_BYTES,
+  FILE_DIFF_ROW_LINE_BYTES,
   FILE_DIFF_MAX_LINES,
   FILE_DIFF_MAX_RANGES,
   FILE_DIFF_RANGE_PREVIEW_BYTES,
@@ -89,6 +90,14 @@ test("a Myers gap stays exact when the search cap equals the distance limit", ()
   assert.equal(myersGapApproximate(5, 5), false);
   assert.equal(myersGapApproximate(4, 5), true);
   assert.equal(myersGapApproximate(0, 0), false);
+});
+
+test("a file-diff table line of exactly 8192 bytes stays whole and one extra byte is truncated", () => {
+  const cap = FILE_DIFF_ROW_LINE_BYTES;
+  assert.equal(cap, 8192);
+  assert.equal(fileDiffLineRemainderTruncated(cap, cap), false);
+  assert.equal(fileDiffLineRemainderTruncated(cap + 1, cap), true);
+  assert.equal(fileDiffLineRemainderTruncated(0, cap), false);
 });
 
 test("a file-diff export line of exactly 16 MiB stays whole and one extra byte is truncated", () => {

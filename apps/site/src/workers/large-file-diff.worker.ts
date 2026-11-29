@@ -9,6 +9,7 @@ import {
   DiffLayout,
   DiffRowKind,
   FILE_DIFF_MAX_EXPORT_LINE_BYTES,
+  FILE_DIFF_ROW_LINE_BYTES,
   fileDiffRangePreviewBytes,
   FileDiffError,
   LineCursor,
@@ -60,8 +61,6 @@ interface BinarySession {
 type Session = TextSession | BinarySession;
 
 const HEAD_BYTES = 8192;
-/** Bytes read for one table line before clipping; enough for the preview in any encoding. */
-const ROW_LINE_BYTES = 8192;
 const EXPORT_CHUNK_BYTES = 1024 * 1024;
 const BLOCK_BYTES = 64 * 1024;
 const LIMIT_CODES = new Set(["too-many-lines", "line-too-long"]);
@@ -192,7 +191,7 @@ async function previewLines(cursor: LineCursor, index: LineIndex, wanted: readon
   const out = new Map<number, string>();
   for (const line of wanted) {
     await cursor.seek(line);
-    const read = await cursor.next(ROW_LINE_BYTES);
+    const read = await cursor.next(FILE_DIFF_ROW_LINE_BYTES);
     if (!read) continue;
     const clipped = clipLine(stripLineEnd(decoder.decode(read.bytes)));
     out.set(line, read.truncated && !clipped.truncated ? `${clipped.text}…` : clipped.text);

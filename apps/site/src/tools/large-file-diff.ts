@@ -51,6 +51,14 @@ export const FILE_DIFF_MAX_EXPORT_LINE_BYTES = 16 * 1024 * 1024;
 export function fileDiffLineRemainderTruncated(remainder: number, budget: number): boolean {
   return remainder > budget;
 }
+
+/**
+ * Bytes read for one table line before display clipping.
+ * Exactly this many bytes stay whole. One extra byte marks the read truncated.
+ * This is not the 16 MiB export cap and not the 2000-character preview.
+ * The newline is not part of the remainder.
+ */
+export const FILE_DIFF_ROW_LINE_BYTES = 8192;
 /**
  * In-memory fallback for a streamed file-diff export.
  * A sum equal to 512 MiB is kept. One extra byte is refused.

@@ -37,6 +37,17 @@ export const PARQUET_META_CHARS = 200;
 /** Row groups returned to the page. The summary count still covers the file. */
 export const PARQUET_MAX_LISTED_ROW_GROUPS = 500;
 
+/**
+ * Row groups copied into the file summary. The total count still covers the file.
+ * Exactly 500 groups are listed. One more group is left out and the summary is marked truncated.
+ */
+export function parquetListedRowGroups(total: number): { listed: number; truncated: boolean } {
+  return {
+    listed: Math.min(total, PARQUET_MAX_LISTED_ROW_GROUPS),
+    truncated: total > PARQUET_MAX_LISTED_ROW_GROUPS,
+  };
+}
+
 export type ParquetExplorerErrorCode =
   | "empty"
   | "invalid"

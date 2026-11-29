@@ -19,8 +19,8 @@ import { compressors } from "hyparquet-compressors";
 import {
   PARQUET_MAX_CELL_CHARS,
   PARQUET_MAX_EXPORT_BYTES,
-  PARQUET_MAX_LISTED_ROW_GROUPS,
   PARQUET_MAX_READ_ROWS,
+  parquetListedRowGroups,
   ParquetExplorerError,
   parquetColumnCountTooLarge,
   assertExportableValue,
@@ -181,6 +181,7 @@ export async function openParquetSource(file: AsyncBuffer): Promise<{ summary: P
   const { labels, duplicateCount } = uniqueColumnLabels(names);
   const codecsByColumn = names.map(() => new Set<string>());
   const rowGroups: ParquetRowGroup[] = [];
+  const rowGroupListing = parquetListedRowGroups(metadata.row_groups.length);
   let rowGroupBytes = 0;
   for (let index = 0; index < metadata.row_groups.length; index++) {
     const group = metadata.row_groups[index];
@@ -198,7 +199,7 @@ export async function openParquetSource(file: AsyncBuffer): Promise<{ summary: P
       ? byteSize
       : asCount(group.total_compressed_size, "compressed row group size");
     rowGroupBytes += byteSize;
-    if (rowGroups.length < PARQUET_MAX_LISTED_ROW_GROUPS) {
+    if (index < rowGroupListing.listed) {
       rowGroups.push({
         index,
         rows: asCount(group.num_rows, "row group row count"),
@@ -223,7 +224,7 @@ export async function openParquetSource(file: AsyncBuffer): Promise<{ summary: P
     rowGroupCount: metadata.row_groups.length,
     rowGroupBytes,
     rowGroups,
-    rowGroupsTruncated: metadata.row_groups.length > PARQUET_MAX_LISTED_ROW_GROUPS,
+    rowGroupsTruncated: rowGroupListing.truncated,
     createdBy: metadata.created_by ? clipParquetMeta(metadata.created_by) : null,
     version: metadata.version,
     duplicateColumnCount: duplicateCount,

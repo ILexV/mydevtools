@@ -9,12 +9,14 @@ import {
   hasParquetMagic,
   PARQUET_MAX_CELL_CHARS,
   PARQUET_MAX_COLUMNS,
+  PARQUET_MAX_LISTED_ROW_GROUPS,
   PARQUET_MAX_METADATA_PAIRS,
   PARQUET_META_CHARS,
   ParquetExplorerError,
   clipParquetMeta,
   takeParquetMetadataPairs,
   parquetColumnCountTooLarge,
+  parquetListedRowGroups,
   parquetJsonValue,
   parquetTypeLabel,
   uniqueColumnLabels,
@@ -200,6 +202,19 @@ test("parquet csv export protects formula cells and stops at the byte cap", asyn
     }),
     (error: unknown) => error instanceof Error && error.message.includes("512") || (error as { code?: string }).code === "export-too-large",
   );
+});
+
+test("a parquet summary lists exactly 500 row groups and leaves one more out", () => {
+  assert.equal(PARQUET_MAX_LISTED_ROW_GROUPS, 500);
+  const atCap = parquetListedRowGroups(PARQUET_MAX_LISTED_ROW_GROUPS);
+  assert.equal(atCap.listed, PARQUET_MAX_LISTED_ROW_GROUPS);
+  assert.equal(atCap.truncated, false);
+  const over = parquetListedRowGroups(PARQUET_MAX_LISTED_ROW_GROUPS + 1);
+  assert.equal(over.listed, PARQUET_MAX_LISTED_ROW_GROUPS);
+  assert.equal(over.truncated, true);
+  const empty = parquetListedRowGroups(0);
+  assert.equal(empty.listed, 0);
+  assert.equal(empty.truncated, false);
 });
 
 test("a parquet file of exactly 512 columns is accepted and one more column is refused", () => {

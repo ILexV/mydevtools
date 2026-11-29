@@ -23,8 +23,16 @@ export const FILE_DIFF_MAX_RANGES = 100_000;
 export const FILE_DIFF_RANGE_PREVIEW_BYTES = 16;
 /** Clipped line in the table. The export writes whole lines. */
 export const FILE_DIFF_PREVIEW_CHARS = 2000;
-/** A line longer than this cannot be exported. */
+/**
+ * Export read budget for one line, without its newline.
+ * A remainder equal to the bytes still allowed stays whole. One extra byte marks the line truncated.
+ */
 export const FILE_DIFF_MAX_EXPORT_LINE_BYTES = 16 * 1024 * 1024;
+
+/** Unread line bytes past the bytes this read may still keep. Exactly the budget stays whole. One extra byte marks the line truncated. */
+export function fileDiffLineRemainderTruncated(remainder: number, budget: number): boolean {
+  return remainder > budget;
+}
 /**
  * In-memory fallback for a streamed file-diff export.
  * A sum equal to 512 MiB is kept. One extra byte is refused.
@@ -923,7 +931,7 @@ export class LineCursor {
         parts.push(this.buffer.subarray(position - this.bufferStart, position - this.bufferStart + take));
         kept += take;
       }
-      if (end - position > take) truncated = true;
+      if (fileDiffLineRemainderTruncated(end - position, maxBytes - kept)) truncated = true;
       if (newline >= 0) {
         position = newline + this.unit;
         break;

@@ -6,9 +6,11 @@ import {
   DiffRowKind,
   FILE_DIFF_CHUNK_BYTES,
   FILE_DIFF_EXPORT_FALLBACK_BYTES,
+  FILE_DIFF_MAX_EXPORT_LINE_BYTES,
   FILE_DIFF_MAX_CONTEXT,
   FILE_DIFF_MAX_PAGE_ROWS,
   clampFileDiffPageRows,
+  fileDiffLineRemainderTruncated,
   FILE_DIFF_CHECKPOINT_LINES,
   FILE_DIFF_PREVIEW_CHARS,
   LineCursor,
@@ -31,6 +33,16 @@ test("a file diff page of exactly 500 rows is kept and one more is clamped", () 
   assert.equal(clampFileDiffPageRows(0), 0);
   assert.equal(clampFileDiffPageRows(-1), 0);
   assert.equal(clampFileDiffPageRows(10.9), 10.9);
+});
+
+test("a file-diff export line of exactly 16 MiB stays whole and one extra byte is truncated", () => {
+  const cap = FILE_DIFF_MAX_EXPORT_LINE_BYTES;
+  assert.equal(cap, 16 * 1024 * 1024);
+  assert.equal(fileDiffLineRemainderTruncated(cap, cap), false);
+  assert.equal(fileDiffLineRemainderTruncated(cap + 1, cap), true);
+  assert.equal(fileDiffLineRemainderTruncated(0, cap), false);
+  assert.equal(fileDiffLineRemainderTruncated(100, 100), false);
+  assert.equal(fileDiffLineRemainderTruncated(101, 100), true);
 });
 
 test("a file diff export whose bytes sum to exactly 512 MiB is kept and one extra byte is refused", () => {

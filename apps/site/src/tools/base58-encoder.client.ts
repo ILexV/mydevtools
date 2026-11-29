@@ -9,10 +9,8 @@
  * one opaque call, so the bar fills during the read and stays full meanwhile.
  */
 import type { EncodingOptions } from "@/scripts/wasm/encoding-client";
+import { BASE58_DECODE_LIMIT, BASE58_ENCODE_LIMIT } from "@/tools/encoding-ui";
 import { initEncodingTool, onReady } from "@/tools/encoding-tool";
-
-const ENCODE_LIMIT = 1024 * 1024; // raw bytes (1 MiB)
-const DECODE_LIMIT = 2_000_000; // encoded chars (crate MAX_BASE58_INPUT_LEN)
 /** "Load example" sample (language-neutral; a short JSON payload). */
 const EXAMPLE = '{"id":42,"tag":"b58"}';
 
@@ -34,7 +32,7 @@ onReady(() =>
     ext: "b58",
     readOptions,
     example: EXAMPLE,
-    encodeLimit: ENCODE_LIMIT,
-    decodeLimit: DECODE_LIMIT,
+    encodeLimit: BASE58_ENCODE_LIMIT,
+    decodeLimit: BASE58_DECODE_LIMIT,
   }),
 );

@@ -32,7 +32,7 @@ import {
 } from "@/scripts/wasm/encoding-client";
 import { encodeFile, decodeFile } from "@/scripts/wasm/encoding-file-client";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
-import { charIndexToUtf16, classifyEncodingError, ENCODING_PREVIEW_CHARS, outputFileName, previewText, type EncodingErrorKey } from "@/tools/encoding-ui";
+import { charIndexToUtf16, classifyEncodingError, encodingInputTooLarge, ENCODING_PREVIEW_CHARS, outputFileName, previewText, type EncodingErrorKey } from "@/tools/encoding-ui";
 
 export interface EncodingToolStrings {
   copied: string;
@@ -310,7 +310,7 @@ export function initEncodingTool(config: EncodingToolConfig): void {
 
   /** Pre-check an optional size cap; shows the localized limit error. */
   function tooLarge(limit: number | undefined, template: string | undefined, size: number): boolean {
-    if (!limit || !template || size <= limit) return false;
+    if (!encodingInputTooLarge(size, limit) || !template) return false;
     setOutput("");
     setStats(null);
     setLastDownload(null);

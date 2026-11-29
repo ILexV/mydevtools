@@ -63,6 +63,25 @@ export function charIndexToUtf16(text: string, charIndex: number): number {
   return units;
 }
 
+/**
+ * Raw bytes accepted by Base58 encode.
+ * Exactly 1 MiB is kept. One extra byte is refused. A missing or zero limit refuses nothing.
+ * The file is not read here.
+ */
+export const BASE58_ENCODE_LIMIT = 1024 * 1024;
+
+/**
+ * Units accepted by Base58 decode. Text passes JavaScript string length. A file passes its byte size.
+ * Exactly 2_000_000 are kept. One more is refused.
+ */
+export const BASE58_DECODE_LIMIT = 2_000_000;
+
+/** True when an encoding input is past its cap. A size equal to the cap is kept. One more is refused. */
+export function encodingInputTooLarge(size: number, limit: number | undefined): boolean {
+  if (!limit) return false;
+  return size > limit;
+}
+
 /** Characters kept in encoding preview mode. One more is cut. Full mode ignores the cap. */
 export const ENCODING_PREVIEW_CHARS = 200_000;
 

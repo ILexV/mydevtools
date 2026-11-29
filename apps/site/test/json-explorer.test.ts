@@ -236,6 +236,29 @@ test("automatic column metadata bounds names and total retained characters", () 
   assert.equal(manyState.truncated, true);
 });
 
+test("a JSON cell preview of exactly 512 characters is shown and one more is cut", () => {
+  assert.equal(JSON_EXPLORER_LIMITS.cellPreviewChars, 512);
+  const atCap = `${"x".repeat(JSON_EXPLORER_LIMITS.cellPreviewChars - 1)}☃`;
+  assert.equal(atCap.length, JSON_EXPLORER_LIMITS.cellPreviewChars);
+  const source = JSON.stringify(atCap);
+  const shown = projectedCells(parseJsonLossless(source), source, [])[0];
+  assert.equal(shown.length, JSON_EXPLORER_LIMITS.cellPreviewChars);
+  assert.equal(shown.endsWith("☃"), true);
+  assert.equal(shown.includes("…"), false);
+
+  const over = `${"x".repeat(JSON_EXPLORER_LIMITS.cellPreviewChars)}☃`;
+  const overSource = JSON.stringify(over);
+  const cut = projectedCells(parseJsonLossless(overSource), overSource, [])[0];
+  assert.equal(cut.endsWith("…"), true);
+  assert.equal(cut.includes("☃"), false);
+
+  const splitSource = JSON.stringify(`${"x".repeat(JSON_EXPLORER_LIMITS.cellPreviewChars - 2)}😀y`);
+  const split = projectedCells(parseJsonLossless(splitSource), splitSource, [])[0];
+  assert.equal(split.endsWith("…"), true);
+  assert.equal(split.includes("😀"), false);
+  assert.equal(/[\uD800-\uDBFF]/.test(split), true);
+});
+
 test("tree pages and previews stay bounded", () => {
   const longKey = "k".repeat(1_000);
   const source = JSON.stringify({ [longKey]: "v".repeat(1_000) });

@@ -394,6 +394,11 @@ export function resolveJsonPointer(root: JsonNode, pointer: string): JsonNode | 
   return node;
 }
 
+/**
+ * Preview text for one JSON value.
+ * Text of exactly the limit is shown whole. One more character is cut.
+ * The cut does not back up when it lands on a surrogate pair.
+ */
 export function jsonNodeText(node: JsonNode, source: string, max: number = JSON_EXPLORER_LIMITS.treePreviewChars): string {
   if (node.kind === "number") {
     const length = node.end - node.start;

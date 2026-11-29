@@ -4,6 +4,7 @@ import { classifyWorkerError } from "@/scripts/wasm/worker-protocol";
 import { createExplorerTable, type ExplorerTable } from "@/scripts/explorer-table";
 import { loadEditorKit, type MdtEditor } from "@/scripts/codemirror-loader";
 import { saveStreamedFile, StreamSaveError } from "@/scripts/stream-save";
+import { DATA_TEXT_EXPORT_FALLBACK_BYTES } from "@/tools/data-limits";
 import { bindDropzone, setDropzoneHasFile, syncEmptyState } from "@/scripts/tool-ui";
 import {
   createLocalDataEngine,
@@ -381,7 +382,7 @@ function init(): void {
         suggestedName: `query-result.${format}`,
         mimeType: MIME_BY_FORMAT[format],
         extensions: [format],
-        fallbackMaxBytes: format === "parquet" ? DATA_ENGINE_LIMITS.maxParquetExportBytes : DATA_ENGINE_LIMITS.maxTextExportBytes,
+        fallbackMaxBytes: format === "parquet" ? DATA_ENGINE_LIMITS.maxParquetExportBytes : DATA_TEXT_EXPORT_FALLBACK_BYTES,
         signal: activeAbort.signal,
       }, (sink) => engine.exportResult(query!.id, {
         format,

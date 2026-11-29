@@ -19,3 +19,10 @@ export function dataFileTooLarge(byteLength: number, maxBytes: number): boolean 
  * This is not the playground text or Parquet export cap.
  */
 export const DATA_FORMAT_EXPORT_FALLBACK_BYTES = 256 * 1024 * 1024;
+
+/**
+ * In-memory fallback for a streamed playground text export (CSV, JSON, or JSONL).
+ * A sum equal to 512 MiB is kept. One extra byte is refused.
+ * When a sink is present the engine skips its own text-byte check and this fallback decides.
+ */
+export const DATA_TEXT_EXPORT_FALLBACK_BYTES = 512 * 1024 * 1024;

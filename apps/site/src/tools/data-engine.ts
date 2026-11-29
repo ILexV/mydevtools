@@ -6,7 +6,7 @@ import duckdbMvpWasm from "@duckdb/duckdb-wasm/dist/duckdb-mvp.wasm?url";
 import type { ByteSink } from "@/scripts/stream-save";
 import { tableToIPC } from "apache-arrow";
 import { arrowIpcToParquet, parquetToArrowIpc } from "@/tools/parquet-codec";
-import { DATA_INPUT_MAX_BYTES, DATA_TRANSCODE_MAX_BYTES, dataFileTooLarge } from "@/tools/data-limits";
+import { DATA_INPUT_MAX_BYTES, DATA_TEXT_EXPORT_FALLBACK_BYTES, DATA_TRANSCODE_MAX_BYTES, dataFileTooLarge } from "@/tools/data-limits";
 import { jsonToTabular } from "@/tools/json-tabular-codec";
 
 export type DataFormat = "csv" | "json" | "jsonl" | "parquet";
@@ -152,7 +152,7 @@ export const DATA_ENGINE_LIMITS = Object.freeze({
   defaultQueryRows: 100_000,
   maxQueryRows: 1_000_000,
   maxPageRows: 500,
-  maxTextExportBytes: 512 * 1024 * 1024,
+  maxTextExportBytes: DATA_TEXT_EXPORT_FALLBACK_BYTES,
   maxParquetExportBytes: 512 * 1024 * 1024,
 });
 

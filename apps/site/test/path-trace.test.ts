@@ -16,6 +16,7 @@ import {
   TARGET_MAX_CHARS,
   TRACE_INTERVAL_MS,
   TRACE_MAX_HOPS,
+  TRACE_PAYLOAD_BYTES,
   type PathTraceReportLabels,
 } from "../src/tools/path-trace.ts";
 
@@ -69,6 +70,15 @@ test("parseBoundedInteger keeps the agent limits inclusive", () => {
   assert.equal(parseBoundedInteger("199", TRACE_INTERVAL_MS.min, TRACE_INTERVAL_MS.max), null);
   assert.equal(parseBoundedInteger("1.5", TRACE_INTERVAL_MS.min, TRACE_INTERVAL_MS.max), null);
   assert.equal(parseBoundedInteger("0", 0, 1472), 0);
+});
+
+test("a path trace payload of exactly 1472 bytes is kept and one more byte falls back", () => {
+  assert.equal(TRACE_PAYLOAD_BYTES.max, 1472);
+  assert.equal(TRACE_PAYLOAD_BYTES.min, 0);
+  assert.equal(parsePathTraceSettings({ v: 1, payloadBytes: TRACE_PAYLOAD_BYTES.max }).payloadBytes, TRACE_PAYLOAD_BYTES.max);
+  assert.equal(parsePathTraceSettings({ v: 1, payloadBytes: TRACE_PAYLOAD_BYTES.max + 1 }).payloadBytes, TRACE_PAYLOAD_BYTES.default);
+  assert.equal(parsePathTraceSettings({ v: 1, payloadBytes: TRACE_PAYLOAD_BYTES.min }).payloadBytes, TRACE_PAYLOAD_BYTES.min);
+  assert.equal(parsePathTraceSettings({ v: 1, payloadBytes: -1 }).payloadBytes, TRACE_PAYLOAD_BYTES.default);
 });
 
 test("a path trace of exactly 64 hops is kept and one more hop falls back", () => {

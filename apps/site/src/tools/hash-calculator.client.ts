@@ -21,7 +21,7 @@ import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol
 import { HASH_ALGORITHMS, DEFAULT_HASH_ALGORITHMS } from "@/tools/hash-algorithms";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
 import { matchingDigests, parseExpectedHash } from "@/tools/hash-compare";
-import { algorithmsToSelect, hashManifestTooLarge, parseManifest, verifyManifest, type Manifest, type ManifestRow } from "@/tools/hash-manifest";
+import { algorithmsToSelect, hashManifestTooLarge, manifestIssueList, parseManifest, verifyManifest, type Manifest, type ManifestRow } from "@/tools/hash-manifest";
 import { formatDuration } from "@/tools/aead-file-helpers";
 import { exportHashResults, HASH_EXPORT_TYPES, type HashExportFormat, type HashResultGroup } from "@/tools/hash-results";
 import { appendMeta, badge, buildFileRow, iconButton, PDF_ICONS, spinner } from "@/tools/pdf-file-ui";
@@ -87,9 +87,6 @@ interface Strings {
   manifestBadgeFailed: string;
   manifestBadgeUnlisted: string;
 }
-
-/** Problem lines shown under the checksum-file summary. */
-const MANIFEST_MAX_ISSUES = 50;
 
 const ICON_MATCH =
   '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" width="16" height="16" stroke-width="2.25" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>';
@@ -517,8 +514,7 @@ function init() {
     manifestSummary.append(text);
     manifestSummary.classList.toggle("is-success", allOk);
     manifestSummary.classList.toggle("is-error", failed > 0);
-    const shown = issues.slice(0, MANIFEST_MAX_ISSUES);
-    if (issues.length > shown.length) shown.push("…");
+    const shown = manifestIssueList(issues);
     manifestIssues.replaceChildren(...shown.map((line) => {
       const li = document.createElement("li");
       li.textContent = line;

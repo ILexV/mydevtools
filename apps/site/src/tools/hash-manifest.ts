@@ -38,6 +38,16 @@ export function hashManifestTooLarge(fileSize: number): boolean {
   return fileSize > MANIFEST_MAX_BYTES;
 }
 
+/** Problem lines shown under the checksum summary. Exactly 50 are kept. One more adds an ellipsis and leaves that line out. */
+export const MANIFEST_MAX_ISSUES = 50;
+
+/** Visible checksum problems. Exactly 50 lines are kept. One more adds an ellipsis and leaves that line out. An empty list stays empty. */
+export function manifestIssueList(issues: readonly string[]): string[] {
+  const shown = issues.slice(0, MANIFEST_MAX_ISSUES);
+  if (issues.length > shown.length) shown.push("…");
+  return shown;
+}
+
 /** BSD tag (upper-cased, without `-`) → algorithm id. */
 const BSD_TAGS: Record<string, string> = {
   MD5: "md5",

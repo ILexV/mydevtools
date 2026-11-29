@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   ARCHIVE_MAX_SEGMENT_BYTES,
+  TAR_MAX_META_BYTES,
   ArchiveError,
   TarReader,
   checkBombRatio,
@@ -333,6 +334,31 @@ test("tar: GNU long names, links, base-256 sizes and a bad checksum", async () =
   const broken = tarHeader("a.txt", 0, 0).slice(0, 512);
   broken[0] = 0x62;
   await assert.rejects(new TarReader({ entry: () => false }).push(broken), (error: unknown) => error instanceof ArchiveError && error.code === "corrupt");
+});
+
+test("a TAR long name of exactly 1 MiB is accepted and one extra byte is refused", async () => {
+  assert.equal(TAR_MAX_META_BYTES, 1024 * 1024);
+  const header = (size: number) => {
+    const block = tarHeader("././@LongLink", size, 0).slice(0, 512);
+    block[156] = "L".charCodeAt(0);
+    block.fill(0x20, 148, 156);
+    let sum = 0;
+    for (const byte of block) sum += byte;
+    block.set(encoder.encode(`${sum.toString(8).padStart(6, "0")}\u0000 `), 148);
+    return block;
+  };
+
+  const accepted = new TarReader({ entry() { return false; } });
+  await accepted.push(header(TAR_MAX_META_BYTES));
+  assert.throws(
+    () => accepted.finish(),
+    (error: unknown) => error instanceof ArchiveError && error.code === "truncated",
+  );
+
+  await assert.rejects(
+    () => new TarReader({ entry() { return false; } }).push(header(TAR_MAX_META_BYTES + 1)),
+    (error: unknown) => error instanceof ArchiveError && error.code === "corrupt" && error.message.includes("too large"),
+  );
 });
 
 test("archive limits: the bomb ratio applies only past the minimum output", () => {

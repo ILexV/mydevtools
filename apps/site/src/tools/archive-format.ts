@@ -14,7 +14,10 @@ export const ARCHIVE_BOMB_RATIO = 1000;
 export const ARCHIVE_BOMB_MIN_BYTES = 64 * 1024 * 1024;
 /** Total bytes one extraction or one listing pass may produce. */
 export const ARCHIVE_MAX_OUTPUT_BYTES = 64 * 1024 ** 3;
-/** Longest GNU long name or pax header accepted. */
+/**
+ * Longest GNU long name or pax header accepted.
+ * A header of exactly 1 MiB is kept. One extra byte is refused before that body is stored.
+ */
 export const TAR_MAX_META_BYTES = 1024 * 1024;
 
 export type ArchiveErrorCode =

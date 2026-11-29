@@ -23,7 +23,7 @@ import { encodeBytes, decodeToBytes, textToBytes, type EncodingOptions } from "@
 import { encodeFile, decodeFile } from "@/scripts/wasm/encoding-file-client";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
 import { detectFileType, isLikelyText } from "@/tools/base64";
-import { charIndexToUtf16, classifyEncodingError, outputFileName, previewText, type EncodingErrorKey } from "@/tools/encoding-ui";
+import { charIndexToUtf16, classifyEncodingError, ENCODING_PREVIEW_CHARS, outputFileName, previewText, type EncodingErrorKey } from "@/tools/encoding-ui";
 import { onReady } from "@/tools/encoding-tool";
 
 interface Strings {
@@ -59,7 +59,6 @@ interface Strings {
   preparing?: string;
 }
 
-const PREVIEW_LIMIT = 200_000;
 /** "Load example" sample: a small language-neutral JSON payload (no secrets). */
 const EXAMPLE = '{"user":"ada","role":"editor","exp":1767225600}';
 
@@ -280,7 +279,7 @@ function init() {
 
   function showEncoded(text: string, rawBytes: number, sourceName: string | null) {
     clearDetect();
-    setOutput(previewText(text, outputMode?.value ?? "preview", PREVIEW_LIMIT, strings.previewTruncated).text);
+    setOutput(previewText(text, outputMode?.value ?? "preview", ENCODING_PREVIEW_CHARS, strings.previewTruncated).text);
     setStats(statsLine(strings.statsOutput, text.length, rawBytes));
     setLastDownload({ blob: new Blob([text], { type: "text/plain" }), name: outputFileName(sourceName, "b64") });
   }
@@ -294,7 +293,7 @@ function init() {
     if (!detected && isLikelyText(bytes)) {
       const cs = charset?.value ?? "utf-8";
       const text = new TextDecoder(DECODER_LABEL[cs] ?? "utf-8").decode(bytes);
-      setOutput(previewText(text, outputMode?.value ?? "preview", PREVIEW_LIMIT, strings.previewTruncated).text);
+      setOutput(previewText(text, outputMode?.value ?? "preview", ENCODING_PREVIEW_CHARS, strings.previewTruncated).text);
       setStats(decodedStat);
       setLastDownload({ blob: new Blob([new Uint8Array(bytes)], { type: "text/plain" }), name: `${base}.txt` });
       return;

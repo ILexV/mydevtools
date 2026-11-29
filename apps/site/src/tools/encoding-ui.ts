@@ -2,7 +2,8 @@
  * Pure helpers shared by the encoding tool controllers (base64/32/58, hex,
  * url): map raw English WASM error messages from the `encoding` crate to
  * localized error keys (+ caret position), and truncate huge outputs for the
- * "preview" output mode. No DOM, no aliases — unit-tested in
+ * "preview" output mode. Preview mode keeps 200_000 characters and cuts one
+ * more; full mode shows the whole text. No DOM, no aliases — unit-tested in
  * `test/encoding-ui.test.ts`.
  */
 
@@ -62,9 +63,14 @@ export function charIndexToUtf16(text: string, charIndex: number): number {
   return units;
 }
 
+/** Characters kept in encoding preview mode. One more is cut. Full mode ignores the cap. */
+export const ENCODING_PREVIEW_CHARS = 200_000;
+
 /**
  * Text shown in the output box: the full text, or (preview mode and longer
  * than `limit`) the first `limit` chars + a newline + `suffix`.
+ * A text of exactly the limit is still shown whole. The count is JavaScript
+ * string length, so a snowman (one unit, three UTF-8 bytes) still fits.
  */
 export function previewText(text: string, mode: string, limit: number, suffix: string): { text: string; truncated: boolean } {
   if (mode === "full" || text.length <= limit) return { text, truncated: false };

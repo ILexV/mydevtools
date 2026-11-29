@@ -32,10 +32,7 @@ import {
 } from "@/scripts/wasm/encoding-client";
 import { encodeFile, decodeFile } from "@/scripts/wasm/encoding-file-client";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
-import { charIndexToUtf16, classifyEncodingError, outputFileName, previewText, type EncodingErrorKey } from "@/tools/encoding-ui";
-
-/** "preview" output mode truncates the textarea at this many chars. */
-const PREVIEW_CHAR_LIMIT = 200_000;
+import { charIndexToUtf16, classifyEncodingError, ENCODING_PREVIEW_CHARS, outputFileName, previewText, type EncodingErrorKey } from "@/tools/encoding-ui";
 
 export interface EncodingToolStrings {
   copied: string;
@@ -350,7 +347,7 @@ export function initEncodingTool(config: EncodingToolConfig): void {
           },
         });
         const full = result.text;
-        setOutput(previewText(full, outputModeSel?.value ?? "preview", PREVIEW_CHAR_LIMIT, strings.previewTruncated).text);
+        setOutput(previewText(full, outputModeSel?.value ?? "preview", ENCODING_PREVIEW_CHARS, strings.previewTruncated).text);
         setStats(full.length, currentFile.size);
         setLastDownload({ blob: new Blob([full], { type: "text/plain" }), name: outputFileName(currentFile.name, config.ext) });
       } else {

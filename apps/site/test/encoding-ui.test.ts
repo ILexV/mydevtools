@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { charIndexToUtf16, classifyEncodingError, previewText, outputFileName } from "../src/tools/encoding-ui.ts";
+import { charIndexToUtf16, classifyEncodingError, ENCODING_PREVIEW_CHARS, previewText, outputFileName } from "../src/tools/encoding-ui.ts";
 
 // Messages exactly as produced by wasm/encoding (lib.rs) and its crates.
 test("classifyEncodingError: crate messages → locale keys", () => {
@@ -39,6 +39,23 @@ test("charIndexToUtf16: code point index → UTF-16 caret offset", () => {
   assert.equal(charIndexToUtf16("ЖЖ$", 2), 2); // BMP multi-byte: 1 unit each
   assert.equal(charIndexToUtf16("a😀$", 2), 3); // astral: 2 units
   assert.equal(charIndexToUtf16("ab", 9), 2); // clamps to the end
+});
+
+test("encoding preview of exactly 200000 characters is shown whole and one extra character is cut", () => {
+  assert.equal(ENCODING_PREVIEW_CHARS, 200_000);
+  const atCap = `${"x".repeat(ENCODING_PREVIEW_CHARS - 1)}☃`;
+  assert.equal(atCap.length, ENCODING_PREVIEW_CHARS);
+  const whole = previewText(atCap, "preview", ENCODING_PREVIEW_CHARS, "(cut)");
+  assert.equal(whole.truncated, false);
+  assert.equal(whole.text.length, ENCODING_PREVIEW_CHARS);
+  assert.equal(whole.text.endsWith("☃"), true);
+  const over = previewText(`${atCap}y`, "preview", ENCODING_PREVIEW_CHARS, "(cut)");
+  assert.equal(over.truncated, true);
+  assert.equal(over.text.endsWith("\n…(cut)"), true);
+  assert.equal(over.text.indexOf("\n"), ENCODING_PREVIEW_CHARS);
+  const full = previewText(`${atCap}y`, "full", ENCODING_PREVIEW_CHARS, "(cut)");
+  assert.equal(full.truncated, false);
+  assert.equal(full.text.length, ENCODING_PREVIEW_CHARS + 1);
 });
 
 test("previewText: preview mode truncates with suffix, full mode never does", () => {

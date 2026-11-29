@@ -19,8 +19,8 @@ import { compressors } from "hyparquet-compressors";
 import {
   PARQUET_MAX_CELL_CHARS,
   PARQUET_MAX_EXPORT_BYTES,
-  PARQUET_MAX_READ_ROWS,
   parquetListedRowGroups,
+  parquetReadWindowInvalid,
   ParquetExplorerError,
   parquetColumnCountTooLarge,
   assertExportableValue,
@@ -325,7 +325,7 @@ export async function readParquetRows(
   context: ParquetReadContext = {},
 ): Promise<string[][]> {
   const viewRows = context.selection ? context.selection.count : summary.rows;
-  if (start < 0 || count < 0 || count > PARQUET_MAX_READ_ROWS || start > viewRows) {
+  if (parquetReadWindowInvalid(start, count, viewRows)) {
     throw new ParquetExplorerError("invalid", "The requested row window is outside the file");
   }
   const columns = selectedColumns(summary, columnIndexes);

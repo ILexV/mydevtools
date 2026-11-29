@@ -20,6 +20,16 @@ export function parquetColumnCountTooLarge(count: number): boolean {
 }
 /** One interactive table request. The viewport asks for far fewer rows. */
 export const PARQUET_MAX_READ_ROWS = 500;
+
+/**
+ * One interactive table request. Exactly 500 rows are accepted.
+ * One more row is refused before the file is read. A start past the view is refused.
+ * A start equal to the view length is accepted. Zero rows are accepted.
+ */
+export function parquetReadWindowInvalid(start: number, count: number, viewRows: number): boolean {
+  return start < 0 || count < 0 || count > PARQUET_MAX_READ_ROWS || start > viewRows;
+}
+
 /** Rows decoded per export step so a full scan does not materialize the file. */
 export const PARQUET_EXPORT_WINDOW = 2048;
 /** Maximum retained by the non-streaming export and browser download fallback. */

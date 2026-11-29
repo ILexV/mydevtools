@@ -10,6 +10,7 @@ import {
   PARQUET_MAX_CELL_CHARS,
   PARQUET_MAX_COLUMNS,
   PARQUET_MAX_LISTED_ROW_GROUPS,
+  PARQUET_MAX_READ_ROWS,
   PARQUET_MAX_METADATA_PAIRS,
   PARQUET_META_CHARS,
   ParquetExplorerError,
@@ -17,6 +18,7 @@ import {
   takeParquetMetadataPairs,
   parquetColumnCountTooLarge,
   parquetListedRowGroups,
+  parquetReadWindowInvalid,
   parquetJsonValue,
   parquetTypeLabel,
   uniqueColumnLabels,
@@ -202,6 +204,17 @@ test("parquet csv export protects formula cells and stops at the byte cap", asyn
     }),
     (error: unknown) => error instanceof Error && error.message.includes("512") || (error as { code?: string }).code === "export-too-large",
   );
+});
+
+test("a parquet table request of exactly 500 rows is accepted and one more row is refused", () => {
+  assert.equal(PARQUET_MAX_READ_ROWS, 500);
+  assert.equal(parquetReadWindowInvalid(0, PARQUET_MAX_READ_ROWS, PARQUET_MAX_READ_ROWS), false);
+  assert.equal(parquetReadWindowInvalid(0, PARQUET_MAX_READ_ROWS + 1, PARQUET_MAX_READ_ROWS + 1), true);
+  assert.equal(parquetReadWindowInvalid(0, 0, 0), false);
+  assert.equal(parquetReadWindowInvalid(10, 1, 10), false);
+  assert.equal(parquetReadWindowInvalid(11, 1, 10), true);
+  assert.equal(parquetReadWindowInvalid(-1, 1, 10), true);
+  assert.equal(parquetReadWindowInvalid(0, -1, 10), true);
 });
 
 test("a parquet summary lists exactly 500 row groups and leaves one more out", () => {

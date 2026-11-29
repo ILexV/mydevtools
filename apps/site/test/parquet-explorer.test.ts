@@ -14,6 +14,7 @@ import {
   ParquetExplorerError,
   clipParquetMeta,
   takeParquetMetadataPairs,
+  parquetColumnCountTooLarge,
   parquetJsonValue,
   parquetTypeLabel,
   uniqueColumnLabels,
@@ -199,6 +200,13 @@ test("parquet csv export protects formula cells and stops at the byte cap", asyn
     }),
     (error: unknown) => error instanceof Error && error.message.includes("512") || (error as { code?: string }).code === "export-too-large",
   );
+});
+
+test("a parquet file of exactly 512 columns is accepted and one more column is refused", () => {
+  assert.equal(PARQUET_MAX_COLUMNS, 512);
+  assert.equal(parquetColumnCountTooLarge(PARQUET_MAX_COLUMNS), false);
+  assert.equal(parquetColumnCountTooLarge(PARQUET_MAX_COLUMNS + 1), true);
+  assert.equal(parquetColumnCountTooLarge(0), false);
 });
 
 test("parquet open rejects an empty buffer, a non-parquet file and too many columns", async () => {

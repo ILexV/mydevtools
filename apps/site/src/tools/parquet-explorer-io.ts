@@ -18,11 +18,11 @@ import {
 import { compressors } from "hyparquet-compressors";
 import {
   PARQUET_MAX_CELL_CHARS,
-  PARQUET_MAX_COLUMNS,
   PARQUET_MAX_EXPORT_BYTES,
   PARQUET_MAX_LISTED_ROW_GROUPS,
   PARQUET_MAX_READ_ROWS,
   ParquetExplorerError,
+  parquetColumnCountTooLarge,
   assertExportableValue,
   clipParquetMeta,
   takeParquetMetadataPairs,
@@ -174,7 +174,7 @@ export async function openParquetSource(file: AsyncBuffer): Promise<{ summary: P
     wrapReadError(error);
   }
   const fields = parquetSchema(metadata).children;
-  if (fields.length > PARQUET_MAX_COLUMNS) {
+  if (parquetColumnCountTooLarge(fields.length)) {
     throw new ParquetExplorerError("too-many-columns", "The file has more than 512 columns");
   }
   const names = fields.map((field) => field.element.name);

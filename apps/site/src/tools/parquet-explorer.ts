@@ -10,6 +10,14 @@ import { encodeCsvRow } from "./explorer-delimited.ts";
 
 /** Top-level columns shown and exported. Wider files are rejected up front. */
 export const PARQUET_MAX_COLUMNS = 512;
+
+/**
+ * Top-level Parquet columns. Exactly 512 is accepted. One more column is refused
+ * before the rest of the footer is turned into a summary.
+ */
+export function parquetColumnCountTooLarge(count: number): boolean {
+  return count > PARQUET_MAX_COLUMNS;
+}
 /** One interactive table request. The viewport asks for far fewer rows. */
 export const PARQUET_MAX_READ_ROWS = 500;
 /** Rows decoded per export step so a full scan does not materialize the file. */

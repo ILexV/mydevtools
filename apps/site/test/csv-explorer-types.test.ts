@@ -12,9 +12,11 @@ import {
   csvTypedJson,
   csvTypedText,
   CSV_MAX_GROUPS,
+  CSV_TYPE_SAMPLE_ROWS,
   CSV_SORT_MAX_KEY_CHARS,
   CSV_SORT_MAX_ROWS,
   csvGroupLimitReached,
+  csvTypeSampleContinues,
   csvSortKeyTooLarge,
   csvSortTooLarge,
   detectCsvColumnType,
@@ -32,6 +34,13 @@ test("CSV sort keys of exactly 32 MiB are kept and one extra character is refuse
   assert.equal(csvSortKeyTooLarge(CSV_SORT_MAX_KEY_CHARS), false);
   assert.equal(csvSortKeyTooLarge(CSV_SORT_MAX_KEY_CHARS + 1), true);
   assert.equal(csvSortKeyTooLarge(0), false);
+});
+
+test("a CSV type sample of exactly 1000 rows is kept and one more row is left out", () => {
+  assert.equal(CSV_TYPE_SAMPLE_ROWS, 1_000);
+  assert.equal(csvTypeSampleContinues(CSV_TYPE_SAMPLE_ROWS - 1), true);
+  assert.equal(csvTypeSampleContinues(CSV_TYPE_SAMPLE_ROWS), false);
+  assert.equal(csvTypeSampleContinues(0), true);
 });
 
 test("a CSV aggregate of exactly 100000 groups is kept and one more group is refused", () => {

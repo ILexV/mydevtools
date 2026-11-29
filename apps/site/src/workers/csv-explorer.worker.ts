@@ -36,7 +36,7 @@ import { createCsvParquetStream } from "@/tools/csv-explorer-parquet";
 import {
   csvSortKeyTooLarge,
   csvSortTooLarge,
-  CSV_TYPE_SAMPLE_ROWS,
+  csvTypeSampleContinues,
   CsvAggregator,
   CsvConversionError,
   compareCsvTypedValues,
@@ -308,7 +308,7 @@ async function detectTypes(current: CsvSession): Promise<CsvExplorerSuccess> {
     let rows = 0;
     await scanFile(current.file, current.encoding, current.delimiter, first.offset, (record) => {
       for (let column = 0; column < samples.length; column++) samples[column].push(record.fields[column] ?? "");
-      return ++rows < CSV_TYPE_SAMPLE_ROWS;
+      return csvTypeSampleContinues(++rows);
     });
   }
   return { kind: "detect", sessionId: current.id, types: samples.map(detectCsvColumnType) };

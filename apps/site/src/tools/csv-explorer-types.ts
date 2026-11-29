@@ -6,6 +6,15 @@ export type CsvTypedValue = string | bigint | number | boolean | null;
 
 export const CSV_COLUMN_TYPES: readonly CsvColumnType[] = ["text", "integer", "number", "boolean"];
 export const CSV_TYPE_SAMPLE_ROWS = 1_000;
+
+/**
+ * Rows already taken for a CSV column-type sample.
+ * Exactly 1000 rows are sampled. One more row is left out.
+ * The file is not read here.
+ */
+export function csvTypeSampleContinues(taken: number): boolean {
+  return taken < CSV_TYPE_SAMPLE_ROWS;
+}
 export const CSV_SORT_MAX_ROWS = 5_000_000;
 export const CSV_SORT_MAX_KEY_CHARS = 32 * 1024 * 1024;
 export const CSV_MAX_GROUPS = 100_000;

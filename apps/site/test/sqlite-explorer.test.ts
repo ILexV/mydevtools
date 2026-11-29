@@ -53,6 +53,22 @@ test("header and WAL helpers", () => {
   assert.equal(sqliteHeaderEncoding(utf16), "UTF-16le");
 });
 
+test("a SQLite blob preview of exactly 32 bytes is shown and one extra byte is cut", () => {
+  assert.equal(SQLITE_LIMITS.blobPreviewBytes, 32);
+  const atCap = new Uint8Array(SQLITE_LIMITS.blobPreviewBytes);
+  atCap[atCap.length - 1] = 0xab;
+  const shown = previewSqliteCell(atCap);
+  assert.equal(shown.includes("…"), false);
+  assert.equal(shown.endsWith("ab' (32 B)"), true);
+
+  const over = new Uint8Array(SQLITE_LIMITS.blobPreviewBytes + 1);
+  over[over.length - 1] = 0xcd;
+  const cut = previewSqliteCell(over);
+  assert.equal(cut.includes("…"), true);
+  assert.equal(cut.endsWith("…' (33 B)"), true);
+  assert.equal(cut.includes("cd"), false);
+});
+
 test("a SQLite cell preview of exactly 512 characters is shown and one more is cut", () => {
   assert.equal(SQLITE_LIMITS.cellPreviewChars, 512);
   const atCap = `${"x".repeat(SQLITE_LIMITS.cellPreviewChars - 1)}☃`;

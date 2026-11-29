@@ -14,6 +14,7 @@ export const DEFAULT_WIDGETS: readonly WidgetId[] = ["favorites", "recent", "cli
 
 export const MAX_WORKSPACES = 16;
 export const MAX_WORKSPACE_WINDOWS = 16;
+/** Characters in a workspace name. Exactly 80 are kept. One more is rejected. The count is JavaScript string length. */
 export const MAX_WORKSPACE_NAME = 80;
 
 /** Characters kept in the desk clipboard. One more is left out. */
@@ -120,7 +121,11 @@ export function isWorkspaceId(value: string): boolean {
   return WORKSPACE_ID.test(value);
 }
 
-/** A layout name the person typed. Control characters are rejected so the label stays one line. */
+/**
+ * A layout name the person typed. Control characters are rejected so the label stays one line.
+ * A name of exactly 80 characters is kept. One more character is rejected.
+ * A snowman counts as one character. An emoji counts as two.
+ */
 export function isWorkspaceName(value: string): boolean {
   if (value.length < 1 || value.length > MAX_WORKSPACE_NAME) return false;
   if (value.trim() !== value) return false;

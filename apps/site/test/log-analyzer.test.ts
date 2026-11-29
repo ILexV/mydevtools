@@ -233,6 +233,27 @@ test("preset parsers cover Nginx access/error, .NET plaintext, JSONL and generic
   assert.equal(parseLogRecord("arbitrary text", 6, "jsonl").malformed, true);
 });
 
+test("a log table cell of exactly 256 characters is shown and one more is cut", () => {
+  const maximum = LOG_ANALYZER_LIMITS.maxTableCellChars;
+  assert.equal(maximum, 256);
+  const atCap = `${"x".repeat(maximum - 1)}☃`;
+  assert.equal(atCap.length, maximum);
+  assert.equal(previewLogValue(atCap, maximum), atCap);
+
+  const over = `${"x".repeat(maximum)}☃`;
+  const cut = previewLogValue(over, maximum);
+  assert.equal(cut.length, maximum + 1);
+  assert.equal(cut.endsWith("…"), true);
+  assert.equal(cut.includes("☃"), false);
+
+  const split = `${"x".repeat(maximum - 1)}😀`;
+  assert.equal(split.length, maximum + 1);
+  const backed = previewLogValue(split, maximum);
+  assert.equal(backed.length, maximum);
+  assert.equal(backed.endsWith("…"), true);
+  assert.equal(backed.includes("\uD83D"), false);
+});
+
 test("a log preview of exactly 2000 characters is shown and one more is cut", () => {
   assert.equal(LOG_ANALYZER_LIMITS.maxPreviewChars, 2_000);
   const atCap = `${"x".repeat(LOG_ANALYZER_LIMITS.maxPreviewChars - 1)}☃`;

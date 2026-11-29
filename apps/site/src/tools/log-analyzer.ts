@@ -14,6 +14,8 @@ export const LOG_ANALYZER_LIMITS = {
   maxChartBuckets: 120,
   maxTopItems: 12,
   maxPreviewChars: 2_000,
+  /** Source and correlation cells in the log table. */
+  maxTableCellChars: 256,
   maxInspectorChars: 64 * 1024,
   maxExportFallbackBytes: 512 * 1024 * 1024,
 } as const;

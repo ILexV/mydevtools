@@ -113,8 +113,8 @@ function tableRecord(record: ParsedLogRecord): LogTableRecord {
     line: record.line,
     timestamp: record.timestampText,
     severity: record.severity,
-    source: previewLogValue(record.source, 256),
-    correlationId: previewLogValue(record.correlationId, 256),
+    source: previewLogValue(record.source, LOG_ANALYZER_LIMITS.maxTableCellChars),
+    correlationId: previewLogValue(record.correlationId, LOG_ANALYZER_LIMITS.maxTableCellChars),
     message: previewLogValue(record.message),
     malformed: record.malformed,
   };

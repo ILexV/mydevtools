@@ -1,7 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { exportPostman, importPostman, PostmanError, POSTMAN_SCHEMA } from "../src/tools/http-postman.ts";
+import { exportPostman, importPostman, PostmanError, POSTMAN_IMPORT_MAX_BYTES, POSTMAN_SCHEMA, postmanCollectionTooLarge } from "../src/tools/http-postman.ts";
 import { parseHttpWorkspace, type HttpSavedFolder, type HttpWorkspace } from "../src/tools/http-workspace.ts";
+
+test("a Postman collection of exactly 16 MiB is parsed and one extra byte is refused", () => {
+  assert.equal(POSTMAN_IMPORT_MAX_BYTES, 16 * 1024 * 1024);
+  assert.equal(postmanCollectionTooLarge(0), false);
+  assert.equal(postmanCollectionTooLarge(POSTMAN_IMPORT_MAX_BYTES), false);
+  assert.equal(postmanCollectionTooLarge(POSTMAN_IMPORT_MAX_BYTES + 1), true);
+});
 
 const root = (result: { folders: HttpSavedFolder[] }) => result.folders.find((folder) => folder.parentId === null)!;
 

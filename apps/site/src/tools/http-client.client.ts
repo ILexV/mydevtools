@@ -69,7 +69,7 @@ import {
 } from "@/tools/http-cookies";
 import { bindCookiesDialog, cookieItem, type CookiesDialogStrings } from "@/tools/http-cookies-dialog";
 import { openTabIds, requestFingerprint, tabAfterClose, withOpenTab } from "@/tools/http-tabs";
-import { exportPostman, importPostman, PostmanError, type PostmanImport } from "@/tools/http-postman";
+import { exportPostman, importPostman, PostmanError, postmanCollectionTooLarge, type PostmanImport } from "@/tools/http-postman";
 import { bodyTexts, hasBody, type BodyFields } from "@/tools/http-body";
 import { createFileField, FileStore } from "@/tools/http-file-field";
 import { createFormDataEditor, createRowsEditor, type FormDataStrings } from "@/tools/http-rows-editor";
@@ -2422,7 +2422,7 @@ function init(): void {
     let result: PostmanImport;
     try {
       // A collection is text; anything far larger would not fit the workspace anyway.
-      if (file.size > 16 * 1024 * 1024) throw new PostmanError("format");
+      if (postmanCollectionTooLarge(file.size)) throw new PostmanError("format");
       result = importPostman(JSON.parse(await file.text()), postmanParent, requestId, s.PostmanUntitled);
     } catch (failure) {
       showMessage(error, failure instanceof PostmanError && failure.code === "version" ? s.PostmanErrorVersion : s.PostmanErrorFormat);

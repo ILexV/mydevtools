@@ -11,9 +11,21 @@ import { HTTP_EXAMPLE_MAX_CHARS, HTTP_EXAMPLES_PER_REQUEST } from "./http-worksp
  * Postman environment files on import. Folders, requests, query, headers, all
  * body modes, folder auth, collection variables and pre-request/test scripts carry
  * over, and so do saved responses (examples, text bodies); auth types the client
- * lacks are reported, never guessed.
+ * lacks are reported, never guessed. A collection file of exactly 16 MiB is
+ * still parsed; one extra byte is left unread.
  */
 export const POSTMAN_SCHEMA = "https://schema.getpostman.com/json/collection/v2.1.0/collection.json";
+
+/** A Postman collection file stays at or under 16 MiB. A larger drop is not imported. */
+export const POSTMAN_IMPORT_MAX_BYTES = 16 * 1024 * 1024;
+
+/**
+ * A Postman collection one byte over 16 MiB is refused before the file is read.
+ * A file of exactly the cap is still parsed. Zero bytes are not this error.
+ */
+export function postmanCollectionTooLarge(fileSize: number): boolean {
+  return fileSize > POSTMAN_IMPORT_MAX_BYTES;
+}
 
 export class PostmanError extends Error {
   readonly code: "format" | "version";

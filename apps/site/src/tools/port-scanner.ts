@@ -17,6 +17,8 @@ export const PORT_PARALLEL_DEFAULT = 64;
  * A custom list of exactly this many ranges is kept. One more range is refused.
  */
 export const MAX_PORT_RANGES = 1024;
+/** Characters kept in a saved custom port list. Text of exactly this length is kept. The count is JavaScript string length. */
+export const PORT_CUSTOM_MAX_CHARS = 4096;
 
 export type PortPreset = "common" | "well-known" | "all" | "custom";
 
@@ -66,7 +68,7 @@ export function parsePortScannerSettings(value: unknown): PortScannerSettings {
   if (saved.preset === "common" || saved.preset === "well-known" || saved.preset === "all" || saved.preset === "custom") {
     settings.preset = saved.preset;
   }
-  if (typeof saved.custom === "string" && saved.custom.length <= 4096) settings.custom = saved.custom;
+  if (typeof saved.custom === "string" && saved.custom.length <= PORT_CUSTOM_MAX_CHARS) settings.custom = saved.custom;
   if (isPortTimeout(saved.timeoutMs)) settings.timeoutMs = saved.timeoutMs;
   if (isPortParallel(saved.parallel)) settings.parallel = saved.parallel;
   return settings;

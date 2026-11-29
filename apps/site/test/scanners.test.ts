@@ -5,6 +5,7 @@ import {
   formatPortReport,
   MAX_PORT_RANGES,
   parsePortList,
+  PORT_CUSTOM_MAX_CHARS,
   parsePortScannerSettings,
   presetPorts,
 } from "../src/tools/port-scanner.ts";
@@ -54,6 +55,19 @@ test("port scanner settings keep known values and never a host", () => {
   );
   assert.deepEqual(parsePortScannerSettings({ preset: "everything", timeoutMs: 10_000, parallel: 65 }),
     { v: 1, preset: "common", custom: "", timeoutMs: 1000, parallel: 64 });
+});
+
+test("a saved custom port list of exactly 4096 characters is kept and one more is dropped", () => {
+  assert.equal(PORT_CUSTOM_MAX_CHARS, 4096);
+  const atCap = `${"1".repeat(PORT_CUSTOM_MAX_CHARS - 1)}☃`;
+  assert.equal(atCap.length, PORT_CUSTOM_MAX_CHARS);
+  assert.equal(parsePortScannerSettings({ preset: "custom", custom: atCap }).custom, atCap);
+  const emoji = `${"1".repeat(PORT_CUSTOM_MAX_CHARS - 2)}😀`;
+  assert.equal(emoji.length, PORT_CUSTOM_MAX_CHARS);
+  assert.equal([...emoji].length, PORT_CUSTOM_MAX_CHARS - 1);
+  assert.equal(parsePortScannerSettings({ preset: "custom", custom: emoji }).custom, emoji);
+  const over = `${atCap}y`;
+  assert.equal(parsePortScannerSettings({ preset: "custom", custom: over }).custom, "");
 });
 
 test("formatPortReport lists ports in order with their service", () => {

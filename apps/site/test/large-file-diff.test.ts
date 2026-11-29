@@ -11,6 +11,7 @@ import {
   FILE_DIFF_MAX_RANGES,
   FILE_DIFF_RANGE_PREVIEW_BYTES,
   FILE_DIFF_PATIENCE_MIN_LINES,
+  FILE_DIFF_MYERS_GAP_WORK,
   FILE_DIFF_MAX_CONTEXT,
   FILE_DIFF_MAX_PAGE_ROWS,
   clampFileDiffPageRows,
@@ -19,6 +20,7 @@ import {
   fileDiffRangeStored,
   fileDiffRangePreviewBytes,
   fileDiffSkipsAnchors,
+  myersGapBudget,
   FILE_DIFF_CHECKPOINT_LINES,
   FILE_DIFF_PREVIEW_CHARS,
   LineCursor,
@@ -71,6 +73,15 @@ test("a file-diff gap of exactly 2048 lines still searches for anchors", () => {
   assert.equal(fileDiffSkipsAnchors(2048), false);
   assert.equal(fileDiffSkipsAnchors(2047), true);
   assert.equal(fileDiffSkipsAnchors(0), true);
+});
+
+test("a Myers gap keeps a remaining budget of exactly 50000000 steps and cuts one more", () => {
+  assert.equal(FILE_DIFF_MYERS_GAP_WORK, 50_000_000);
+  assert.equal(myersGapBudget(50_000_000), 50_000_000);
+  assert.equal(myersGapBudget(50_000_001), 50_000_000);
+  assert.equal(myersGapBudget(0), 0);
+  assert.equal(myersGapBudget(10.9), 10.9);
+  assert.equal(myersGapBudget(-1), -1);
 });
 
 test("a file-diff export line of exactly 16 MiB stays whole and one extra byte is truncated", () => {

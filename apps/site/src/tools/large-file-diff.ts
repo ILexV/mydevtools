@@ -78,8 +78,16 @@ export function clampFileDiffPageRows(count: number): number {
 export function clampDiffContext(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.min(FILE_DIFF_MAX_CONTEXT, Math.floor(value))) : 3;
 }
-/** Myers steps one gap may spend before it is reported as a replace block. */
-const MYERS_GAP_WORK = 50_000_000;
+/**
+ * Myers steps one gap may take from the remaining total before that gap is one replace block.
+ * A remaining total equal to this budget is kept. One more remaining step is cut back to this budget.
+ */
+export const FILE_DIFF_MYERS_GAP_WORK = 50_000_000;
+
+/** Gap step budget. Exactly 50 million remaining steps are kept. One more remaining step is cut back to 50 million. A smaller remainder is kept. */
+export function myersGapBudget(totalWork: number): number {
+  return Math.min(FILE_DIFF_MYERS_GAP_WORK, totalWork);
+}
 /** Myers steps for the whole comparison. */
 const MYERS_TOTAL_WORK = 2_000_000_000;
 /**
@@ -576,7 +584,7 @@ export function diffLineHashes(a: LineHashes, b: LineHashes, onProgress?: (done:
       return;
     }
     const maxD = Math.ceil((n + m) / 2);
-    const budget = Math.min(MYERS_GAP_WORK, totalWork);
+    const budget = myersGapBudget(totalWork);
     const cap = Math.min(maxD, Math.max(1, Math.floor(budget / (n + m))));
     const offset = cap + 1;
     const length = 2 * cap + 4;

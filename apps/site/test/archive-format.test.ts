@@ -197,6 +197,48 @@ test("tar: writer output reads back with long, nested and Unicode names in any c
   }
 });
 
+test("tar file data that crosses a 1 MiB worker read matches one push", async () => {
+  const chunk = 1024 * 1024;
+  const payload = new Uint8Array(chunk - 512 + 2);
+  for (let i = 0; i < payload.length; i++) payload[i] = i % 251;
+  const snowAt = chunk - 512 - 1;
+  payload[snowAt] = 0xe2;
+  payload[snowAt + 1] = 0x98;
+  payload[snowAt + 2] = 0x83;
+  const header = tarHeader("snow.bin", payload.length, Date.UTC(2026, 0, 2));
+  assert.equal(header.length, 512);
+  const padding = tarPadding(payload.length);
+  const written = header.length + payload.length + padding.length;
+  const tar = concat([header, payload, padding, tarEnd(written)]);
+  assert.equal(tar[chunk - 1], 0xe2);
+  assert.equal(tar[chunk], 0x98);
+  assert.equal(tar[chunk + 1], 0x83);
+
+  const readPayload = async (size: number) => {
+    const parts: Uint8Array[] = [];
+    const reader = new TarReader({
+      entry: () => true,
+      data(part) { parts.push(part.slice()); },
+    });
+    for (let i = 0; i < tar.length; i += size) await reader.push(tar.subarray(i, i + size));
+    reader.finish();
+    return parts;
+  };
+
+  const split = await readPayload(chunk);
+  const whole = await readPayload(tar.length);
+  assert.ok(split.length >= 2);
+  assert.equal(split[0][split[0].length - 1], 0xe2);
+  assert.equal(split[1][0], 0x98);
+  assert.equal(split[1][1], 0x83);
+  const joined = concat(split);
+  const once = concat(whole);
+  assert.equal(joined.length, payload.length);
+  assert.equal(once.length, payload.length);
+  assert.equal(Buffer.compare(joined, payload), 0);
+  assert.equal(Buffer.compare(once, payload), 0);
+});
+
 test("tar: GNU long names, links, base-256 sizes and a bad checksum", async () => {
   const block = (name: string, type: string, size: number, link = "") => {
     const header = tarHeader(name, size, 0).slice(0, 512);

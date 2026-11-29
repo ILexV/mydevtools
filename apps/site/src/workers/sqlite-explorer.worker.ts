@@ -2,6 +2,7 @@
 import sqlite3InitModule, { type Sqlite3Static } from "@sqlite.org/sqlite-wasm";
 import wasmUrl from "@sqlite.org/sqlite-wasm/sqlite3.wasm?url";
 import { classifyWorkerError, createWorkerByteWriter, toWasmError } from "@/scripts/wasm/worker-protocol";
+import { exportPartReady } from "@/scripts/stream-save";
 import { encodeCsvRow } from "@/tools/explorer-delimited";
 import {
   csvSqliteCell,
@@ -20,7 +21,6 @@ import {
   type SqliteExplorerWorkerMessage,
 } from "@/tools/sqlite-explorer-protocol";
 
-const EXPORT_PART_CHARS = 256 * 1024;
 const PROGRESS_ROWS = 5_000;
 
 // Only the in-memory database is used: skip the OPFS/kvvfs VFS probes and their console warnings.
@@ -77,7 +77,7 @@ async function exportResult(id: number, current: SqliteExplorerEngine, format: S
     }
     rows++;
     if (rows % PROGRESS_ROWS === 0) post({ id, type: "progress", processed: rows, total: resultRowCount, elapsedMs: performance.now() - started });
-    if (pending.length >= EXPORT_PART_CHARS) await flush();
+    if (exportPartReady(pending.length)) await flush();
   }
   if (format === "json") pending += rows === 0 ? "]\n" : "\n]\n";
   await flush();

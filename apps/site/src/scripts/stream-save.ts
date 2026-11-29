@@ -60,6 +60,19 @@ export function fallbackExportTooLarge(written: number, next: number, maxBytes: 
   return written + next > maxBytes;
 }
 
+/**
+ * Characters held before a text export part is encoded and written.
+ * A pending length equal to 256 KiB is flushed. One character fewer stays pending.
+ * This is JavaScript string length. It is not the sample size and not the sorted-read gap.
+ * The buffer is not allocated here.
+ */
+export const EXPORT_PART_CHARS = 256 * 1024;
+
+/** Whether a pending text export part is ready to flush. Exactly 256 KiB flushes. One character fewer stays pending. */
+export function exportPartReady(length: number): boolean {
+  return length >= EXPORT_PART_CHARS;
+}
+
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }

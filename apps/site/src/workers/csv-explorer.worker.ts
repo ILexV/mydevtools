@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import { readBlobChunks } from "@/scripts/blob-chunks";
 import { classifyWorkerError, createWorkerByteWriter } from "@/scripts/wasm/worker-protocol";
+import { exportPartReady } from "@/scripts/stream-save";
 import { encodeCsvRow } from "@/tools/explorer-delimited";
 import {
   CSV_CHECKPOINT_STRIDE,
@@ -55,7 +56,6 @@ import {
 } from "@/tools/csv-explorer-types";
 
 const SAMPLE_BYTES = 256 * 1024;
-const EXPORT_PART_CHARS = 256 * 1024;
 const SORTED_READ_GAP_BYTES = 256 * 1024;
 const SORTED_READ_MAX_BYTES = 8 * 1024 * 1024;
 /** Plain Error messages the client maps to localized limit explanations. */
@@ -576,7 +576,7 @@ async function exportRows(
   };
   const append = (value: string) => {
     pending += value;
-    if (pending.length >= EXPORT_PART_CHARS) flush();
+    if (exportPartReady(pending.length)) flush();
   };
   const parquet = request.format === "parquet"
     ? createCsvParquetStream(labels.map((name, index) => ({ name, type: types[index] })), (bytes) => writer.write(bytes))

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runHttpScripts } from "../src/tools/http-script-runtime.ts";
 import type { RunDeps } from "../src/tools/http-run.ts";
-import { clampRunnerIterations, parseRunnerData, runCollection, RunnerDataError, RUNNER_DATA_MAX_BYTES, RUNNER_MAX_ITERATIONS, RUNNER_MAX_ROWS, runnerDataFileTooLarge, runnerRequests, type RunnerStep } from "../src/tools/http-runner.ts";
+import { clampRunnerIterations, parseRunnerData, runCollection, RunnerDataError, RUNNER_DATA_MAX_BYTES, RUNNER_MAX_ITERATIONS, RUNNER_MAX_ROWS, RUNNER_MAX_STEPS_FACTOR, runnerDataFileTooLarge, runnerRequests, runnerStepLimitReached, type RunnerStep } from "../src/tools/http-runner.ts";
 import type { HttpSavedRequest, HttpWorkspace } from "../src/tools/http-workspace.ts";
 
 test("a collection runner of exactly 1000 iterations is kept and one more is clamped", () => {
@@ -12,6 +12,16 @@ test("a collection runner of exactly 1000 iterations is kept and one more is cla
   assert.equal(clampRunnerIterations(0), 1);
   assert.equal(clampRunnerIterations(1), 1);
   assert.equal(clampRunnerIterations(10.9), 10.9);
+});
+
+test("a collection runner keeps exactly 50 steps per request and cuts off one more", () => {
+  assert.equal(RUNNER_MAX_STEPS_FACTOR, 50);
+  assert.equal(runnerStepLimitReached(50, 1), false);
+  assert.equal(runnerStepLimitReached(51, 1), true);
+  assert.equal(runnerStepLimitReached(100, 2), false);
+  assert.equal(runnerStepLimitReached(101, 2), true);
+  assert.equal(runnerStepLimitReached(0, 1), false);
+  assert.equal(runnerStepLimitReached(1, 0), true);
 });
 
 test("a runner data file of exactly 5 MiB is parsed and one extra byte is refused", () => {

@@ -33,8 +33,17 @@ export function runnerDataFileTooLarge(fileSize: number): boolean {
   return fileSize > RUNNER_DATA_MAX_BYTES;
 }
 
-/** Steps per iteration before a `setNextRequest` loop is cut off. */
-const MAX_STEPS_FACTOR = 50;
+/**
+ * Steps in one collection-runner iteration before a setNextRequest loop is cut off.
+ * Exactly 50 steps per request are kept. One more step stops the loop.
+ * The run is not started here.
+ */
+export const RUNNER_MAX_STEPS_FACTOR = 50;
+
+/** True when a setNextRequest loop has taken more steps than 50 times the request count. */
+export function runnerStepLimitReached(steps: number, requestCount: number): boolean {
+  return steps > requestCount * RUNNER_MAX_STEPS_FACTOR;
+}
 
 /** Requests under `folderId` (null: everything) in tree order: subfolders first, then the folder's own requests. */
 export function runnerRequests(workspace: HttpWorkspace, folderId: string | null): HttpSavedRequest[] {
@@ -192,7 +201,7 @@ export async function runCollection(workspace: HttpWorkspace, options: RunnerOpt
         summary.stopped = "aborted";
         break outer;
       }
-      if (++steps > list.length * MAX_STEPS_FACTOR) {
+      if (runnerStepLimitReached(++steps, list.length)) {
         summary.stopped = "loop";
         break outer;
       }

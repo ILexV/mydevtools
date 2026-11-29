@@ -6,6 +6,7 @@ import duckdbMvpWasm from "@duckdb/duckdb-wasm/dist/duckdb-mvp.wasm?url";
 import type { ByteSink } from "@/scripts/stream-save";
 import { tableToIPC } from "apache-arrow";
 import { arrowIpcToParquet, parquetToArrowIpc } from "@/tools/parquet-codec";
+import { DATA_INPUT_MAX_BYTES, DATA_TRANSCODE_MAX_BYTES, dataFileTooLarge } from "@/tools/data-limits";
 import { jsonToTabular } from "@/tools/json-tabular-codec";
 
 export type DataFormat = "csv" | "json" | "jsonl" | "parquet";
@@ -145,8 +146,8 @@ export const supportedDataEncodings: readonly DataEncoding[] = [
 ];
 
 export const DATA_ENGINE_LIMITS = Object.freeze({
-  maxInputBytes: 1024 * 1024 * 1024,
-  maxTranscodedInputBytes: 128 * 1024 * 1024,
+  maxInputBytes: DATA_INPUT_MAX_BYTES,
+  maxTranscodedInputBytes: DATA_TRANSCODE_MAX_BYTES,
   memoryLimitMiB: 512,
   defaultQueryRows: 100_000,
   maxQueryRows: 1_000_000,
@@ -438,7 +439,7 @@ class LocalDataEngineImpl implements LocalDataEngine {
   }
 
   private async transcode(file: File, encoding: DataEncoding, signal: AbortSignal | undefined, onProgress: ((progress: EngineProgress) => void) | undefined, startedAt: number): Promise<Blob> {
-    if (file.size > DATA_ENGINE_LIMITS.maxTranscodedInputBytes) throw new Error("transcode-too-large");
+    if (dataFileTooLarge(file.size, DATA_ENGINE_LIMITS.maxTranscodedInputBytes)) throw new Error("transcode-too-large");
     const decoder = new TextDecoder(encoding, { fatal: true });
     const reader = file.stream().getReader();
     const chunks: Uint8Array[] = [];
@@ -480,7 +481,7 @@ class LocalDataEngineImpl implements LocalDataEngine {
 
   async loadTable(file: File, options: LoadTableOptions, signal?: AbortSignal, onProgress?: (progress: EngineProgress) => void): Promise<TableInfo> {
     if (!file.size) throw new Error("empty-file");
-    if (file.size > this.options.maxInputBytes) throw new Error("file-too-large");
+    if (dataFileTooLarge(file.size, this.options.maxInputBytes)) throw new Error("file-too-large");
     quoteIdentifier(options.tableName);
     const format = options.format ?? detectFormat(file);
     const encoding = options.csv?.encoding ?? "utf-8";

@@ -1,0 +1,14 @@
+/**
+ * Playground input caps, shared by the DuckDB engine and host tests.
+ *
+ * A file one byte over the cap is refused before DuckDB reads it or before a
+ * non-UTF-8 transcode starts. A file of exactly the cap is still accepted.
+ * Zero bytes are a separate empty-file error, not this check.
+ */
+export const DATA_INPUT_MAX_BYTES = 1024 * 1024 * 1024;
+export const DATA_TRANSCODE_MAX_BYTES = 128 * 1024 * 1024;
+
+/** True when `byteLength` is past `maxBytes`. Equal to the cap is allowed. */
+export function dataFileTooLarge(byteLength: number, maxBytes: number): boolean {
+  return byteLength > maxBytes;
+}

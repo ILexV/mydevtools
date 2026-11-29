@@ -357,6 +357,7 @@ export function csvRecordMatches(fields: readonly string[], filter: CsvFilter | 
  * A field of exactly 2 MiB (CSV_MAX_FIELD_BYTES) is kept. One extra content
  * byte is refused before that field is decoded. Quotes, the delimiter, and
  * the record newline are not part of the field byte count.
+ * A record of exactly 512 fields is kept. One extra field is refused.
  */
 export class CsvByteParser {
   private readonly decoder: TextDecoder;

@@ -3,6 +3,7 @@ import test from "node:test";
 import { encodeCsvRow } from "../src/tools/explorer-delimited.ts";
 import {
   CSV_CHUNK_BYTES,
+  CSV_MAX_COLUMNS,
   CSV_MAX_FIELD_BYTES,
   CsvByteParser,
   CsvParserError,
@@ -132,6 +133,25 @@ test("CSV field of exactly 2 MiB is kept and one extra byte is refused", () => {
   assert.throws(
     () => parseChunks(over, "utf-8", ",", [over.length]),
     (error: unknown) => error instanceof CsvParserError && error.code === "field-too-large",
+  );
+});
+
+test("a CSV record of exactly 512 fields is kept and one extra field is refused", () => {
+  assert.equal(CSV_MAX_COLUMNS, 512);
+  const atCap = new Uint8Array(CSV_MAX_COLUMNS);
+  atCap.fill(0x2c);
+  atCap[CSV_MAX_COLUMNS - 1] = 0x0a;
+  const records = parseChunks(atCap, "utf-8", ",", [atCap.length]);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].fields.length, CSV_MAX_COLUMNS);
+  assert.equal(records[0].fields.every((field) => field === ""), true);
+
+  const over = new Uint8Array(CSV_MAX_COLUMNS + 1);
+  over.fill(0x2c);
+  over[CSV_MAX_COLUMNS] = 0x0a;
+  assert.throws(
+    () => parseChunks(over, "utf-8", ",", [over.length]),
+    (error: unknown) => error instanceof CsvParserError && error.code === "too-many-columns",
   );
 });
 

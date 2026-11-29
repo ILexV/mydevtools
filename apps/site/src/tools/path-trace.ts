@@ -88,10 +88,16 @@ export function defaultPathTraceSettings(): PathTraceSettings {
   };
 }
 
-const MAX_SOURCE_ADDRESS_CHARS = 64;
-const MAX_INTERFACE_CHARS = 256;
+/** Code points kept in a saved local address. An address of exactly this size is kept. */
+export const MAX_SOURCE_ADDRESS_CHARS = 64;
+/** Code points kept in a saved interface name. A name of exactly this size is kept. */
+export const MAX_INTERFACE_CHARS = 256;
 
-/** A saved source is a local address plus its interface name. Half a pair is dropped. */
+/**
+ * A saved source is a local address plus its interface name. Half a pair is dropped.
+ * An address of exactly 64 code points and an interface name of exactly 256 code points are kept.
+ * One more code point on either side drops both. An emoji counts as one code point.
+ */
 function storedSource(address: unknown, interfaceName: unknown): { sourceAddress: string; sourceInterface: string } {
   if (typeof address !== "string" || typeof interfaceName !== "string") {
     return { sourceAddress: "", sourceInterface: "" };

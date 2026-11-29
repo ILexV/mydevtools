@@ -7,6 +7,8 @@ import {
   formatPathTraceText,
   formatSpreadMs,
   hopHostname,
+  MAX_INTERFACE_CHARS,
+  MAX_SOURCE_ADDRESS_CHARS,
   normalizeTarget,
   parseBoundedInteger,
   parsePathTraceSettings,
@@ -104,6 +106,25 @@ test("parsePathTraceSettings ignores hop results and repairs bad fields", () => 
   const half = parsePathTraceSettings({ v: 1, sourceAddress: "::1" });
   assert.equal(half.sourceAddress, "");
   assert.equal(half.sourceInterface, "");
+});
+
+test("a saved source address of exactly 64 code points and an interface of exactly 256 are kept", () => {
+  assert.equal(MAX_SOURCE_ADDRESS_CHARS, 64);
+  assert.equal(MAX_INTERFACE_CHARS, 256);
+  const address = `${"a".repeat(MAX_SOURCE_ADDRESS_CHARS - 1)}😀`;
+  const iface = `${"i".repeat(MAX_INTERFACE_CHARS - 1)}☃`;
+  assert.equal(address.length, MAX_SOURCE_ADDRESS_CHARS + 1);
+  assert.equal([...address].length, MAX_SOURCE_ADDRESS_CHARS);
+  assert.equal([...iface].length, MAX_INTERFACE_CHARS);
+  const kept = parsePathTraceSettings({ v: 1, sourceAddress: address, sourceInterface: iface });
+  assert.equal(kept.sourceAddress, address);
+  assert.equal(kept.sourceInterface, iface);
+  const longAddress = parsePathTraceSettings({ v: 1, sourceAddress: `${"a".repeat(MAX_SOURCE_ADDRESS_CHARS)}☃`, sourceInterface: iface });
+  assert.equal(longAddress.sourceAddress, "");
+  assert.equal(longAddress.sourceInterface, "");
+  const longInterface = parsePathTraceSettings({ v: 1, sourceAddress: address, sourceInterface: `${"i".repeat(MAX_INTERFACE_CHARS)}☃` });
+  assert.equal(longInterface.sourceAddress, "");
+  assert.equal(longInterface.sourceInterface, "");
 });
 
 test("rememberTarget keeps the newest name first and caps the list at 20", () => {

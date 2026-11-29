@@ -179,7 +179,11 @@ export function parquetJsonValue(value: unknown): unknown {
   return String(value);
 }
 
-/** Reject a value that cannot be exported without buffering a huge cell. */
+/**
+ * Reject a value that cannot be exported without buffering a huge cell.
+ * A string or a binary value of exactly 1 MiB is still exported. One more
+ * character, or one more raw byte, is refused before the row is written.
+ */
 export function assertExportableValue(value: unknown): void {
   const seen = new Set<object>();
   const visit = (item: unknown): void => {

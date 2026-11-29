@@ -4,9 +4,12 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 import { parquetWriteBuffer } from "hyparquet-writer";
 import type { AsyncBuffer } from "hyparquet";
 import {
-  PARQUET_MAX_COLUMNS,
+  assertExportableValue,
   formatParquetCell,
   hasParquetMagic,
+  PARQUET_MAX_CELL_CHARS,
+  PARQUET_MAX_COLUMNS,
+  ParquetExplorerError,
   parquetJsonValue,
   parquetTypeLabel,
   uniqueColumnLabels,
@@ -59,6 +62,35 @@ test("parquet cell text keeps int64 spelling, timestamps, nulls and hex", () => 
   const clipped = formatParquetCell("abcdef", 3);
   assert.equal(clipped.truncated, true);
   assert.equal(clipped.text, "abc…");
+});
+
+test("a parquet cell of exactly 1 MiB is exported and one extra character is refused", () => {
+  assert.equal(PARQUET_MAX_CELL_CHARS, 1024 * 1024);
+  const atCap = `${"x".repeat(PARQUET_MAX_CELL_CHARS - 1)}☃`;
+  assert.equal(atCap.length, PARQUET_MAX_CELL_CHARS);
+  assert.doesNotThrow(() => assertExportableValue(atCap));
+  const shown = formatParquetCell(atCap, PARQUET_MAX_CELL_CHARS);
+  assert.equal(shown.truncated, false);
+  assert.equal(shown.text.length, PARQUET_MAX_CELL_CHARS);
+  assert.equal(shown.text.endsWith("☃"), true);
+
+  const over = `${"x".repeat(PARQUET_MAX_CELL_CHARS - 1)}😀`;
+  assert.equal(over.length, PARQUET_MAX_CELL_CHARS + 1);
+  assert.throws(
+    () => assertExportableValue(over),
+    (error) => error instanceof ParquetExplorerError && error.code === "cell-too-large",
+  );
+  const cut = formatParquetCell(over, PARQUET_MAX_CELL_CHARS);
+  assert.equal(cut.truncated, true);
+  assert.equal(cut.text.endsWith("…"), true);
+  assert.equal(cut.text.includes("😀"), false);
+  assert.equal(/[\uD800-\uDFFF]/.test(cut.text), false);
+
+  assert.doesNotThrow(() => assertExportableValue(new Uint8Array(PARQUET_MAX_CELL_CHARS)));
+  assert.throws(
+    () => assertExportableValue(new Uint8Array(PARQUET_MAX_CELL_CHARS + 1)),
+    (error) => error instanceof ParquetExplorerError && error.code === "cell-too-large",
+  );
 });
 
 test("parquet magic accepts PAR1 at both ends and rejects other bytes", () => {

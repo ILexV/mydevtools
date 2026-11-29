@@ -1470,6 +1470,45 @@ mod tests {
         assert!(err.contains("1048576") && err.contains("1048577"), "{err}");
     }
 
+    /// RFC 4648 Base32 at the same file lengths as Base64.
+    ///
+    /// A Base32 group is 5 bytes. 1 MiB leaves a remainder of 1 (six `=`),
+    /// one byte less is an exact group, and one byte more leaves a remainder
+    /// of 2 (four `=`). Prefix and suffix match Python `b32encode`.
+    #[test]
+    fn file_sizes_round_trip_base32() {
+        const MIB: usize = 1024 * 1024;
+        let pattern: Vec<u8> = (0..MIB + 1).map(|i| (i % 251) as u8).collect();
+        let cases: &[(usize, &str, &str)] = &[
+            (0, "", ""),
+            (1, "AA======", "AA======"),
+            (1024, "AAAQEAYEAUDA", "CAIREEY="),
+            (64 * 1024, "AAAQEAYEAUDA", "DA======"),
+            (MIB - 1, "AAAQEAYEAUDA", "R6IJDEUT"),
+            (MIB, "AAAQEAYEAUDA", "SQ======"),
+            (MIB + 1, "AAAQEAYEAUDA", "SSKQ===="),
+        ];
+        for &(size, prefix, suffix) in cases {
+            let bytes = &pattern[..size];
+            let encoded = base32_encode_bytes(bytes, Base32Alphabet::Rfc4648, PaddingMode::Required, None);
+            let expected_len = if size == 0 { 0 } else { 8 * size.div_ceil(5) };
+            assert_eq!(encoded.len(), expected_len, "base32 length {size}");
+            assert!(encoded.starts_with(prefix), "base32 prefix {size}");
+            assert!(encoded.ends_with(suffix), "base32 suffix {size}");
+            let pad = match size % 5 {
+                0 => 0,
+                1 => 6,
+                2 => 4,
+                3 => 3,
+                _ => 1,
+            };
+            let pads = encoded.chars().rev().take_while(|c| *c == '=').count();
+            assert_eq!(pads, pad, "base32 padding {size}");
+            let decoded = base32_decode_string(&encoded, Base32Alphabet::Rfc4648, PaddingMode::Required, false).unwrap();
+            assert_eq!(decoded, bytes, "base32 round-trip {size}");
+        }
+    }
+
     #[test]
     fn test_charset_errors_carry_positions() {
         let err = Charset::Ascii.encode_text_to_bytes("abé").unwrap_err();

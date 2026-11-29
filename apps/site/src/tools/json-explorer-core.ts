@@ -33,6 +33,15 @@ export function ordinaryJsonLimitOutOfRange(limitBytes: number): boolean {
   return limitBytes < ORDINARY_JSON_MIN_BYTES || limitBytes > ORDINARY_JSON_MAX_BYTES;
 }
 
+/** Chosen JSONL record cap must sit in this range. The default inside the limits is 4 MiB. */
+export const JSONL_RECORD_MIN_BYTES = 64 * 1024;
+export const JSONL_RECORD_MAX_BYTES = 8 * 1024 * 1024;
+
+/** True when a chosen JSONL record cap is outside 64 KiB through 8 MiB. */
+export function jsonlRecordLimitOutOfRange(limitBytes: number): boolean {
+  return limitBytes < JSONL_RECORD_MIN_BYTES || limitBytes > JSONL_RECORD_MAX_BYTES;
+}
+
 export type JsonKind = "object" | "array" | "string" | "number" | "boolean" | "null";
 
 interface JsonNodeBase {

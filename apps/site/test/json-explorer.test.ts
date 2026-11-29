@@ -8,6 +8,9 @@ import {
   ORDINARY_JSON_MIN_BYTES,
   ordinaryJsonFileTooLarge,
   ordinaryJsonLimitOutOfRange,
+  JSONL_RECORD_MAX_BYTES,
+  JSONL_RECORD_MIN_BYTES,
+  jsonlRecordLimitOutOfRange,
   JsonlLineDecoder,
   normalizePointers,
   parseJsonLossless,
@@ -32,6 +35,31 @@ test("ordinary JSON accepts a file at the cap and rejects one extra byte", () =>
   }
   assert.equal(ordinaryJsonLimitOutOfRange(ORDINARY_JSON_MIN_BYTES - 1), true);
   assert.equal(ordinaryJsonLimitOutOfRange(ORDINARY_JSON_MAX_BYTES + 1), true);
+});
+
+test("JSONL record cap accepts the default and keeps the setting inside 64 KiB through 8 MiB", () => {
+  assert.equal(JSONL_RECORD_MIN_BYTES, 64 * 1024);
+  assert.equal(JSONL_RECORD_MAX_BYTES, 8 * 1024 * 1024);
+  assert.equal(JSON_EXPLORER_LIMITS.recordBytes, 4 * 1024 * 1024);
+  for (const cap of [JSONL_RECORD_MIN_BYTES, JSON_EXPLORER_LIMITS.recordBytes, JSONL_RECORD_MAX_BYTES]) {
+    assert.equal(jsonlRecordLimitOutOfRange(cap), false);
+  }
+  assert.equal(jsonlRecordLimitOutOfRange(JSONL_RECORD_MIN_BYTES - 1), true);
+  assert.equal(jsonlRecordLimitOutOfRange(JSONL_RECORD_MAX_BYTES + 1), true);
+
+  const cap = JSON_EXPLORER_LIMITS.recordBytes;
+  const atLimit = new Uint8Array(cap + 1);
+  atLimit.fill(0x61, 0, cap);
+  atLimit[cap] = 0x0a;
+  const line = new JsonlLineDecoder(cap).push(atLimit)[0];
+  assert.equal(line.text.length, cap);
+  assert.equal(line.nextOffset, cap + 1);
+  const beyond = new Uint8Array(cap + 1);
+  beyond.fill(0x61);
+  assert.throws(
+    () => new JsonlLineDecoder(cap).push(beyond),
+    (error) => error instanceof JsonExplorerError && error.code === "record-limit",
+  );
 });
 
 test("JSONL decoder preserves UTF-8 split boundaries, BOM, CRLF and final line", () => {

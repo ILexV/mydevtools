@@ -8,8 +8,10 @@ import {
   ORDINARY_JSON_MIN_BYTES,
   ordinaryJsonFileTooLarge,
   ordinaryJsonLimitOutOfRange,
+  JSON_DEPTH_MIN,
   JSONL_RECORD_MAX_BYTES,
   JSONL_RECORD_MIN_BYTES,
+  jsonDepthLimitOutOfRange,
   jsonlRecordLimitOutOfRange,
   JsonlLineDecoder,
   normalizePointers,
@@ -379,6 +381,15 @@ test("JSON nested exactly 256 levels is kept and one more level is refused", () 
     () => parseJsonLossless(over),
     (error) => error instanceof JsonExplorerError && error.code === "depth-limit",
   );
+});
+
+test("JSON depth setting accepts exactly 8 and 256 and refuses one step outside", () => {
+  assert.equal(JSON_DEPTH_MIN, 8);
+  assert.equal(JSON_EXPLORER_LIMITS.maxDepth, 256);
+  assert.equal(jsonDepthLimitOutOfRange(JSON_DEPTH_MIN), false);
+  assert.equal(jsonDepthLimitOutOfRange(JSON_EXPLORER_LIMITS.maxDepth), false);
+  assert.equal(jsonDepthLimitOutOfRange(JSON_DEPTH_MIN - 1), true);
+  assert.equal(jsonDepthLimitOutOfRange(JSON_EXPLORER_LIMITS.maxDepth + 1), true);
 });
 
 test("depth limit and malformed JSON are deterministic", () => {

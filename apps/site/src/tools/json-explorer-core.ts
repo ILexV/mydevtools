@@ -42,6 +42,17 @@ export function jsonlRecordLimitOutOfRange(limitBytes: number): boolean {
   return limitBytes < JSONL_RECORD_MIN_BYTES || limitBytes > JSONL_RECORD_MAX_BYTES;
 }
 
+/** Chosen JSON depth must sit in this range. The default inside the limits is 256. */
+export const JSON_DEPTH_MIN = 8;
+
+/**
+ * True when a chosen JSON depth is outside 8 through 256.
+ * A depth of exactly 8 or exactly 256 is still accepted. One step outside is refused.
+ */
+export function jsonDepthLimitOutOfRange(maxDepth: number): boolean {
+  return maxDepth < JSON_DEPTH_MIN || maxDepth > JSON_EXPLORER_LIMITS.maxDepth;
+}
+
 export type JsonKind = "object" | "array" | "string" | "number" | "boolean" | "null";
 
 interface JsonNodeBase {

@@ -9,6 +9,7 @@ import {
   ordinaryJsonFileTooLarge,
   ordinaryJsonLimitOutOfRange,
   JSONL_RECORD_MAX_BYTES,
+  jsonDepthLimitOutOfRange,
   jsonlRecordLimitOutOfRange,
   JsonlLineDecoder,
   normalizePointers,
@@ -115,7 +116,7 @@ function checkedSettings(settings: JsonExplorerSettings): JsonExplorerSettings {
   if (jsonlRecordLimitOutOfRange(recordBytes)) {
     throw new JsonExplorerError("Record limit must be between 64 KiB and 8 MiB", "record-limit", null, { limitBytes: JSONL_RECORD_MAX_BYTES });
   }
-  if (maxDepth < 8 || maxDepth > JSON_EXPLORER_LIMITS.maxDepth) {
+  if (jsonDepthLimitOutOfRange(maxDepth)) {
     throw new JsonExplorerError(`Depth limit must be between 8 and ${JSON_EXPLORER_LIMITS.maxDepth}`, "depth-limit", null, { maxDepth: JSON_EXPLORER_LIMITS.maxDepth });
   }
   return { ordinaryJsonBytes, recordBytes, maxDepth };

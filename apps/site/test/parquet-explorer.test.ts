@@ -9,9 +9,11 @@ import {
   hasParquetMagic,
   PARQUET_MAX_CELL_CHARS,
   PARQUET_MAX_COLUMNS,
+  PARQUET_MAX_METADATA_PAIRS,
   PARQUET_META_CHARS,
   ParquetExplorerError,
   clipParquetMeta,
+  takeParquetMetadataPairs,
   parquetJsonValue,
   parquetTypeLabel,
   uniqueColumnLabels,
@@ -87,6 +89,24 @@ test("parquet metadata of exactly 200 characters is shown and one more is cut", 
   assert.equal(splitCut.charCodeAt(PARQUET_META_CHARS - 1), 0xd83d);
   assert.equal(splitCut.includes("\uDE00"), false);
   assert.equal(splitCut.endsWith("…"), true);
+});
+
+test("parquet metadata of exactly 12 pairs is kept and one more pair is left out", () => {
+  assert.equal(PARQUET_MAX_METADATA_PAIRS, 12);
+  const twelve = Array.from({ length: PARQUET_MAX_METADATA_PAIRS }, (_, index) => `k${index}`);
+  const atCap = takeParquetMetadataPairs(twelve);
+  assert.equal(atCap.pairs.length, PARQUET_MAX_METADATA_PAIRS);
+  assert.equal(atCap.truncated, false);
+  assert.equal(atCap.pairs[PARQUET_MAX_METADATA_PAIRS - 1], "k11");
+
+  const over = takeParquetMetadataPairs([...twelve, "extra"]);
+  assert.equal(over.pairs.length, PARQUET_MAX_METADATA_PAIRS);
+  assert.equal(over.truncated, true);
+  assert.equal(over.pairs.includes("extra"), false);
+
+  const empty = takeParquetMetadataPairs([]);
+  assert.equal(empty.pairs.length, 0);
+  assert.equal(empty.truncated, false);
 });
 
 test("a parquet cell of exactly 1 MiB is exported and one extra character is refused", () => {

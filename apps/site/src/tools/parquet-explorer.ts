@@ -141,6 +141,17 @@ export function clipParquetMeta(value: string | undefined): string {
   return value.length > PARQUET_META_CHARS ? `${value.slice(0, PARQUET_META_CHARS)}…` : value;
 }
 
+/**
+ * Footer pairs copied into the file summary.
+ * Exactly 12 pairs are kept. One more pair is left out and the summary is marked truncated.
+ */
+export function takeParquetMetadataPairs<T>(pairs: readonly T[]): { pairs: T[]; truncated: boolean } {
+  return {
+    pairs: pairs.slice(0, PARQUET_MAX_METADATA_PAIRS),
+    truncated: pairs.length > PARQUET_MAX_METADATA_PAIRS,
+  };
+}
+
 function nestedJson(value: unknown): string {
   return JSON.stringify(value, (_key, item: unknown) => {
     if (typeof item === "bigint") return item.toString();

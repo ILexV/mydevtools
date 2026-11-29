@@ -21,11 +21,11 @@ import {
   PARQUET_MAX_COLUMNS,
   PARQUET_MAX_EXPORT_BYTES,
   PARQUET_MAX_LISTED_ROW_GROUPS,
-  PARQUET_MAX_METADATA_PAIRS,
   PARQUET_MAX_READ_ROWS,
   ParquetExplorerError,
   assertExportableValue,
   clipParquetMeta,
+  takeParquetMetadataPairs,
   buildCsvLine,
   buildJsonlLine,
   formatParquetCell,
@@ -208,7 +208,7 @@ export async function openParquetSource(file: AsyncBuffer): Promise<{ summary: P
       });
     }
   }
-  const pairs = metadata.key_value_metadata ?? [];
+  const listedMetadata = takeParquetMetadataPairs(metadata.key_value_metadata ?? []);
   const summary: ParquetFileSummary = {
     rows: asCount(metadata.num_rows, "row count"),
     columns: fields.map((field, index) => ({
@@ -228,11 +228,11 @@ export async function openParquetSource(file: AsyncBuffer): Promise<{ summary: P
     version: metadata.version,
     duplicateColumnCount: duplicateCount,
     fileSize: file.byteLength,
-    metadata: pairs.slice(0, PARQUET_MAX_METADATA_PAIRS).map((pair) => ({
+    metadata: listedMetadata.pairs.map((pair) => ({
       key: clipParquetMeta(pair.key),
       value: clipParquetMeta(pair.value),
     })),
-    metadataTruncated: pairs.length > PARQUET_MAX_METADATA_PAIRS,
+    metadataTruncated: listedMetadata.truncated,
   };
   return { summary, metadata };
 }

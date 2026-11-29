@@ -239,6 +239,51 @@ test("tar file data that crosses a 1 MiB worker read matches one push", async ()
   assert.equal(Buffer.compare(once, payload), 0);
 });
 
+test("stored zip member that crosses a 1 MiB worker read matches one slice", async () => {
+  const chunk = 1024 * 1024;
+  const payload = new Uint8Array(chunk + 2);
+  for (let i = 0; i < payload.length; i++) payload[i] = i % 251;
+  payload[chunk - 1] = 0xe2;
+  payload[chunk] = 0x98;
+  payload[chunk + 1] = 0x83;
+  const entry: ZipWriteEntry = {
+    name: encoder.encode("snow.bin"),
+    mtime: Date.UTC(2026, 0, 2),
+    method: 0,
+    zip64: false,
+    offset: 0,
+    crc: crc32(payload),
+    packed: payload.length,
+    size: payload.length,
+  };
+  const local = zipLocalHeader(entry);
+  const descriptor = zipDataDescriptor(entry);
+  const central = zipCentralHeader(entry);
+  const dirOffset = local.length + payload.length + descriptor.length;
+  const zip = concat([local, payload, descriptor, central, zipEnd(1, dirOffset, central.length)]);
+
+  const { entries } = await readZipDirectory(zip.length, reader(zip));
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].method, 0);
+  assert.equal(entries[0].size, payload.length);
+  assert.equal(entries[0].packed, payload.length);
+  assert.equal(entries[0].crc, entry.crc);
+  const start = await zipDataStart(entries[0], reader(zip));
+  const parts: Uint8Array[] = [];
+  for (let pos = 0; pos < entries[0].packed; pos += chunk) {
+    const take = Math.min(chunk, entries[0].packed - pos);
+    parts.push(zip.subarray(start + pos, start + pos + take));
+  }
+  assert.equal(parts.length, 2);
+  assert.equal(parts[0][parts[0].length - 1], 0xe2);
+  assert.equal(parts[1][0], 0x98);
+  assert.equal(parts[1][1], 0x83);
+  const joined = concat(parts);
+  assert.equal(joined.length, payload.length);
+  assert.equal(Buffer.compare(joined, payload), 0);
+  assert.equal(crc32(joined), entries[0].crc);
+});
+
 test("tar: GNU long names, links, base-256 sizes and a bad checksum", async () => {
   const block = (name: string, type: string, size: number, link = "") => {
     const header = tarHeader(name, size, 0).slice(0, 512);

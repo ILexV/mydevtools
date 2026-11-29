@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { fallbackExportTooLarge } from "../src/scripts/stream-save.ts";
 import {
   LOG_ANALYZER_LIMITS,
   LogAnalysisAccumulator,
@@ -17,6 +18,14 @@ import {
   type LogFilter,
   type ParsedLogRecord,
 } from "../src/tools/log-analyzer.ts";
+
+test("a log export whose bytes sum to exactly 512 MiB is kept and one extra byte is refused", () => {
+  const cap = LOG_ANALYZER_LIMITS.maxExportFallbackBytes;
+  assert.equal(cap, 512 * 1024 * 1024);
+  assert.equal(fallbackExportTooLarge(0, cap, cap), false);
+  assert.equal(fallbackExportTooLarge(cap - 1, 1, cap), false);
+  assert.equal(fallbackExportTooLarge(cap, 1, cap), true);
+});
 
 const encoder = new TextEncoder();
 

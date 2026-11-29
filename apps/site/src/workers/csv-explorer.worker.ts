@@ -13,6 +13,7 @@ import {
   csvRecordLimitReached,
   csvRecordMatchesPrepared,
   csvTableCellPreview,
+  csvSortedWindowAcceptsRow,
   decodeCsvSample,
   detectCsvDelimiter,
   detectCsvEncoding,
@@ -54,7 +55,6 @@ import {
 
 const SAMPLE_BYTES = 256 * 1024;
 const EXPORT_PART_CHARS = 256 * 1024;
-const SORTED_WINDOW_ROWS = 65_536;
 const SORTED_WINDOW_BYTES = 32 * 1024 * 1024;
 const SORTED_READ_GAP_BYTES = 256 * 1024;
 const SORTED_READ_MAX_BYTES = 8 * 1024 * 1024;
@@ -268,7 +268,7 @@ async function forEachSorted(
   for (let windowStart = from; windowStart < to;) {
     let windowEnd = windowStart;
     let bytes = 0;
-    while (windowEnd < to && windowEnd - windowStart < SORTED_WINDOW_ROWS
+    while (windowEnd < to && csvSortedWindowAcceptsRow(windowEnd - windowStart)
       && (windowEnd === windowStart || bytes + view.lengths[view.order[windowEnd]] <= SORTED_WINDOW_BYTES)) {
       bytes += view.lengths[view.order[windowEnd]];
       windowEnd++;

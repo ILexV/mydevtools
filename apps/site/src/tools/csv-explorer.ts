@@ -40,6 +40,14 @@ export function csvTableCellPreview(value: string): string {
   return `${value.slice(0, end)}…`;
 }
 
+/** Sorted rows read in one window. Exactly this many fill the window. One more waits for the next window. */
+export const CSV_SORTED_WINDOW_ROWS = 65_536;
+
+/** True while another sorted row still fits in the current read window. Exactly 65536 rows fill the window. One more waits. */
+export function csvSortedWindowAcceptsRow(rowsInWindow: number): boolean {
+  return rowsInWindow < CSV_SORTED_WINDOW_ROWS;
+}
+
 export type CsvEncoding = "utf-8" | "utf-16le" | "utf-16be" | "latin1";
 export type CsvDelimiter = "," | ";" | "\t" | "|";
 export type CsvFilterOperator = "contains" | "equals" | "gt" | "gte" | "lt" | "lte";

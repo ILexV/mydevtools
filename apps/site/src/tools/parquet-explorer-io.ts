@@ -22,6 +22,7 @@ import {
   parquetExportBytesTooLarge,
   parquetListedRowGroups,
   parquetReadWindowInvalid,
+  clampParquetSliceStart,
   ParquetExplorerError,
   parquetColumnCountTooLarge,
   assertExportableValue,
@@ -106,7 +107,7 @@ export function asyncBufferFromBlob(blob: Blob): AsyncBuffer {
   return {
     byteLength: blob.size,
     slice(start: number, end?: number) {
-      const from = Math.max(0, start);
+      const from = clampParquetSliceStart(start);
       const to = end === undefined ? blob.size : end;
       return blob.slice(from, to).arrayBuffer();
     },

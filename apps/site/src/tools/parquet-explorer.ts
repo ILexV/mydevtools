@@ -30,6 +30,15 @@ export function parquetReadWindowInvalid(start: number, count: number, viewRows:
   return start < 0 || count < 0 || count > PARQUET_MAX_READ_ROWS || start > viewRows;
 }
 
+/**
+ * Byte start of a Parquet file slice.
+ * A negative start becomes zero. A positive fraction is kept. There is no cap on the start.
+ * A table request still refuses a negative start. The file is not read here.
+ */
+export function clampParquetSliceStart(start: number): number {
+  return Math.max(0, start);
+}
+
 /** Rows decoded per export step so a full scan does not materialize the file. */
 export const PARQUET_EXPORT_WINDOW = 2048;
 /** Maximum retained by the non-streaming export and browser download fallback. */

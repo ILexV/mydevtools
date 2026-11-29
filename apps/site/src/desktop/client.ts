@@ -45,6 +45,7 @@ import {
   type BuiltinWorkspace,
   moveWidget,
   shiftWidget,
+  clipboardTextRejected,
   isWidgetId,
   type SavedWorkspace,
   type WidgetId,
@@ -100,7 +101,6 @@ const WIDGET_META: Record<WidgetId, { label: string; icon: string; empty: string
 
 /** Desk clipboard: newest first, kept only in this tab's memory. */
 const CLIP_LIMIT = 20;
-const CLIP_MAX_CHARS = 1_000_000;
 /** "Open with" lists at most this many tools. */
 const OPEN_WITH_LIMIT = 8;
 
@@ -3308,7 +3308,7 @@ export function bootDesktop(): void {
 
   /** Remembers a copy made in any window: newest first, duplicates collapse, memory only. */
   function addClip(value: string, slug: string): void {
-    if (!value.trim() || value.length > CLIP_MAX_CHARS) return;
+    if (clipboardTextRejected(value)) return;
     const existing = clips.findIndex((clip) => clip.text === value);
     if (existing === 0) return;
     if (existing > 0) clips.splice(existing, 1);

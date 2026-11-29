@@ -18,7 +18,7 @@ import { desktopReducer } from "../src/desktop/reducer.ts";
 import { arrangeShortcuts, cellSize, moveShortcut, packedPositions } from "../src/desktop/shortcuts.ts";
 import { emptyDesk, type Bounds, type DeskWindow } from "../src/desktop/types.ts";
 import { fittedSize, WALLPAPER_MAX_BYTES, wallpaperFileRejected, wallpaperTooSmall } from "../src/desktop/wallpaper.ts";
-import { captureWorkspace, moveWidget, shiftWidget } from "../src/desktop/workspaces.ts";
+import { captureWorkspace, CLIP_MAX_CHARS, clipboardTextRejected, moveWidget, shiftWidget } from "../src/desktop/workspaces.ts";
 
 const desk = { width: 1440, height: 900 };
 const box: Bounds = { x: 80, y: 60, width: 520, height: 360 };
@@ -508,6 +508,16 @@ test("editor undo compares full documents, including content outside the viewpor
   const changed = doc.replace(doc.length - 1, doc.length, Text.of(["changed"]));
   assert.equal(hasUserInput({ fileCount: 0, values: new Map([[editor, changed]]) }, initial), true);
   assert.equal(hasUserInput({ fileCount: 0, values: new Map([[editor, Text.of(["", "  "])]]) }, initial), false);
+});
+
+test("a desk clipboard copy of exactly 1000000 characters is kept and one extra character is left out", () => {
+  assert.equal(CLIP_MAX_CHARS, 1_000_000);
+  const atCap = `${"x".repeat(CLIP_MAX_CHARS - 1)}☃`;
+  assert.equal(atCap.length, CLIP_MAX_CHARS);
+  assert.equal(clipboardTextRejected(atCap), false);
+  assert.equal(clipboardTextRejected(`${atCap}y`), true);
+  assert.equal(clipboardTextRejected(""), true);
+  assert.equal(clipboardTextRejected("   "), true);
 });
 
 test("a wallpaper of exactly 12 MiB is accepted and one extra byte is refused", () => {

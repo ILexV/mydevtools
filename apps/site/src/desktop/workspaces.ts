@@ -2,6 +2,7 @@
  * Named desk layouts and the favorites/recent widget column.
  * A layout stores one frame per tool slug as fractions of the stage.
  * Typed text, files, query strings and extra copies of the same tool are omitted.
+ * The desk clipboard keeps a copy of exactly 1_000_000 characters.
  */
 
 import { normalizeBounds } from "./bounds.ts";
@@ -14,6 +15,18 @@ export const DEFAULT_WIDGETS: readonly WidgetId[] = ["favorites", "recent", "cli
 export const MAX_WORKSPACES = 16;
 export const MAX_WORKSPACE_WINDOWS = 16;
 export const MAX_WORKSPACE_NAME = 80;
+
+/** Characters kept in the desk clipboard. One more is left out. */
+export const CLIP_MAX_CHARS = 1_000_000;
+
+/**
+ * A desk clipboard copy of exactly 1_000_000 characters is kept.
+ * One extra character, or text that is only whitespace, is left out.
+ * The count is JavaScript string length.
+ */
+export function clipboardTextRejected(text: string): boolean {
+  return !text.trim() || text.length > CLIP_MAX_CHARS;
+}
 
 export interface WorkspaceWindow {
   slug: string;

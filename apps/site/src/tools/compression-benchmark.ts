@@ -26,7 +26,17 @@ export const BENCH_DEFAULT_LEVELS: Readonly<Record<BenchCodec, string>> = {
 
 export const BENCH_SAMPLE_MIB = [1, 4, 16, 64, 256] as const;
 export const BENCH_DEFAULT_SAMPLE_MIB = 16;
+/**
+ * Levels named in one benchmark run.
+ * Exactly 12 are kept. One more level is refused before the run starts.
+ * The compressor is not started here.
+ */
 export const BENCH_MAX_LEVELS = 12;
+
+/** True when a level list is past the benchmark cap. Exactly 12 levels are kept. One more is refused. */
+export function benchLevelListTooLong(count: number): boolean {
+  return count > BENCH_MAX_LEVELS;
+}
 export const BENCH_CHUNK_BYTES = 1024 * 1024;
 /**
  * In-memory fallback for a streamed compression-benchmark download.
@@ -56,7 +66,7 @@ export function parseLevels(codec: BenchCodec, text: string): number[] {
     const to = range[2] === undefined ? from : Number(range[2]);
     if (from < min || to > max || from > to) throw new LevelListError(codec, `Levels must be ${min}..${max}`);
     for (let level = from; level <= to; level++) levels.add(level);
-    if (levels.size > BENCH_MAX_LEVELS) throw new LevelListError(codec, `At most ${BENCH_MAX_LEVELS} levels`);
+    if (benchLevelListTooLong(levels.size)) throw new LevelListError(codec, `At most ${BENCH_MAX_LEVELS} levels`);
   }
   if (levels.size === 0) throw new LevelListError(codec, "No levels");
   return [...levels].sort((a, b) => a - b);

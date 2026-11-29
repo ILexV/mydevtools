@@ -562,6 +562,24 @@ mod tests {
         }
     }
 
+    /// Compress a file that ends on a 1 MiB worker chunk, or one byte off it.
+    ///
+    /// Archive and compression reads push about 1 MiB at a time. The round-trip
+    /// uses that chunk size for gzip, raw deflate, zlib, Brotli, and zstd.
+    /// Levels stay moderate. This is not an outside frame and not a throughput run.
+    #[test]
+    fn one_mib_chunk_boundary_round_trips() {
+        const MIB: usize = 1024 * 1024;
+        for len in [MIB - 1, MIB, MIB + 1] {
+            let data = sample(len);
+            for codec in ["gzip", "deflate", "zlib", "brotli", "zstd"] {
+                let level = if codec == "brotli" { 5 } else { 3 };
+                let packed = compress(codec, level, &data, MIB);
+                assert_eq!(decompress(codec, &packed, MIB, MIB).unwrap(), data, "{codec} {len}");
+            }
+        }
+    }
+
     #[test]
     fn empty_input_round_trips() {
         for codec in ["gzip", "deflate", "zlib", "brotli", "zstd"] {

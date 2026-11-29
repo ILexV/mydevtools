@@ -63,6 +63,43 @@ test("line decoder is deterministic across UTF-8 and line-ending chunk boundarie
   assert.deepEqual(rebuilt, encoder.encode(source));
 });
 
+test("a log line that crosses a 1 MiB worker chunk matches one read", () => {
+  const chunk = LOG_ANALYZER_LIMITS.chunkBytes;
+  assert.equal(chunk, 1024 * 1024);
+  const snowman = "☃";
+  const line = `${"x".repeat(chunk - 1)}${snowman} error tail`;
+  const source = `${line}\nnext`;
+  const bytes = encoder.encode(source);
+  const lineBytes = encoder.encode(line).byteLength;
+  assert.equal(bytes[chunk - 1], 0xe2);
+  assert.equal(bytes[chunk], 0x98);
+  assert.equal(bytes[chunk + 1], 0x83);
+  assert.ok(lineBytes > chunk && lineBytes <= LOG_ANALYZER_LIMITS.maxLineBytes);
+
+  const split = decodedInChunks(source, [chunk]);
+  const whole = decodedInChunks(source, [bytes.length]);
+  assert.equal(split.length, 2);
+  assert.equal(whole.length, 2);
+  const same = (actual: string, expected: string, label: string) => {
+    if (actual === expected) return;
+    let at = 0;
+    const limit = Math.min(actual.length, expected.length);
+    while (at < limit && actual[at] === expected[at]) at++;
+    assert.fail(`${label} differs at ${at} (${actual.length} vs ${expected.length})`);
+  };
+  same(split[0].text, whole[0].text, "line");
+  same(split[1].text, whole[1].text, "next");
+  assert.equal(split[0].nextOffset, lineBytes + 1);
+  assert.equal(split[0].nextOffset, whole[0].nextOffset);
+  assert.equal(split[1].text, "next");
+  assert.equal(split[0].text.endsWith(`${snowman} error tail`), true);
+
+  const record = parseLogRecord(split[0].text, split[0].physicalLine, "text");
+  assert.equal(record.malformed, false);
+  assert.equal(record.severity, "error");
+  assert.equal(record.message.endsWith(`${snowman} error tail`), true);
+});
+
 test("line byte limit accepts the boundary and rejects one byte beyond it", () => {
   const atLimit = new Uint8Array(LOG_ANALYZER_LIMITS.maxLineBytes + 1);
   atLimit.fill(0x61, 0, LOG_ANALYZER_LIMITS.maxLineBytes);

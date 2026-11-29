@@ -11,11 +11,11 @@ import { WALLPAPER_PRESETS, type WallpaperPresetId } from "./wallpaper.ts";
 import {
   DEFAULT_WIDGETS,
   WIDGET_IDS,
-  MAX_WORKSPACE_WINDOWS,
   isWidgetId,
   isWorkspaceId,
   isWorkspaceName,
   workspaceListFull,
+  workspaceWindowListFull,
   type SavedWorkspace,
   type WidgetId,
   type WorkspaceWindow,
@@ -279,7 +279,7 @@ function readWorkspaces(value: unknown, slugs: ReadonlySet<string>): SavedWorksp
     const windows: WorkspaceWindow[] = [];
     const seen = new Set<string>();
     for (const item of candidate.windows) {
-      if (windows.length >= MAX_WORKSPACE_WINDOWS) break;
+      if (workspaceWindowListFull(windows.length)) break;
       if (!isRecord(item) || typeof item.slug !== "string" || !slugs.has(item.slug) || seen.has(item.slug)) continue;
       const bounds = readFractionBounds(item.bounds);
       if (!bounds) continue;

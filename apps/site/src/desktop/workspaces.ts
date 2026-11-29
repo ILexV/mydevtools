@@ -19,7 +19,13 @@ export const MAX_WORKSPACES = 16;
 export function workspaceListFull(count: number): boolean {
   return count >= MAX_WORKSPACES;
 }
+/** Windows stored in one layout. Exactly 16 are kept. One more is left out. */
 export const MAX_WORKSPACE_WINDOWS = 16;
+
+/** True when another window would pass the layout cap. Exactly 16 windows fill the layout. One more is left out. */
+export function workspaceWindowListFull(count: number): boolean {
+  return count >= MAX_WORKSPACE_WINDOWS;
+}
 /** Characters in a workspace name. Exactly 80 are kept. One more is rejected. The count is JavaScript string length. */
 export const MAX_WORKSPACE_NAME = 80;
 
@@ -104,7 +110,7 @@ export function captureWorkspace(windows: readonly DeskWindow[], desk: DeskSize)
   const groupIds = new Map<string, string>();
   const result: WorkspaceWindow[] = [];
   for (const window of chosen) {
-    if (result.length >= MAX_WORKSPACE_WINDOWS) break;
+    if (workspaceWindowListFull(result.length)) break;
     const maximized =
       window.mode === "maximized" || (window.mode === "minimized" && window.modeBeforeMinimize === "maximized");
     const source = maximized ? (window.previousBounds ?? window.bounds) : window.bounds;

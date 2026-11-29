@@ -8,7 +8,17 @@
 
 /** Same limits as `MAX_DIMENSION` / `MAX_PIXELS` in wasm/image_tools/src/lib.rs. */
 export const MAX_RESIZE_DIMENSION = 16_384;
+
+/**
+ * Pixels in one resize. A product equal to 64×1024×1024 still fits, including 8192×8192.
+ * One extra pixel is too large. The image is not decoded here.
+ */
 export const MAX_RESIZE_PIXELS = 64 * 1024 * 1024;
+
+/** True when a resize asks for too many pixels. A product equal to the cap still fits. One extra pixel does not. */
+export function resizePixelsTooLarge(pixels: number): boolean {
+  return pixels > MAX_RESIZE_PIXELS;
+}
 
 /** Formats the image_tools WASM module can decode (input check before WASM). */
 const DECODABLE_MIME = new Set([
@@ -126,7 +136,7 @@ export function parseResizeDimensions(
   const width = parse(widthText);
   const height = parse(heightText);
   if (!(width > 0) || !(height > 0)) return { error: "invalid" };
-  if (width > MAX_RESIZE_DIMENSION || height > MAX_RESIZE_DIMENSION || width * height > MAX_RESIZE_PIXELS) {
+  if (width > MAX_RESIZE_DIMENSION || height > MAX_RESIZE_DIMENSION || resizePixelsTooLarge(width * height)) {
     return { error: "too-large" };
   }
   return { width, height };

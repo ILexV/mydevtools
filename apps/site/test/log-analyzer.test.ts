@@ -313,6 +313,35 @@ test("a log aggregate of exactly 2000 keys is kept and one more key is left out"
   assert.equal(over.recordCount, LOG_ANALYZER_LIMITS.maxAggregateKeys + 1);
 });
 
+test("a log aggregate shows exactly 12 top values and leaves the next one off the list", () => {
+  assert.equal(LOG_ANALYZER_LIMITS.maxTopItems, 12);
+  const record = (template: string): ParsedLogRecord => ({
+    line: 1,
+    raw: template,
+    timestamp: null,
+    timestampText: "",
+    severity: "info",
+    source: "",
+    correlationId: "",
+    message: template,
+    messageTemplate: template,
+    errorType: "",
+    malformed: false,
+  });
+  const analysis = new LogAnalysisAccumulator();
+  for (let index = 0; index < LOG_ANALYZER_LIMITS.maxTopItems; index++) {
+    analysis.add(record(`m${String(index).padStart(2, "0")}`));
+  }
+  const kept = analysis.finish();
+  assert.equal(kept.topMessages.length, LOG_ANALYZER_LIMITS.maxTopItems);
+  assert.equal(kept.aggregateLimitReached, false);
+  analysis.add(record("zzz-extra"));
+  const over = analysis.finish();
+  assert.equal(over.topMessages.length, LOG_ANALYZER_LIMITS.maxTopItems);
+  assert.equal(over.topMessages.some((item) => item.value === "zzz-extra"), false);
+  assert.equal(over.aggregateLimitReached, false);
+});
+
 test("filter and aggregate cardinality limits are explicit and bounded", () => {
   assert.throws(
     () => validateLogFilter({ from: null, to: null, severities: [], source: "x".repeat(513), correlationId: "", search: "" }),

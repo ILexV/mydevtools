@@ -400,6 +400,10 @@ function addBounded(map: Map<string, number>, value: string, maximum: number): b
   return limited;
 }
 
+/**
+ * Highest counts, at most 12. A set of exactly 12 values is shown whole.
+ * One more value stays in the map and is left out of this list.
+ */
 function topValues(map: ReadonlyMap<string, number>): CountedValue[] {
   return [...map].map(([value, count]) => ({ value, count }))
     .sort((left, right) => right.count - left.count || left.value.localeCompare(right.value))

@@ -969,4 +969,122 @@ mod tests {
             assert_eq!(require_algorithm(id).unwrap_err(), "Unknown hash algorithm", "{id}");
         }
     }
+
+    /// Hash worker chunk size versus one-shot, for several file lengths.
+    ///
+    /// The page hashes a file in 1 MiB slices. Every page id is checked at 0, 1
+    /// byte and 1 KiB. SHA-256, CRC-32, Adler-32, BLAKE3 and FxHash are also
+    /// checked one byte short of 1 MiB, on that chunk, and one byte past it.
+    /// The bytes are `i % 251`. SHA-256, CRC-32 and Adler-32 are Python hashlib
+    /// and zlib. FxHash (rustc-hash 1.1.0) finishes a short tail inside each
+    /// `write`, so a cut that is not a multiple of the word changes the digest.
+    /// 1 MiB is a multiple of 4 and of 8, which is why the worker still matches.
+    #[test]
+    fn chunked_file_sizes_match_one_shot() {
+        const MIB: usize = 1024 * 1024;
+        let pattern: Vec<u8> = (0..MIB + 1).map(|i| (i % 251) as u8).collect();
+        let sha256 = [
+            (0usize, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+            (1, "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"),
+            (1024, "2bce1ba628720664be4b9fdd77aae0678e5f0f3f02fc6ff641ec879094f6a404"),
+            (64 * 1024, "4b640d85ab3ba30fd02c9fc9db4a8928f416322ad27022ea58a65aaee68a4df2"),
+            (MIB - 1, "8b55c6a2d3444092a316985030e00c1e6f8608eaf912c896dee7c374d440ed11"),
+            (MIB, "631b84027d6b9e52b539c4e8373622d23032dfadc64d60af87339c9037e4f769"),
+            (MIB + 1, "5769f52bc3eef28afa39c6fc68cadb7d0bd69812ae3a3d71452f519ec3c7aa56"),
+        ];
+        let crc32 = [
+            (0usize, "00000000"),
+            (1, "d202ef8d"),
+            (1024, "7be4dfd0"),
+            (64 * 1024, "7faa50d3"),
+            (MIB - 1, "d41a0ef1"),
+            (MIB, "ef0e6054"),
+            (MIB + 1, "3e8e13cb"),
+        ];
+        let adler32 = [
+            (0usize, "00000001"),
+            (1, "00010001"),
+            (1024, "64b8eb0a"),
+            (64 * 1024, "7332fc3c"),
+            (MIB - 1, "a34756ee"),
+            (MIB, "fac95782"),
+            (MIB + 1, "52ef5817"),
+        ];
+        let mut catalog = [
+            "adler32", "blake2b", "blake2s", "blake3", "crc32", "fnv", "fxhash",
+            "highwayhash64", "keccak-224", "keccak-256", "keccak-384", "keccak-512",
+            "md5", "metrohash64", "ripemd128", "ripemd160", "ripemd256", "ripemd320",
+            "seahash", "sha1", "sha224", "sha256", "sha3-224", "sha3-256", "sha3-384",
+            "sha3-512", "sha384", "sha512", "sha512-224", "sha512-256", "shake128",
+            "shake256", "siphash13", "siphash24", "streebog-256", "streebog-512",
+            "xxh3", "xxh32", "xxh64",
+        ];
+        catalog.sort_unstable();
+        assert_eq!(catalog.len(), 39);
+
+        let expect = |id: &str, size: usize, table: &[(usize, &str)]| {
+            let found = table.iter().find(|(n, _)| *n == size).unwrap().1;
+            assert_eq!(hash_bytes(id, &pattern[..size]).unwrap(), found, "{id} {size}");
+        };
+        for &(size, _) in &sha256 {
+            expect("sha256", size, &sha256);
+            expect("crc32", size, &crc32);
+            expect("adler32", size, &adler32);
+        }
+
+        let worker_matches = |id: &str, bytes: &[u8]| {
+            let one_shot = hash_bytes(id, bytes).unwrap();
+            let mut by_worker_chunk = Hasher::new(id).unwrap();
+            for chunk in bytes.chunks(MIB) {
+                by_worker_chunk.update(chunk);
+            }
+            assert_eq!(by_worker_chunk.finalize(), one_shot, "{id} 1 MiB chunks of {}", bytes.len());
+            one_shot
+        };
+        let block_matches = |id: &str, bytes: &[u8], one_shot: &str| {
+            let mut by_block = Hasher::new(id).unwrap();
+            let mut pos = 0usize;
+            for cut in [1usize, 3, 4, 7, 8, 63, 64, 127, 128] {
+                if cut > pos && cut < bytes.len() {
+                    by_block.update(&bytes[pos..cut]);
+                    pos = cut;
+                }
+            }
+            if pos < bytes.len() {
+                by_block.update(&bytes[pos..]);
+            }
+            assert_eq!(by_block.finalize(), one_shot, "{id} block split of {}", bytes.len());
+        };
+
+        for &size in &[0usize, 1, 1024] {
+            let bytes = &pattern[..size];
+            for id in catalog {
+                let one_shot = worker_matches(id, bytes);
+                if id == "fxhash" {
+                    continue;
+                }
+                block_matches(id, bytes, &one_shot);
+            }
+        }
+        for &size in &[64 * 1024, MIB - 1, MIB, MIB + 1] {
+            let bytes = &pattern[..size];
+            for id in ["sha256", "crc32", "adler32", "blake3", "fxhash"] {
+                let one_shot = worker_matches(id, bytes);
+                if id == "fxhash" {
+                    continue;
+                }
+                block_matches(id, bytes, &one_shot);
+            }
+        }
+        let fx_sample = &pattern[..1024];
+        let fx_one = hash_bytes("fxhash", fx_sample).unwrap();
+        let mut aligned = Hasher::new("fxhash").unwrap();
+        aligned.update(&fx_sample[..8]);
+        aligned.update(&fx_sample[8..]);
+        assert_eq!(aligned.finalize(), fx_one, "fxhash 8-byte cut");
+        let mut odd = Hasher::new("fxhash").unwrap();
+        odd.update(&fx_sample[..1]);
+        odd.update(&fx_sample[1..]);
+        assert_ne!(odd.finalize(), fx_one, "fxhash 1-byte cut");
+    }
 }

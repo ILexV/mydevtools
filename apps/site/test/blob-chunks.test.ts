@@ -35,6 +35,29 @@ test("readBlobBytes copies the blob and reports each slice", async () => {
   assert.deepEqual(progress, [[0, 5], [2, 5], [4, 5], [5, 5]]);
 });
 
+test("1 MiB chunks cover hash-worker file sizes without a long piece", async () => {
+  const mib = 1024 * 1024;
+  const sizes = [0, 1, 1024, 64 * 1024, mib - 1, mib, mib + 1];
+  for (const size of sizes) {
+    const raw = new Uint8Array(size);
+    for (let i = 0; i < size; i += 1) raw[i] = i % 251;
+    const chunks = [];
+    for await (const chunk of readBlobChunks(new Blob([raw]), { chunkBytes: mib })) chunks.push(chunk);
+    const joined = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      assert.ok(chunk.bytes.length > 0 && chunk.bytes.length <= mib, `${size} chunk ${chunk.bytes.length}`);
+      assert.equal(chunk.offset, offset);
+      assert.equal(chunk.end, offset + chunk.bytes.length);
+      joined.set(chunk.bytes, chunk.offset);
+      offset = chunk.end;
+    }
+    assert.equal(offset, size);
+    assert.equal(chunks.length, size === 0 ? 0 : Math.ceil(size / mib));
+    assert.equal(Buffer.compare(joined, raw), 0);
+  }
+});
+
 test("readBlobBytes drops the partial buffer when the read is aborted", async () => {
   const controller = new AbortController();
   let calls = 0;

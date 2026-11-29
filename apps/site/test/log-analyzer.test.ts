@@ -342,6 +342,36 @@ test("a log aggregate shows exactly 12 top values and leaves the next one off th
   assert.equal(over.aggregateLimitReached, false);
 });
 
+test("a log chart of exactly 120 minutes stays one bucket each and one more minute widens them", () => {
+  assert.equal(LOG_ANALYZER_LIMITS.maxChartBuckets, 120);
+  const record = (index: number): ParsedLogRecord => ({
+    line: index + 1,
+    raw: "same",
+    timestamp: index * 60_000,
+    timestampText: "",
+    severity: "info",
+    source: "",
+    correlationId: "",
+    message: "same",
+    messageTemplate: "same",
+    errorType: "",
+    malformed: false,
+  });
+  const keptAnalysis = new LogAnalysisAccumulator();
+  for (let index = 0; index < LOG_ANALYZER_LIMITS.maxChartBuckets; index++) keptAnalysis.add(record(index));
+  const kept = keptAnalysis.finish();
+  assert.equal(kept.temporal.length, LOG_ANALYZER_LIMITS.maxChartBuckets);
+  assert.equal(kept.temporal[0]?.to !== undefined && kept.temporal[0].to - kept.temporal[0].from, 60_000);
+  assert.equal(kept.aggregateLimitReached, false);
+  const overAnalysis = new LogAnalysisAccumulator();
+  for (let index = 0; index < LOG_ANALYZER_LIMITS.maxChartBuckets + 1; index++) overAnalysis.add(record(index));
+  const over = overAnalysis.finish();
+  assert.equal(over.temporal.length < kept.temporal.length, true);
+  assert.equal(over.temporal.length <= LOG_ANALYZER_LIMITS.maxChartBuckets, true);
+  assert.equal(over.aggregateLimitReached, false);
+  assert.equal(over.recordCount, LOG_ANALYZER_LIMITS.maxChartBuckets + 1);
+});
+
 test("a log chart keeps exactly 4096 minutes and leaves one more minute out", () => {
   assert.equal(LOG_ANALYZER_LIMITS.maxTemporalMinutes, 4_096);
   const record = (index: number): ParsedLogRecord => ({

@@ -441,6 +441,7 @@ export class LogAnalysisAccumulator {
     if (ordered.length > 0) {
       const minimum = ordered[0][0];
       const maximum = ordered[ordered.length - 1][0] + 60_000;
+      // 120 consecutive minutes stay 120 buckets. One more minute widens the buckets so the chart stays within 120.
       const bucketWidth = Math.max(60_000, Math.ceil((maximum - minimum) / LOG_ANALYZER_LIMITS.maxChartBuckets / 60_000) * 60_000);
       for (const [minute, count] of ordered) {
         const from = minimum + Math.floor((minute - minimum) / bucketWidth) * bucketWidth;

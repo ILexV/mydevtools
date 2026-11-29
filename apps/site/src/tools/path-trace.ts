@@ -12,7 +12,8 @@ export const TRACE_PAYLOAD_BYTES = { min: 0, max: 1472, default: 64 } as const;
 export const TRACE_MAX_HOPS = { min: 1, max: 64, default: 30 } as const;
 export const TRACE_TIMEOUT_MS = { min: 100, max: 30_000, default: 5000 } as const;
 
-const TARGET_MAX_CHARS = 253;
+/** Code points kept in a path-trace target. A name of exactly this size is accepted. */
+export const TARGET_MAX_CHARS = 253;
 const RTT_GAP = "\u2014";
 
 export interface PathTraceSettings {
@@ -145,6 +146,8 @@ export function rememberTarget(targets: readonly string[], target: string): stri
 /**
  * One user target: a host name or IP, matching the agent rule.
  * Rejects empty input, URLs, paths, and control characters. IPv6 colons stay allowed.
+ * A name of exactly 253 code points is accepted. One more code point is refused.
+ * A snowman or an emoji counts as one code point.
  */
 export function normalizeTarget(raw: string): string | null {
   const target = raw.trim();

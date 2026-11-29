@@ -11,6 +11,7 @@ import {
   parseBoundedInteger,
   parsePathTraceSettings,
   rememberTarget,
+  TARGET_MAX_CHARS,
   TRACE_INTERVAL_MS,
   type PathTraceReportLabels,
 } from "../src/tools/path-trace.ts";
@@ -43,6 +44,20 @@ test("normalizeTarget accepts a host or IPv6 literal and rejects a URL", () => {
   assert.equal(normalizeTarget("a b"), null);
   assert.equal(normalizeTarget("user@host"), null);
   assert.equal(normalizeTarget(""), null);
+});
+
+test("a path-trace target of exactly 253 code points is accepted and one more is refused", () => {
+  assert.equal(TARGET_MAX_CHARS, 253);
+  const atCap = `${"x".repeat(TARGET_MAX_CHARS - 1)}☃`;
+  assert.equal([...atCap].length, TARGET_MAX_CHARS);
+  assert.equal(normalizeTarget(atCap), atCap);
+  const emoji = `${"x".repeat(TARGET_MAX_CHARS - 1)}😀`;
+  assert.equal(emoji.length, TARGET_MAX_CHARS + 1);
+  assert.equal([...emoji].length, TARGET_MAX_CHARS);
+  assert.equal(normalizeTarget(emoji), emoji);
+  const over = `${"x".repeat(TARGET_MAX_CHARS)}☃`;
+  assert.equal([...over].length, TARGET_MAX_CHARS + 1);
+  assert.equal(normalizeTarget(over), null);
 });
 
 test("parseBoundedInteger keeps the agent limits inclusive", () => {

@@ -49,6 +49,8 @@ export function isSecretValue(value: string): boolean {
  * Parses the hosts field: comma, space or newline separated, lowercased and
  * deduplicated. Null when empty, over the limit, or an entry has a scheme,
  * port, path, userinfo, or a wildcard that is not `*.domain.tld`.
+ * Duplicates do not count. A list of exactly 16 different hosts is kept.
+ * One more different host is refused.
  */
 export function parseSecretHosts(text: string): string[] | null {
   const hosts: string[] = [];

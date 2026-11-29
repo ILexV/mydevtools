@@ -5,6 +5,7 @@ import {
   isSecretName,
   isSecretValue,
   MAX_PEM_BYTES,
+  MAX_SECRET_HOSTS,
   MAX_SECRET_VALUE_BYTES,
   parseSecretHosts,
   secretPlaceholder,
@@ -48,6 +49,17 @@ test("host lists are split, lowercased and deduplicated", () => {
     assert.equal(parseSecretHosts(bad), null, bad);
   }
   assert.equal(parseSecretHosts(Array.from({ length: 17 }, (_, i) => `h${i}.example.com`).join(",")), null);
+});
+
+test("a secret host list of exactly 16 hosts is kept and one more is refused", () => {
+  assert.equal(MAX_SECRET_HOSTS, 16);
+  const hosts = Array.from({ length: MAX_SECRET_HOSTS }, (_, index) => `h${index}.example.com`);
+  assert.deepEqual(parseSecretHosts(hosts.join(",")), hosts);
+  assert.equal(parseSecretHosts([...hosts, "extra.example.com"].join(",")), null);
+  assert.deepEqual(
+    parseSecretHosts(Array.from({ length: MAX_SECRET_HOSTS + 1 }, () => "same.example.com").join(",")),
+    ["same.example.com"],
+  );
 });
 
 test("a client-certificate PEM of exactly 64 KiB is accepted and one extra byte is refused", () => {

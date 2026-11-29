@@ -61,6 +61,8 @@ export interface SanList {
 
 /** Characters kept in a certificate DNS name. A name of exactly this length is accepted. */
 export const DNS_NAME_MAX_CHARS = 253;
+/** Characters kept in one DNS label. A label of exactly this length is accepted. */
+export const DNS_LABEL_MAX_CHARS = 63;
 
 const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const EMAIL_LOCAL = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}$/;
@@ -86,6 +88,7 @@ function normalizeIpv6(text: string): string | null {
  * for a certificate: LDH labels of 1–63 chars, ≤ 253 total, optional leading
  * `*.` wildcard (not on a bare TLD), no all-numeric last label. Else null.
  * A name of exactly 253 characters is accepted. One more character is refused.
+ * A label of exactly 63 characters is accepted. One more character in a label is refused.
  */
 function normalizeDnsName(text: string, allowWildcard: boolean): string | null {
   let name = text.replace(/\.$/, "");

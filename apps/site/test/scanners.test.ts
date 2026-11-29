@@ -10,6 +10,7 @@ import {
 import {
   compareAddresses,
   formatNetworkReport,
+  MAX_PROBE_PORTS,
   parseNetwork,
   parseNetworkScannerSettings,
   parseProbePorts,
@@ -75,6 +76,14 @@ test("probe ports are up to 16 distinct single ports", () => {
   assert.equal(parseProbePorts(Array.from({ length: 17 }, (_, index) => String(index + 1)).join(",")), null);
   assert.deepEqual(parseNetworkScannerSettings({ timeoutMs: 50, ports: "1-2", resolveNames: false }),
     { v: 1, timeoutMs: 1000, ports: "22, 80, 443, 445, 3389", resolveNames: false });
+});
+
+test("a probe list of exactly 16 ports is kept and one more is refused", () => {
+  assert.equal(MAX_PROBE_PORTS, 16);
+  const ports = Array.from({ length: MAX_PROBE_PORTS }, (_, index) => index + 1);
+  assert.deepEqual(parseProbePorts(ports.join(",")), ports);
+  assert.equal(parseProbePorts([...ports, MAX_PROBE_PORTS + 1].join(",")), null);
+  assert.deepEqual(parseProbePorts(Array.from({ length: MAX_PROBE_PORTS + 1 }, () => "80").join(",")), [80]);
 });
 
 test("formatNetworkReport sorts addresses numerically", () => {

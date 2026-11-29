@@ -38,7 +38,11 @@ export function parseNetworkScannerSettings(value: unknown): NetworkScannerSetti
   return settings;
 }
 
-/** Up to 16 single ports, separated by commas or spaces; empty means ICMP and ARP only. */
+/**
+ * Up to 16 single ports, separated by commas or spaces; empty means ICMP and ARP only.
+ * Duplicates do not count. A list of exactly 16 different ports is kept.
+ * One more different port is refused.
+ */
 export function parseProbePorts(text: string): number[] | null {
   const tokens = text.split(/[\s,;]+/u).filter(Boolean);
   const ports: number[] = [];

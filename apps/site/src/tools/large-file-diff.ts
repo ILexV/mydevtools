@@ -930,7 +930,12 @@ export function stripLineEnd(text: string): string {
   return text.endsWith("\r") ? text.slice(0, -1) : text;
 }
 
-/** Clip display text without splitting a surrogate pair. */
+/**
+ * Clip display text without splitting a surrogate pair.
+ * Text of exactly 2000 characters is shown whole. One more character is cut.
+ * When the cut lands on a high surrogate, the pair is left out.
+ * An emoji counts as two characters.
+ */
 export function clipLine(text: string, maxChars = FILE_DIFF_PREVIEW_CHARS): { text: string; truncated: boolean } {
   if (text.length <= maxChars) return { text, truncated: false };
   let end = maxChars;

@@ -5,7 +5,9 @@ import {
   DiffRowKind,
   FILE_DIFF_CHUNK_BYTES,
   FILE_DIFF_CHECKPOINT_LINES,
+  FILE_DIFF_PREVIEW_CHARS,
   LineCursor,
+  clipLine,
   compareBinary,
   diffLineHashes,
   formatHunkHeader,
@@ -15,6 +17,31 @@ import {
   type FileDiffTextOptions,
   type LineIndex,
 } from "../src/tools/large-file-diff.ts";
+
+test("a diff line of exactly 2000 characters is shown and one more is cut", () => {
+  assert.equal(FILE_DIFF_PREVIEW_CHARS, 2000);
+  const atCap = `${"x".repeat(FILE_DIFF_PREVIEW_CHARS - 1)}☃`;
+  assert.equal(atCap.length, FILE_DIFF_PREVIEW_CHARS);
+  const shown = clipLine(atCap);
+  assert.equal(shown.truncated, false);
+  assert.equal(shown.text, atCap);
+  const emoji = `${"x".repeat(FILE_DIFF_PREVIEW_CHARS - 2)}😀`;
+  assert.equal(emoji.length, FILE_DIFF_PREVIEW_CHARS);
+  assert.equal([...emoji].length, FILE_DIFF_PREVIEW_CHARS - 1);
+  assert.equal(clipLine(emoji).text, emoji);
+  assert.equal(clipLine(emoji).truncated, false);
+  const over = `${"x".repeat(FILE_DIFF_PREVIEW_CHARS)}☃`;
+  const cut = clipLine(over);
+  assert.equal(cut.truncated, true);
+  assert.equal(cut.text.endsWith("…"), true);
+  assert.equal(cut.text.includes("☃"), false);
+  const split = `${"x".repeat(FILE_DIFF_PREVIEW_CHARS - 1)}😀`;
+  assert.equal(split.length, FILE_DIFF_PREVIEW_CHARS + 1);
+  const backed = clipLine(split);
+  assert.equal(backed.truncated, true);
+  assert.equal(backed.text.includes("😀"), false);
+  assert.equal(backed.text.includes("\uD83D"), false);
+});
 
 const encoder = new TextEncoder();
 const reader = (bytes: Uint8Array) => async (start: number, end: number) => bytes.subarray(start, end);

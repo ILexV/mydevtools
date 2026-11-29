@@ -5,7 +5,7 @@
  * file handle and any half-built download.
  */
 import { classifyWorkerError, createWorkerByteWriter } from "@/scripts/wasm/worker-protocol";
-import { ParquetExplorerError, parquetGroupCellPreview } from "@/tools/parquet-explorer";
+import { ParquetExplorerError, clampParquetGroupPageRows, parquetGroupCellPreview } from "@/tools/parquet-explorer";
 import {
   ParquetViewReader,
   asyncBufferFromBlob,
@@ -126,7 +126,7 @@ async function handle(id: number, request: ParquetExplorerRequest): Promise<void
       case "read-groups": {
         const current = requireSession(request.sessionId);
         if (!current.aggregate) throw new ParquetExplorerError("session-missing", "No group result");
-        const rows = current.aggregate.rows.slice(request.start, request.start + Math.min(request.count, 500))
+        const rows = current.aggregate.rows.slice(request.start, request.start + clampParquetGroupPageRows(request.count))
           .map((row) => row.map((value) => {
             if (value === null) return null;
             const text = csvTypedText(value);

@@ -22,6 +22,17 @@ export function parquetColumnCountTooLarge(count: number): boolean {
 export const PARQUET_MAX_READ_ROWS = 500;
 
 /**
+ * Grouped rows returned in one page. Exactly 500 are kept. One more is clamped back to 500.
+ * A fraction is kept. A negative count stays negative. This is not the file read window.
+ */
+export const PARQUET_GROUP_PAGE_ROWS = 500;
+
+/** How many grouped rows one page returns. Exactly 500 are kept. One more is clamped back to 500. */
+export function clampParquetGroupPageRows(count: number): number {
+  return Math.min(count, PARQUET_GROUP_PAGE_ROWS);
+}
+
+/**
  * One interactive table request. Exactly 500 rows are accepted.
  * One more row is refused before the file is read. A start past the view is refused.
  * A start equal to the view length is accepted. Zero rows are accepted.

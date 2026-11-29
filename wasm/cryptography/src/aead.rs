@@ -1149,6 +1149,29 @@ mod tests {
         (0..len as u32).map(|i| (i * 13 % 251) as u8).collect()
     }
 
+    /// The file worker seals 1 MiB chunks. A plaintext that ends on that
+    /// chunk, one byte short of it, or one byte past it must open unchanged.
+    /// Empty input is still one final chunk. This is not a throughput run.
+    #[test]
+    fn mdt3_one_mib_worker_chunk_round_trips() {
+        const MIB: usize = 1024 * 1024;
+        for alg in [AEAD_ALGO_AES256_GCM, AEAD_ALGO_CHACHA20_POLY1305, AEAD_ALGO_XCHACHA20_POLY1305] {
+            let header = mdt3_header(alg, MIB as u32);
+            let key = [0x11u8; 32];
+            for len in [0usize, MIB - 1, MIB, MIB + 1] {
+                let plain = sample(len);
+                let container = stream3_seal(&header, &key, &plain).expect("seal");
+                let chunks = len.div_ceil(MIB).max(1);
+                assert_eq!(
+                    container.len(),
+                    header.len() + len + chunks * AEAD_TAG_LEN as usize,
+                    "alg {alg} len {len}"
+                );
+                assert_eq!(stream_open(&container, &key).expect("open"), plain, "alg {alg} len {len}");
+            }
+        }
+    }
+
     #[test]
     fn mdt3_roundtrip_all_algorithms_and_sizes() {
         for alg in [AEAD_ALGO_AES256_GCM, AEAD_ALGO_CHACHA20_POLY1305, AEAD_ALGO_XCHACHA20_POLY1305] {

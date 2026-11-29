@@ -25,6 +25,21 @@ export function csvRecordLimitReached(count: number): boolean {
   return count >= CSV_MAX_RECORDS;
 }
 
+/** Characters shown for one CSV table cell. Exactly this many stay whole. One more is cut. */
+export const CSV_TABLE_CELL_CHARS = 512;
+
+/**
+ * Table cell text. Exactly 512 characters stay whole. One more is cut and an ellipsis is added.
+ * When the cut lands on a high surrogate, the pair is left out.
+ * A snowman counts as one character. An emoji counts as two.
+ */
+export function csvTableCellPreview(value: string): string {
+  if (value.length <= CSV_TABLE_CELL_CHARS) return value;
+  const last = value.charCodeAt(CSV_TABLE_CELL_CHARS - 1);
+  const end = last >= 0xd800 && last <= 0xdbff ? CSV_TABLE_CELL_CHARS - 1 : CSV_TABLE_CELL_CHARS;
+  return `${value.slice(0, end)}…`;
+}
+
 export type CsvEncoding = "utf-8" | "utf-16le" | "utf-16be" | "latin1";
 export type CsvDelimiter = "," | ";" | "\t" | "|";
 export type CsvFilterOperator = "contains" | "equals" | "gt" | "gte" | "lt" | "lte";

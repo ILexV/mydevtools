@@ -12,6 +12,7 @@ import {
   csvRangeOutOfRange,
   csvRecordLimitReached,
   csvRecordMatchesPrepared,
+  csvTableCellPreview,
   decodeCsvSample,
   detectCsvDelimiter,
   detectCsvEncoding,
@@ -53,20 +54,12 @@ import {
 
 const SAMPLE_BYTES = 256 * 1024;
 const EXPORT_PART_CHARS = 256 * 1024;
-const TABLE_CELL_CHARS = 512;
 const SORTED_WINDOW_ROWS = 65_536;
 const SORTED_WINDOW_BYTES = 32 * 1024 * 1024;
 const SORTED_READ_GAP_BYTES = 256 * 1024;
 const SORTED_READ_MAX_BYTES = 8 * 1024 * 1024;
 /** Plain Error messages the client maps to localized limit explanations. */
 const LIMIT_ERRORS = new Set(["sort-too-large", "too-many-groups", "value-out-of-range"]);
-
-function tableCellPreview(value: string): string {
-  if (value.length <= TABLE_CELL_CHARS) return value;
-  const last = value.charCodeAt(TABLE_CELL_CHARS - 1);
-  const end = last >= 0xd800 && last <= 0xdbff ? TABLE_CELL_CHARS - 1 : TABLE_CELL_CHARS;
-  return `${value.slice(0, end)}…`;
-}
 
 interface Checkpoint {
   row: number;
@@ -400,7 +393,7 @@ function readGroups(current: CsvSession, start: number, count: number): CsvExplo
     throw new CsvParserError("record-too-large", "The requested table range is invalid");
   }
   const rows = current.aggregate.rows.slice(start, start + count)
-    .map((row) => row.map((value) => value === null ? null : tableCellPreview(csvTypedText(value))));
+    .map((row) => row.map((value) => value === null ? null : csvTableCellPreview(csvTypedText(value))));
   return { kind: "read-groups", sessionId: current.id, start, rows };
 }
 
@@ -509,7 +502,7 @@ async function readRows(current: CsvSession, start: number, count: number, colum
   if (count === 0 || start >= current.rowCount) return [];
   const project = (fields: readonly string[]) => columns.map((column) => {
     const value = fields[column] ?? "";
-    return truncateCells ? tableCellPreview(value) : value;
+    return truncateCells ? csvTableCellPreview(value) : value;
   });
   if (current.sorted) {
     const rows: string[][] = [];

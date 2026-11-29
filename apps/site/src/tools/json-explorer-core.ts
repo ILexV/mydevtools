@@ -8,6 +8,8 @@ export const JSON_EXPLORER_LIMITS = {
   detectedColumnTotalChars: 16 * 1024,
   columnSampleRecords: 10_000,
   sparseStride: 128,
+  /** Rows or tree children returned for one page. The viewport asks for fewer. */
+  maxPageRows: 500,
   treePageSize: 100,
   cellPreviewChars: 512,
   treePreviewChars: 160,
@@ -65,6 +67,15 @@ export function jsonColumnSampleIncludes(index: number): boolean {
 /** True when the file has more records than the column sample keeps. Exactly 10000 records stay untruncated. */
 export function jsonColumnSampleTruncated(count: number): boolean {
   return count > JSON_EXPLORER_LIMITS.columnSampleRecords;
+}
+
+/**
+ * Rows returned for one JSON table page.
+ * Exactly 500 rows are kept. One more is clamped to 500. The fractional part is dropped.
+ * Zero is kept. A negative count becomes zero. The file is not read here.
+ */
+export function clampJsonRowCount(count: number): number {
+  return Math.max(0, Math.min(JSON_EXPLORER_LIMITS.maxPageRows, Math.trunc(count)));
 }
 
 export type JsonKind = "object" | "array" | "string" | "number" | "boolean" | "null";

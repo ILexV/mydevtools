@@ -11,6 +11,7 @@ import {
   JSON_DEPTH_MIN,
   JSONL_RECORD_MAX_BYTES,
   JSONL_RECORD_MIN_BYTES,
+  clampJsonRowCount,
   jsonColumnSampleIncludes,
   jsonColumnSampleTruncated,
   jsonDepthLimitOutOfRange,
@@ -26,6 +27,15 @@ import {
 } from "../src/tools/json-explorer-core.ts";
 
 const utf8 = new TextEncoder();
+
+test("a JSON table page of exactly 500 rows is kept and one more row is clamped", () => {
+  assert.equal(JSON_EXPLORER_LIMITS.maxPageRows, 500);
+  assert.equal(clampJsonRowCount(JSON_EXPLORER_LIMITS.maxPageRows), JSON_EXPLORER_LIMITS.maxPageRows);
+  assert.equal(clampJsonRowCount(JSON_EXPLORER_LIMITS.maxPageRows + 1), JSON_EXPLORER_LIMITS.maxPageRows);
+  assert.equal(clampJsonRowCount(0), 0);
+  assert.equal(clampJsonRowCount(-1), 0);
+  assert.equal(clampJsonRowCount(10.9), 10);
+});
 
 test("a JSON column sample of exactly 10000 records is kept and one more is left out", () => {
   const limit = JSON_EXPLORER_LIMITS.columnSampleRecords;

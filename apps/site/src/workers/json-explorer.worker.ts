@@ -9,6 +9,7 @@ import {
   ordinaryJsonFileTooLarge,
   ordinaryJsonLimitOutOfRange,
   JSONL_RECORD_MAX_BYTES,
+  clampJsonRowCount,
   jsonColumnSampleIncludes,
   jsonColumnSampleTruncated,
   jsonDepthLimitOutOfRange,
@@ -356,7 +357,7 @@ function checkpointFor(current: Session, viewIndex: number): ViewCheckpoint | nu
 
 async function readRows(current: Session, start: number, count: number): Promise<ReadJsonRowsResult> {
   const safeStart = Math.max(0, Math.trunc(start));
-  const safeCount = Math.max(0, Math.min(500, Math.trunc(count)));
+  const safeCount = clampJsonRowCount(count);
   if (safeCount === 0 || safeStart >= current.viewRows) return { rows: [] };
   const checkpoint = checkpointFor(current, safeStart);
   if (!checkpoint) return { rows: [] };

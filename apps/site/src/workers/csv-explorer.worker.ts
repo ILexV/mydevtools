@@ -34,7 +34,7 @@ import {
 } from "@/tools/csv-explorer-protocol";
 import { createCsvParquetStream } from "@/tools/csv-explorer-parquet";
 import {
-  CSV_SORT_MAX_KEY_CHARS,
+  csvSortKeyTooLarge,
   csvSortTooLarge,
   CSV_TYPE_SAMPLE_ROWS,
   CsvAggregator,
@@ -349,7 +349,7 @@ async function sortSession(id: number, current: CsvSession, sort: CsvSort | null
     if (value === null) nulls[index] = 1;
     else if (typeof value === "string") {
       keyChars += value.length;
-      if (keyChars > CSV_SORT_MAX_KEY_CHARS) throw new Error("sort-too-large");
+      if (csvSortKeyTooLarge(keyChars)) throw new Error("sort-too-large");
       text[index] = value;
     } else if (typeof value === "bigint") integers![index] = value;
     else numbers![index] = typeof value === "boolean" ? Number(value) : value;

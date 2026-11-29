@@ -19,6 +19,15 @@ export function csvSortTooLarge(count: number): boolean {
   return count > CSV_SORT_MAX_ROWS;
 }
 
+/**
+ * Characters already stored in CSV sort keys.
+ * A sum of exactly 32 MiB is kept. One extra character is refused.
+ * That text is not allocated here.
+ */
+export function csvSortKeyTooLarge(chars: number): boolean {
+  return chars > CSV_SORT_MAX_KEY_CHARS;
+}
+
 const INT64_MIN = -(2n ** 63n);
 const INT64_MAX = 2n ** 63n - 1n;
 const INTEGER_PATTERN = /^[+-]?\d+$/u;

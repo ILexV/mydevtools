@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { fallbackExportTooLarge } from "../src/scripts/stream-save.ts";
 import {
   addDiscoveredColumns,
   JSON_EXPLORER_LIMITS,
@@ -28,6 +29,14 @@ import {
 } from "../src/tools/json-explorer-core.ts";
 
 const utf8 = new TextEncoder();
+
+test("a JSON export whose bytes sum to exactly 256 MiB is kept and one extra byte is refused", () => {
+  const cap = JSON_EXPLORER_LIMITS.exportBytes;
+  assert.equal(cap, 256 * 1024 * 1024);
+  assert.equal(fallbackExportTooLarge(0, cap, cap), false);
+  assert.equal(fallbackExportTooLarge(cap - 1, 1, cap), false);
+  assert.equal(fallbackExportTooLarge(cap, 1, cap), true);
+});
 
 test("a JSON tree page of exactly 500 children is kept and one more is clamped", () => {
   assert.equal(JSON_EXPLORER_LIMITS.maxPageRows, 500);

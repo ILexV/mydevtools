@@ -90,6 +90,15 @@ test("a path trace of exactly 64 hops is kept and one more hop falls back", () =
   assert.equal(parsePathTraceSettings({ v: 1, maxHops: TRACE_MAX_HOPS.min - 1 }).maxHops, TRACE_MAX_HOPS.default);
 });
 
+test("a path trace interval of exactly 60000 ms is kept and one more millisecond falls back", () => {
+  assert.equal(TRACE_INTERVAL_MS.max, 60_000);
+  assert.equal(TRACE_INTERVAL_MS.min, 200);
+  assert.equal(parsePathTraceSettings({ v: 1, intervalMs: TRACE_INTERVAL_MS.max }).intervalMs, TRACE_INTERVAL_MS.max);
+  assert.equal(parsePathTraceSettings({ v: 1, intervalMs: TRACE_INTERVAL_MS.max + 1 }).intervalMs, TRACE_INTERVAL_MS.default);
+  assert.equal(parsePathTraceSettings({ v: 1, intervalMs: TRACE_INTERVAL_MS.min }).intervalMs, TRACE_INTERVAL_MS.min);
+  assert.equal(parsePathTraceSettings({ v: 1, intervalMs: TRACE_INTERVAL_MS.min - 1 }).intervalMs, TRACE_INTERVAL_MS.default);
+});
+
 test("parsePathTraceSettings ignores hop results and repairs bad fields", () => {
   const parsed = parsePathTraceSettings({
     v: 1,

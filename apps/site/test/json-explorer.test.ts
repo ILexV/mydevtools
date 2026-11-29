@@ -49,6 +49,68 @@ test("JSONL decoder treats a split CRLF terminator consistently with one chunk",
   assert.throws(() => notTerminator.push(utf8.encode("x")), (error) => error instanceof JsonExplorerError && error.code === "record-limit");
 });
 
+function decodeJsonl(bytes: Uint8Array, chunkSizes: readonly number[]): ReturnType<JsonlLineDecoder["push"]> {
+  const decoder = new JsonlLineDecoder(JSON_EXPLORER_LIMITS.recordBytes);
+  const lines = [];
+  let offset = 0;
+  let chunk = 0;
+  while (offset < bytes.length) {
+    const size = chunkSizes[chunk++ % chunkSizes.length];
+    const end = Math.min(bytes.length, offset + size);
+    lines.push(...decoder.push(bytes.subarray(offset, end)));
+    offset = end;
+  }
+  lines.push(...decoder.finish(bytes.length));
+  return lines;
+}
+
+function assertSameLine(actual: string, expected: string, label: string): void {
+  if (actual === expected) return;
+  let at = 0;
+  const limit = Math.min(actual.length, expected.length);
+  while (at < limit && actual[at] === expected[at]) at++;
+  assert.fail(`${label} differs at ${at} (${actual.length} vs ${expected.length})`);
+}
+
+test("JSONL record that crosses a 1 MiB worker chunk matches one read", () => {
+  const snowman = "☃";
+  const chunk = JSON_EXPLORER_LIMITS.chunkBytes;
+  const prefix = '{"pad":"';
+  const pad = "x".repeat(chunk - prefix.length - 1);
+  const line = `${prefix}${pad}${snowman}tail"}`;
+  const source = `${line}\n{"n":1}`;
+  const bytes = utf8.encode(source);
+  const lineBytes = utf8.encode(line).byteLength;
+  assert.equal(bytes[chunk - 1], 0xe2);
+  assert.equal(bytes[chunk], 0x98);
+  assert.equal(bytes[chunk + 1], 0x83);
+  assert.ok(lineBytes > chunk && lineBytes <= JSON_EXPLORER_LIMITS.recordBytes);
+
+  const split = decodeJsonl(bytes, [chunk]);
+  const whole = decodeJsonl(bytes, [bytes.length]);
+  assert.equal(split.length, 2);
+  assert.equal(whole.length, 2);
+  assertSameLine(split[0].text, whole[0].text, "first line");
+  assertSameLine(split[1].text, whole[1].text, "second line");
+  assert.equal(split[0].byteOffset, 0);
+  assert.equal(split[0].nextOffset, lineBytes + 1);
+  assert.equal(split[0].nextOffset, whole[0].nextOffset);
+  assert.equal(split[1].nextOffset, bytes.length);
+  assert.equal(split[0].text.startsWith(prefix), true);
+  assert.equal(split[0].text.includes(snowman), true);
+  assert.equal(split[0].text.endsWith('tail"}'), true);
+
+  const root = parseJsonLossless(split[0].text);
+  assert.equal(root.kind, "object");
+  if (root.kind !== "object") return;
+  const value = root.entries.find((entry) => entry.key === "pad")?.value;
+  assert.equal(value?.kind, "string");
+  if (value?.kind !== "string") return;
+  assert.equal(value.value.slice(0, 8), "xxxxxxxx");
+  assert.equal(value.value.slice(value.value.indexOf(snowman)), `${snowman}tail`);
+  assert.equal(parseJsonLossless(split[1].text).kind, "object");
+});
+
 test("JSONL decoder strips only the file-leading BOM", () => {
   const bytes = utf8.encode("\ufeff1\n\ufeff2\n");
   const decoder = new JsonlLineDecoder(32);

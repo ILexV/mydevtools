@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { encodeCsvRow } from "../src/tools/explorer-delimited.ts";
 import {
+  CSV_CHUNK_BYTES,
+  CSV_MAX_FIELD_BYTES,
   CsvByteParser,
   CsvParserError,
   csvRecordMatches,
@@ -64,6 +66,44 @@ test("CSV parser preserves embedded FEFF at UTF-8 and UTF-16 field starts", () =
   const utf16 = parseChunks(utf16Bytes(text, false), "utf-16le", ",", [3, 5, 1]);
   assert.deepEqual(utf8.map((record) => record.fields), [["left", "\ufeffright"]]);
   assert.deepEqual(utf16.map((record) => record.fields), [["left", "\ufeffright"]]);
+});
+
+test("CSV quoted field that crosses a 1 MiB worker chunk matches one read", () => {
+  const snowman = "☃";
+  const pad = "x".repeat(CSV_CHUNK_BYTES - 4);
+  const input = `a,"${pad}${snowman},\r\nmore"\r\n2,done`;
+  const bytes = new TextEncoder().encode(input);
+  const cut = CSV_CHUNK_BYTES;
+  assert.equal(bytes[cut - 1], 0xe2);
+  assert.equal(bytes[cut], 0x98);
+  assert.equal(bytes[cut + 1], 0x83);
+
+  const split = parseChunks(bytes, "utf-8", ",", [cut]);
+  const whole = parseChunks(bytes, "utf-8", ",", [bytes.length]);
+  assert.equal(split.length, 2);
+  assert.equal(whole.length, split.length);
+  for (let record = 0; record < split.length; record++) {
+    assert.equal(split[record].start, whole[record].start, `start ${record}`);
+    assert.equal(split[record].end, whole[record].end, `end ${record}`);
+    assert.equal(split[record].fields.length, whole[record].fields.length, `fields ${record}`);
+    for (let field = 0; field < split[record].fields.length; field++) {
+      const actual = split[record].fields[field];
+      const expected = whole[record].fields[field];
+      if (actual === expected) continue;
+      let at = 0;
+      const limit = Math.min(actual.length, expected.length);
+      while (at < limit && actual[at] === expected[at]) at++;
+      assert.fail(`record ${record} field ${field} differs at ${at} (${actual.length} vs ${expected.length})`);
+    }
+  }
+
+  const quoted = split[0].fields[1];
+  const quotedBytes = new TextEncoder().encode(quoted).byteLength;
+  assert.equal(split[0].fields[0], "a");
+  assert.ok(quotedBytes > cut && quotedBytes <= CSV_MAX_FIELD_BYTES);
+  assert.equal(quoted.includes(`${snowman},\r\n`), true);
+  assert.deepEqual(split[1].fields, ["2", "done"]);
+  assert.equal(split[1].start, bytes.length - new TextEncoder().encode("2,done").byteLength);
 });
 
 test("CSV parser rejects malformed quotes instead of silently repairing them", () => {

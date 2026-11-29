@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { exampleFromResponse, responseFromExample } from "../src/tools/http-examples.ts";
 import { exportPostman, importPostman } from "../src/tools/http-postman.ts";
-import { HTTP_EXAMPLE_MAX_CHARS, parseHttpWorkspace, type HttpExample, type HttpWorkspace } from "../src/tools/http-workspace.ts";
+import { HTTP_EXAMPLE_MAX_CHARS, HTTP_EXAMPLES_PER_REQUEST, parseHttpWorkspace, type HttpExample, type HttpWorkspace } from "../src/tools/http-workspace.ts";
 
 const base64 = (text: string): string => Buffer.from(text, "utf8").toString("base64");
 const response = (body: string, type = "application/json; charset=utf-8", status = 200) => ({
@@ -23,6 +23,18 @@ test("text responses become examples with unique names; binary, large and extra 
   const shown = responseFromExample({ ...first, headers: [{ name: "content-type", value: "text/plain; charset=windows-1251" }] });
   assert.equal(Buffer.from(shown.bodyBase64, "base64").toString("utf8"), "{\"ru\":\"да\"}");
   assert.equal(shown.headers[0]!.value, "text/plain; charset=utf-8");
+});
+
+test("a request keeps exactly 20 examples and refuses one more", () => {
+  assert.equal(HTTP_EXAMPLES_PER_REQUEST, 20);
+  const saved = exampleFromResponse(response("{}"), [], "e", 1);
+  assert.equal("error" in saved, false);
+  if ("error" in saved) return;
+  const below = Array.from({ length: HTTP_EXAMPLES_PER_REQUEST - 1 }, () => saved);
+  const added = exampleFromResponse(response("{}"), below, "next", 2);
+  assert.equal("error" in added, false);
+  const full = Array.from({ length: HTTP_EXAMPLES_PER_REQUEST }, () => saved);
+  assert.deepEqual(exampleFromResponse(response("{}"), full, "extra"), { error: "limit" });
 });
 
 test("a saved example of exactly 256 KiB is kept and one extra character is refused", () => {

@@ -12,7 +12,10 @@ export const HEX_BYTES_PER_ROW = 16;
 export const HEX_PROBE_BYTES = 512;
 /** Cap so a pasted blob cannot become a multi-megabyte search needle. */
 export const HEX_MAX_NEEDLE_BYTES = 256;
-/** Stop after this many hits so the match list stays usable on repetitive data. */
+/**
+ * Stop after this many hits so the match list stays usable on repetitive data.
+ * A file with exactly this many hits is not capped. One more hit caps the list.
+ */
 export const HEX_MAX_MATCHES = 200;
 /** Search reads the file in these slices and overlaps the needle so a hit can cross a boundary. */
 export const HEX_SEARCH_CHUNK_BYTES = 1024 * 1024;

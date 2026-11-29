@@ -9,6 +9,7 @@ import {
   HEX_ENTROPY_BLOCK_BYTES,
   HEX_ENTROPY_MAX_BLOCKS,
   HEX_EXPORT_MAX_BYTES,
+  HEX_MAX_MATCHES,
   HEX_MAX_NEEDLE_BYTES,
   HEX_SEARCH_CHUNK_BYTES,
   HexViewerError,
@@ -132,6 +133,21 @@ test("searchBytes finds a needle that crosses a chunk boundary once", async () =
   const absent = await searchBytes(data.length, bytes([7, 7, 7]), reader(data), { chunkBytes: 8 });
   assert.deepEqual(absent.offsets, []);
   assert.equal(absent.capped, false);
+});
+
+test("a hex search of exactly 200 matches is kept and one more match is capped", async () => {
+  assert.equal(HEX_MAX_MATCHES, 200);
+  const atCap = new Uint8Array(HEX_MAX_MATCHES);
+  const exact = await searchBytes(atCap.length, bytes([0]), reader(atCap));
+  assert.equal(exact.offsets.length, HEX_MAX_MATCHES);
+  assert.equal(exact.offsets[0], 0);
+  assert.equal(exact.offsets[HEX_MAX_MATCHES - 1], HEX_MAX_MATCHES - 1);
+  assert.equal(exact.capped, false);
+  const over = new Uint8Array(HEX_MAX_MATCHES + 1);
+  const capped = await searchBytes(over.length, bytes([0]), reader(over));
+  assert.equal(capped.offsets.length, HEX_MAX_MATCHES);
+  assert.equal(capped.offsets[HEX_MAX_MATCHES - 1], HEX_MAX_MATCHES - 1);
+  assert.equal(capped.capped, true);
 });
 
 test("searchBytes finds a needle that crosses the default 1 MiB read once", async () => {

@@ -11,6 +11,7 @@ import { localizeResourceError } from "@/scripts/wasm/worker-protocol";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
 import {
   BENCH_CODECS,
+  BENCH_EXPORT_FALLBACK_BYTES,
   LevelListError,
   codecExtension,
   compressionRatio,
@@ -25,8 +26,6 @@ import type { BenchRequest, BenchSuccess } from "@/workers/compression-benchmark
 
 type Strings = Record<string, string> & { Lang: string };
 
-/** Fallback cap when the browser has no native save picker. */
-const FALLBACK_MAX_BYTES = 512 * 1024 * 1024;
 const CODEC_KEYS: Readonly<Record<BenchCodec, string>> = { gzip: "CodecGzip", brotli: "CodecBrotli", zstd: "CodecZstd", "gzip-native": "CodecGzipNative" };
 
 function spawn(): JobWorker<BenchRequest, BenchSuccess> {
@@ -392,7 +391,7 @@ function init(): void {
           suggestedName: `${source.name}.${ext}`,
           mimeType: result.codec === "zstd" ? "application/zstd" : result.codec === "brotli" ? "application/x-brotli" : "application/gzip",
           extensions: [ext],
-          fallbackMaxBytes: FALLBACK_MAX_BYTES,
+          fallbackMaxBytes: BENCH_EXPORT_FALLBACK_BYTES,
           signal: controller.signal,
         }, (stream, workerSignal) => worker.run({ type: "save", file: source, codec: result.codec, level: result.level, stream }, [stream], workerSignal,
           (info) => {
@@ -428,7 +427,7 @@ function init(): void {
         suggestedName: `${(file?.name ?? "data").replace(/\.[^.]+$/u, "")}-compression.csv`,
         mimeType: "text/csv;charset=utf-8",
         extensions: ["csv"],
-        fallbackMaxBytes: FALLBACK_MAX_BYTES,
+        fallbackMaxBytes: BENCH_EXPORT_FALLBACK_BYTES,
       }, async (sink) => { await sink.write(bytes); });
     } catch (error) {
       if (!isAbort(error)) showError(error);

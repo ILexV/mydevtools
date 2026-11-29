@@ -28,6 +28,12 @@ export const BENCH_SAMPLE_MIB = [1, 4, 16, 64, 256] as const;
 export const BENCH_DEFAULT_SAMPLE_MIB = 16;
 export const BENCH_MAX_LEVELS = 12;
 export const BENCH_CHUNK_BYTES = 1024 * 1024;
+/**
+ * In-memory fallback for a streamed compression-benchmark download.
+ * A sum equal to 512 MiB is kept. One extra byte is refused.
+ * The compressed file and the results CSV share this cap.
+ */
+export const BENCH_EXPORT_FALLBACK_BYTES = 512 * 1024 * 1024;
 
 export class LevelListError extends Error {
   readonly codec: BenchCodec;

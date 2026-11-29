@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fallbackExportTooLarge } from "../src/scripts/stream-save.ts";
 import {
+  BENCH_EXPORT_FALLBACK_BYTES,
   LevelListError,
   codecExtension,
   compressionRatio,
@@ -10,6 +12,14 @@ import {
   throughput,
   type BenchResult,
 } from "../src/tools/compression-benchmark.ts";
+
+test("a compression export whose bytes sum to exactly 512 MiB is kept and one extra byte is refused", () => {
+  const cap = BENCH_EXPORT_FALLBACK_BYTES;
+  assert.equal(cap, 512 * 1024 * 1024);
+  assert.equal(fallbackExportTooLarge(0, cap, cap), false);
+  assert.equal(fallbackExportTooLarge(cap - 1, 1, cap), false);
+  assert.equal(fallbackExportTooLarge(cap, 1, cap), true);
+});
 
 test("compression benchmark: level lists accept commas, spaces and ranges within the codec range", () => {
   assert.deepEqual(parseLevels("gzip", "9, 1 6"), [1, 6, 9]);

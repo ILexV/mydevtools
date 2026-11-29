@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  ARCHIVE_MAX_PATH_DEPTH,
   ARCHIVE_MAX_SEGMENT_BYTES,
   TAR_MAX_META_BYTES,
   ArchiveError,
@@ -98,6 +99,16 @@ test("an archive path segment of exactly 255 bytes is kept and one extra byte is
   const over = `${atCap}y`;
   assert.equal(encoder.encode(over).byteLength, ARCHIVE_MAX_SEGMENT_BYTES + 1);
   assert.deepEqual(sanitizeEntryPath(over), { path: "", issue: "too-long" });
+});
+
+test("an archive path of exactly 64 segments is kept and one extra segment is too long", () => {
+  assert.equal(ARCHIVE_MAX_PATH_DEPTH, 64);
+  const atCap = Array.from({ length: ARCHIVE_MAX_PATH_DEPTH }, () => "d").join("/");
+  assert.equal(atCap.split("/").length, ARCHIVE_MAX_PATH_DEPTH);
+  assert.deepEqual(sanitizeEntryPath(atCap), { path: atCap, issue: null });
+  const over = Array.from({ length: ARCHIVE_MAX_PATH_DEPTH + 1 }, () => "d").join("/");
+  assert.equal(sanitizeEntryPath(over).issue, "too-long");
+  assert.equal(sanitizeEntryPath(over).path, "");
 });
 
 test("archive paths: duplicates get a numbered name, case-insensitively", () => {

@@ -138,6 +138,7 @@ const CONTROL_CHARS = /[\u0000-\u001f\u007f]/u;
  * characters and device names Windows refuses are replaced, which marks the entry renamed.
  * A segment of exactly 255 UTF-8 bytes is kept. One extra byte makes the name too long.
  * The count is one path segment, not the whole name.
+ * A path of exactly 64 segments is kept. One extra segment makes the name too long.
  */
 export function sanitizeEntryPath(raw: string): { path: string; issue: PathIssue | null } {
   if (CONTROL_CHARS.test(raw)) return { path: "", issue: "control" };

@@ -57,7 +57,10 @@ export function isHttpUrl(text: string): boolean {
 /** Longest side of a camera frame sent to the decoder (keeps rxing fast). */
 export const CAMERA_FRAME_MAX = 1024;
 
-/** Downscaled frame size: longest side ≤ `max`, aspect kept, never upscaled; null if unknown. */
+/**
+ * Downscaled frame size: longest side ≤ `max`, aspect kept, never upscaled; null if unknown.
+ * A longest side of exactly 1024 stays. One extra pixel on that side is scaled down to 1024.
+ */
 export function cameraFrameSize(width: number, height: number, max = CAMERA_FRAME_MAX): { width: number; height: number } | null {
   if (!(width > 0 && height > 0)) return null;
   const k = Math.min(1, max / Math.max(width, height));

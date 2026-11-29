@@ -7,6 +7,8 @@ import {
   FILE_DIFF_CHUNK_BYTES,
   FILE_DIFF_EXPORT_FALLBACK_BYTES,
   FILE_DIFF_MAX_CONTEXT,
+  FILE_DIFF_MAX_PAGE_ROWS,
+  clampFileDiffPageRows,
   FILE_DIFF_CHECKPOINT_LINES,
   FILE_DIFF_PREVIEW_CHARS,
   LineCursor,
@@ -21,6 +23,15 @@ import {
   type FileDiffTextOptions,
   type LineIndex,
 } from "../src/tools/large-file-diff.ts";
+
+test("a file diff page of exactly 500 rows is kept and one more is clamped", () => {
+  assert.equal(FILE_DIFF_MAX_PAGE_ROWS, 500);
+  assert.equal(clampFileDiffPageRows(FILE_DIFF_MAX_PAGE_ROWS), FILE_DIFF_MAX_PAGE_ROWS);
+  assert.equal(clampFileDiffPageRows(FILE_DIFF_MAX_PAGE_ROWS + 1), FILE_DIFF_MAX_PAGE_ROWS);
+  assert.equal(clampFileDiffPageRows(0), 0);
+  assert.equal(clampFileDiffPageRows(-1), 0);
+  assert.equal(clampFileDiffPageRows(10.9), 10.9);
+});
 
 test("a file diff export whose bytes sum to exactly 512 MiB is kept and one extra byte is refused", () => {
   const cap = FILE_DIFF_EXPORT_FALLBACK_BYTES;

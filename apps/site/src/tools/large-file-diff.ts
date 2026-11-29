@@ -32,6 +32,18 @@ export const FILE_DIFF_MAX_EXPORT_LINE_BYTES = 16 * 1024 * 1024;
  */
 export const FILE_DIFF_EXPORT_FALLBACK_BYTES = 512 * 1024 * 1024;
 export const FILE_DIFF_MAX_CONTEXT = 20;
+/**
+ * Rows asked from one file-diff table page.
+ * Exactly 500 rows are kept. One more is clamped to 500.
+ * A fractional count below the cap is kept. Zero is kept. A negative count becomes zero.
+ * The start index is passed through. The files are not read here.
+ */
+export const FILE_DIFF_MAX_PAGE_ROWS = 500;
+
+/** One file-diff table page. Exactly 500 rows are kept. One more is clamped to 500. */
+export function clampFileDiffPageRows(count: number): number {
+  return Math.max(0, Math.min(FILE_DIFF_MAX_PAGE_ROWS, count));
+}
 
 /**
  * Context lines around a diff hunk. Exactly 20 is kept. One more is clamped to 20.

@@ -13,6 +13,7 @@ import {
   FileDiffError,
   LineCursor,
   clampDiffContext,
+  clampFileDiffPageRows,
   clipLine,
   compareBinary,
   diffLineHashes,
@@ -59,7 +60,6 @@ interface BinarySession {
 type Session = TextSession | BinarySession;
 
 const HEAD_BYTES = 8192;
-const MAX_ROWS = 500;
 /** Bytes read for one table line before clipping; enough for the preview in any encoding. */
 const ROW_LINE_BYTES = 8192;
 const EXPORT_CHUNK_BYTES = 1024 * 1024;
@@ -364,7 +364,7 @@ async function handle(id: number, request: FileDiffRequest): Promise<void> {
       }
       case "rows": {
         const current = requireSession(request.sessionId);
-        const count = Math.max(0, Math.min(MAX_ROWS, request.count));
+        const count = clampFileDiffPageRows(request.count);
         result = current.mode === "text"
           ? { kind: "rows", sessionId: current.id, start: request.start, text: await textRows(current, request.start, count) }
           : { kind: "rows", sessionId: current.id, start: request.start, binary: await binaryRows(current, request.start, count) };

@@ -11,6 +11,14 @@ import {
 
 const strip = (u: string) => u.replace(/^urn:uuid:|[{}-]/gi, "").toLowerCase();
 
+test("a uuid batch of exactly 100 is kept and one more is clamped", () => {
+  assert.equal(MAX_BATCH, 100);
+  assert.equal(generateBatch("v4", "plain", "lower", MAX_BATCH).length, MAX_BATCH);
+  assert.equal(generateBatch("v4", "plain", "lower", MAX_BATCH + 1).length, MAX_BATCH);
+  assert.equal(generateBatch("v4", "plain", "lower", 0).length, 1);
+  assert.equal(generateBatch("v4", "plain", "lower", Number.NaN).length, 1);
+});
+
 test("v4: canonical format, version nibble 4, variant 10xx", () => {
   for (let i = 0; i < 500; i++) {
     const u = generateUuid("v4", "hyphenated", "lower");

@@ -7,10 +7,10 @@ import {
   CSV_CHUNK_BYTES,
   CSV_FILTER_CHECKPOINT_STRIDE,
   CSV_MAX_FIELD_BYTES,
-  CSV_MAX_RANGE_ROWS,
   CSV_MAX_RECORDS,
   CsvByteParser,
   CsvParserError,
+  csvRangeOutOfRange,
   csvRecordMatchesPrepared,
   decodeCsvSample,
   detectCsvDelimiter,
@@ -396,7 +396,7 @@ async function aggregateSession(id: number, current: CsvSession, request: Extrac
 
 function readGroups(current: CsvSession, start: number, count: number): CsvExplorerSuccess {
   if (!current.aggregate) throw new CsvParserError("session-missing", "No group result");
-  if (!Number.isInteger(start) || start < 0 || !Number.isInteger(count) || count < 0 || count > CSV_MAX_RANGE_ROWS) {
+  if (csvRangeOutOfRange(start, count)) {
     throw new CsvParserError("record-too-large", "The requested table range is invalid");
   }
   const rows = current.aggregate.rows.slice(start, start + count)
@@ -503,7 +503,7 @@ async function filterSession(id: number, request: Extract<CsvExplorerRequest, { 
 
 async function readRows(current: CsvSession, start: number, count: number, columns: readonly number[], truncateCells = true): Promise<string[][]> {
   validateColumns(current, columns);
-  if (!Number.isInteger(start) || start < 0 || !Number.isInteger(count) || count < 0 || count > CSV_MAX_RANGE_ROWS) {
+  if (csvRangeOutOfRange(start, count)) {
     throw new CsvParserError("record-too-large", "The requested table range is invalid");
   }
   if (count === 0 || start >= current.rowCount) return [];

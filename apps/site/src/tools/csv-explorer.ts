@@ -8,6 +8,14 @@ export const CSV_FILTER_CHECKPOINT_STRIDE = 256;
 export const CSV_MAX_EXPORT_BYTES = 512 * 1024 * 1024;
 export const CSV_MAX_RANGE_ROWS = 250;
 
+/**
+ * A table page asks for too many rows, or the start or the count is not a whole number.
+ * A page of exactly 250 rows is accepted. One more row is refused. Zero rows are accepted.
+ */
+export function csvRangeOutOfRange(start: number, count: number): boolean {
+  return !Number.isInteger(start) || start < 0 || !Number.isInteger(count) || count < 0 || count > CSV_MAX_RANGE_ROWS;
+}
+
 export type CsvEncoding = "utf-8" | "utf-16le" | "utf-16be" | "latin1";
 export type CsvDelimiter = "," | ";" | "\t" | "|";
 export type CsvFilterOperator = "contains" | "equals" | "gt" | "gte" | "lt" | "lte";

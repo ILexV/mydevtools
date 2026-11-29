@@ -8,6 +8,7 @@ import {
   moveItem,
   classifyPdfError,
   countExtractedPages,
+  PDF_PREVIEW_CHARS,
   previewText,
 } from "../src/tools/pdf-files.ts";
 
@@ -63,6 +64,28 @@ test("countExtractedPages: pages joined by a blank line, empty pages count", () 
   assert.equal(countExtractedPages("A\n\nB"), 2);
   assert.equal(countExtractedPages("A\n\n\n\nB"), 3);
   assert.equal(countExtractedPages("A\n\n\nB"), 2);
+});
+
+test("pdf preview of exactly 2000 characters is shown whole and one extra character is cut", () => {
+  assert.equal(PDF_PREVIEW_CHARS, 2000);
+  const atCap = `${"x".repeat(PDF_PREVIEW_CHARS - 2)}😀`;
+  assert.equal(atCap.length, PDF_PREVIEW_CHARS);
+  const whole = previewText(atCap);
+  assert.equal(whole.truncated, false);
+  assert.equal(whole.text.length, PDF_PREVIEW_CHARS);
+  assert.equal(whole.text.endsWith("😀"), true);
+
+  const ascii = previewText("y".repeat(PDF_PREVIEW_CHARS + 1));
+  assert.equal(ascii.truncated, true);
+  assert.equal(ascii.text.length, PDF_PREVIEW_CHARS);
+
+  const over = `${"x".repeat(PDF_PREVIEW_CHARS - 1)}😀`;
+  assert.equal(over.length, PDF_PREVIEW_CHARS + 1);
+  const cut = previewText(over);
+  assert.equal(cut.truncated, true);
+  assert.equal(cut.text.length, PDF_PREVIEW_CHARS - 1);
+  assert.equal(cut.text.endsWith("x"), true);
+  assert.equal(cut.text.includes("😀"), false);
 });
 
 test("previewText: limit, truncated flag, no split surrogate pair", () => {

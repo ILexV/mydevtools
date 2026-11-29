@@ -2,8 +2,9 @@
  * Pure helpers shared by the PDF tools (pdf-compressor, pdf-merger,
  * pdf-to-text): PDF file acceptance, output file names, savings %, list
  * reordering, and mapping pdf-WASM error messages to localized error kinds
- * (encrypted / invalid-or-corrupted PDF). No DOM access — unit-tested in
- * `test/pdf-files.test.ts`.
+ * (encrypted / invalid-or-corrupted PDF). The pdf-to-text preview keeps
+ * 2000 characters and cuts one more without splitting a surrogate pair.
+ * No DOM access — unit-tested in `test/pdf-files.test.ts`.
  */
 
 /** Accept by MIME type or `.pdf` extension (legacy acceptance filter). */
@@ -71,11 +72,15 @@ export function countExtractedPages(text: string): number {
   return text.split("\n\n").length;
 }
 
+/** Characters kept in the pdf-to-text preview. One more is cut, and a surrogate pair on the cut stays whole. */
+export const PDF_PREVIEW_CHARS = 2000;
+
 /**
  * Preview slice for the pdf-to-text result textarea: at most `limit` UTF-16
  * units, never cutting a surrogate pair; `truncated` when text was dropped.
+ * A text of exactly the limit is still shown whole.
  */
-export function previewText(text: string, limit = 2000): { text: string; truncated: boolean } {
+export function previewText(text: string, limit = PDF_PREVIEW_CHARS): { text: string; truncated: boolean } {
   if (text.length <= limit) return { text, truncated: false };
   let end = limit;
   const code = text.charCodeAt(end - 1);

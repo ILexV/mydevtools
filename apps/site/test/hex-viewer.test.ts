@@ -10,6 +10,7 @@ import {
   HEX_ENTROPY_MAX_BLOCKS,
   HEX_EXPORT_MAX_BYTES,
   HEX_MAX_NEEDLE_BYTES,
+  HEX_SEARCH_CHUNK_BYTES,
   HexViewerError,
   describeProbe,
   entropyBlocks,
@@ -119,6 +120,24 @@ test("searchBytes finds a needle that crosses a chunk boundary once", async () =
   const absent = await searchBytes(data.length, bytes([7, 7, 7]), reader(data), { chunkBytes: 8 });
   assert.deepEqual(absent.offsets, []);
   assert.equal(absent.capped, false);
+});
+
+test("searchBytes finds a needle that crosses the default 1 MiB read once", async () => {
+  const chunk = HEX_SEARCH_CHUNK_BYTES;
+  assert.equal(chunk, 1024 * 1024);
+  const needle = bytes([0xe2, 0x98, 0x83]);
+  const data = new Uint8Array(chunk + 4);
+  const places = [chunk - 6, chunk - 2, chunk + 1];
+  for (const at of places) data.set(needle, at);
+  const reads: Array<[number, number]> = [];
+  const hit = await searchBytes(data.length, needle, (start, end) => {
+    reads.push([start, end]);
+    return data.subarray(start, end);
+  });
+  assert.deepEqual(reads[0], [0, chunk]);
+  assert.equal(reads[1]?.[0], chunk);
+  assert.deepEqual(hit.offsets, places);
+  assert.equal(hit.capped, false);
 });
 
 test("entropy is 0 for zeros, 8 for a uniform byte, and samples large files", async () => {

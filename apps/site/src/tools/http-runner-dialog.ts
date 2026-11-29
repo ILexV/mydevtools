@@ -2,7 +2,7 @@ import { formatBytes } from "@/lib/format";
 import { bindDialogClose } from "@/tools/http-scope-dialogs";
 import type { RunDeps } from "@/tools/http-run";
 import {
-  parseRunnerData, runCollection, RunnerDataError, runnerRequests, RUNNER_MAX_ITERATIONS, type RunnerStep, type RunnerSummary,
+  parseRunnerData, runCollection, RunnerDataError, runnerDataFileTooLarge, runnerRequests, RUNNER_MAX_ITERATIONS, type RunnerStep, type RunnerSummary,
 } from "@/tools/http-runner";
 import { folderChain } from "@/tools/http-variables";
 import type { HttpSavedRequest, HttpWorkspace } from "@/tools/http-workspace";
@@ -30,8 +30,6 @@ export interface RunnerStrings {
   ScriptTest: string;
   UntitledRequest: string;
 }
-
-const DATA_LIMIT = 5 * 1024 * 1024;
 
 /**
  * Collection Runner window: pick requests, iterations, delay and a data file,
@@ -109,7 +107,7 @@ export function bindRunnerDialog(dialog: HTMLDialogElement, options: {
     if (!file) return;
     showError(null);
     try {
-      if (file.size > DATA_LIMIT) throw new RunnerDataError("rows");
+      if (runnerDataFileTooLarge(file.size)) throw new RunnerDataError("rows");
       data = parseRunnerData(await file.text(), file.name);
       showData(file.name);
     } catch (failure) {

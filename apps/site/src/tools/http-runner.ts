@@ -10,6 +10,18 @@ import type { HttpSavedRequest, HttpWorkspace } from "./http-workspace.ts";
  */
 export const RUNNER_MAX_ITERATIONS = 1000;
 export const RUNNER_MAX_ROWS = 10_000;
+
+/** A collection-runner data file stays at or under 5 MiB. A larger file is not a row list. */
+export const RUNNER_DATA_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * A runner data file one byte over 5 MiB is refused before the file is read.
+ * A file of exactly the cap is still parsed. Zero bytes are not this error.
+ */
+export function runnerDataFileTooLarge(fileSize: number): boolean {
+  return fileSize > RUNNER_DATA_MAX_BYTES;
+}
+
 /** Steps per iteration before a `setNextRequest` loop is cut off. */
 const MAX_STEPS_FACTOR = 50;
 

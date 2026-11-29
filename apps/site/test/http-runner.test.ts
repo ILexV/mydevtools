@@ -2,8 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runHttpScripts } from "../src/tools/http-script-runtime.ts";
 import type { RunDeps } from "../src/tools/http-run.ts";
-import { parseRunnerData, runCollection, RunnerDataError, runnerRequests, type RunnerStep } from "../src/tools/http-runner.ts";
+import { parseRunnerData, runCollection, RunnerDataError, RUNNER_DATA_MAX_BYTES, runnerDataFileTooLarge, runnerRequests, type RunnerStep } from "../src/tools/http-runner.ts";
 import type { HttpSavedRequest, HttpWorkspace } from "../src/tools/http-workspace.ts";
+
+test("a runner data file of exactly 5 MiB is parsed and one extra byte is refused", () => {
+  assert.equal(RUNNER_DATA_MAX_BYTES, 5 * 1024 * 1024);
+  assert.equal(runnerDataFileTooLarge(0), false);
+  assert.equal(runnerDataFileTooLarge(RUNNER_DATA_MAX_BYTES), false);
+  assert.equal(runnerDataFileTooLarge(RUNNER_DATA_MAX_BYTES + 1), true);
+});
 
 const request = (id: string, folderId: string | null, extra: Partial<HttpSavedRequest> = {}): HttpSavedRequest => ({
   id, folderId, name: id, method: "GET", url: `https://api.test/${id}`, params: [], headers: [], body: "", bodyFormat: "text",

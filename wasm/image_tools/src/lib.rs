@@ -407,6 +407,24 @@ mod tests {
         assert!(resize_image(&src, MAX_DIMENSION, 1, "png").is_ok());
     }
 
+    /// Resize accepts exactly 64 megapixels and rejects one pixel more.
+    ///
+    /// 8192×8192 is `MAX_PIXELS`, and each side is under the 16384 side cap, so
+    /// the extra pixel fails the product. The check runs before a bitmap is
+    /// allocated. Input decode has no separate pixel cap.
+    #[test]
+    fn resize_accepts_exactly_64_megapixels() {
+        assert_eq!(8192u64 * 8192, MAX_PIXELS);
+        assert!(8193 < MAX_DIMENSION);
+        assert!(validate_dimensions(8192, 8192).is_ok());
+        assert!(validate_dimensions(8192, 8191).is_ok());
+        for (width, height) in [(8192u32, 8193u32), (8193, 8192)] {
+            let err = validate_dimensions(width, height).unwrap_err();
+            assert!(err.contains("too large"), "{width}x{height}: {err}");
+            assert!(err.contains(&width.to_string()) && err.contains(&height.to_string()), "{err}");
+        }
+    }
+
     #[test]
     fn tga_input_is_decoded_despite_missing_magic() {
         let tga = convert_image(&rgba_png(40, 30, 255), "tga", 90).unwrap();

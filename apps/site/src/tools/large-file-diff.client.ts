@@ -9,7 +9,7 @@ import { bindDropzone, setDropzoneHasFile, syncEmptyState } from "@/scripts/tool
 import { saveWorkerStreamedFile, StreamSaveError } from "@/scripts/stream-save";
 import { localizeResourceError, localizeResourceLimit } from "@/scripts/wasm/worker-protocol";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
-import { clampDiffContext, formatHexOffset, type WhitespaceMode } from "@/tools/large-file-diff";
+import { clampDiffContext, FILE_DIFF_EXPORT_FALLBACK_BYTES, formatHexOffset, type WhitespaceMode } from "@/tools/large-file-diff";
 import type { FileDiffCompareResult, FileDiffMode, FileDiffSideSummary } from "@/tools/large-file-diff-protocol";
 import { createFileDiffWorker, type FileDiffWorkerClient } from "@/tools/large-file-diff-worker-client";
 
@@ -77,8 +77,6 @@ const ERROR_MESSAGES: Readonly<Record<string, true>> = {
   unknown: true,
 };
 
-/** Fallback cap when the browser has no native save picker. */
-const FALLBACK_MAX_BYTES = 512 * 1024 * 1024;
 const MARKS = ["", " ", "−", "+"];
 const ROW_CLASSES = ["fd-row-header", undefined, "fd-row-removed", "fd-row-added"];
 
@@ -505,7 +503,7 @@ function init(): void {
         suggestedName: `${stem(fileA?.name ?? "a")}-vs-${stem(fileB?.name ?? "b")}.${text ? "diff" : "csv"}`,
         mimeType: text ? "text/x-diff;charset=utf-8" : "text/csv;charset=utf-8",
         extensions: [text ? "diff" : "csv"],
-        fallbackMaxBytes: FALLBACK_MAX_BYTES,
+        fallbackMaxBytes: FILE_DIFF_EXPORT_FALLBACK_BYTES,
         signal: controller.signal,
       }, (stream, workerSignal) => api.exportReport(sessionId, stream, workerSignal, (info) => updateProgress(info, true)));
       if (token !== generation) return;

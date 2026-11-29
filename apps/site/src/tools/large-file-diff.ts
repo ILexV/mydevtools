@@ -25,6 +25,12 @@ export const FILE_DIFF_RANGE_PREVIEW_BYTES = 16;
 export const FILE_DIFF_PREVIEW_CHARS = 2000;
 /** A line longer than this cannot be exported. */
 export const FILE_DIFF_MAX_EXPORT_LINE_BYTES = 16 * 1024 * 1024;
+/**
+ * In-memory fallback for a streamed file-diff export.
+ * A sum equal to 512 MiB is kept. One extra byte is refused.
+ * This is not the 16 MiB cap on one exported line.
+ */
+export const FILE_DIFF_EXPORT_FALLBACK_BYTES = 512 * 1024 * 1024;
 export const FILE_DIFF_MAX_CONTEXT = 20;
 
 /**

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fallbackExportTooLarge } from "../src/scripts/stream-save.ts";
 import {
   DiffLayout,
   DiffRowKind,
   FILE_DIFF_CHUNK_BYTES,
+  FILE_DIFF_EXPORT_FALLBACK_BYTES,
   FILE_DIFF_MAX_CONTEXT,
   FILE_DIFF_CHECKPOINT_LINES,
   FILE_DIFF_PREVIEW_CHARS,
@@ -19,6 +21,14 @@ import {
   type FileDiffTextOptions,
   type LineIndex,
 } from "../src/tools/large-file-diff.ts";
+
+test("a file diff export whose bytes sum to exactly 512 MiB is kept and one extra byte is refused", () => {
+  const cap = FILE_DIFF_EXPORT_FALLBACK_BYTES;
+  assert.equal(cap, 512 * 1024 * 1024);
+  assert.equal(fallbackExportTooLarge(0, cap, cap), false);
+  assert.equal(fallbackExportTooLarge(cap - 1, 1, cap), false);
+  assert.equal(fallbackExportTooLarge(cap, 1, cap), true);
+});
 
 test("diff context of exactly 20 lines is kept and one more line is clamped", () => {
   assert.equal(FILE_DIFF_MAX_CONTEXT, 20);

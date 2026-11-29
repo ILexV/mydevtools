@@ -15,6 +15,12 @@ export const ARCHIVE_BOMB_MIN_BYTES = 64 * 1024 * 1024;
 /** Total bytes one extraction or one listing pass may produce. */
 export const ARCHIVE_MAX_OUTPUT_BYTES = 64 * 1024 ** 3;
 /**
+ * In-memory fallback for a streamed archive extract or a new archive.
+ * A sum equal to 512 MiB is kept. One extra byte is refused.
+ * This is not the 256 MiB directory cap or the 64 GiB extraction cap.
+ */
+export const ARCHIVE_EXPORT_FALLBACK_BYTES = 512 * 1024 * 1024;
+/**
  * Longest GNU long name or pax header accepted.
  * A header of exactly 1 MiB is kept. One extra byte is refused before that body is stored.
  */

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fallbackExportTooLarge } from "../src/scripts/stream-save.ts";
 import {
+  ARCHIVE_EXPORT_FALLBACK_BYTES,
   ARCHIVE_MAX_PATH_DEPTH,
   ARCHIVE_MAX_SEGMENT_BYTES,
   TAR_MAX_META_BYTES,
@@ -24,6 +26,14 @@ import {
   type ArchiveEntry,
   type ZipWriteEntry,
 } from "../src/tools/archive-format.ts";
+
+test("an archive export whose bytes sum to exactly 512 MiB is kept and one extra byte is refused", () => {
+  const cap = ARCHIVE_EXPORT_FALLBACK_BYTES;
+  assert.equal(cap, 512 * 1024 * 1024);
+  assert.equal(fallbackExportTooLarge(0, cap, cap), false);
+  assert.equal(fallbackExportTooLarge(cap - 1, 1, cap), false);
+  assert.equal(fallbackExportTooLarge(cap, 1, cap), true);
+});
 
 const encoder = new TextEncoder();
 const reader = (bytes: Uint8Array) => async (offset: number, length: number) => bytes.subarray(offset, offset + length);

@@ -9,14 +9,12 @@ import { bindDropzone, engineLost, forgetEngine, separateWasmLoad, setDropzoneHa
 import { saveWorkerStreamedFile, StreamSaveError } from "@/scripts/stream-save";
 import { localizeResourceError, localizeResourceLimit } from "@/scripts/wasm/worker-protocol";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
-import { ZIP_METHOD_NAMES } from "@/tools/archive-format";
+import { ARCHIVE_EXPORT_FALLBACK_BYTES, ZIP_METHOD_NAMES } from "@/tools/archive-format";
 import type { ArchiveCreateFormat, ArchiveRow, ArchiveSummary, ExtractSummary, ExtractTarget, SelectionSummary } from "@/tools/archive-explorer-protocol";
 import { createArchiveWorker, type ArchiveWorkerClient } from "@/tools/archive-explorer-worker-client";
 
 type Strings = Record<string, string> & { Lang: string };
 
-/** Fallback cap when the browser has no native save picker. */
-const FALLBACK_MAX_BYTES = 512 * 1024 * 1024;
 const CREATE_LEVELS: Readonly<Record<ArchiveCreateFormat, [number, number, number]>> = {
   zip: [0, 9, 6],
   tar: [0, 0, 0],
@@ -501,7 +499,7 @@ function init(): void {
           suggestedName: target === "file" ? selectedName || "file" : `${stem}-selected.zip`,
           mimeType: target === "file" ? "application/octet-stream" : "application/zip",
           extensions: target === "file" ? undefined : ["zip"],
-          fallbackMaxBytes: FALLBACK_MAX_BYTES,
+          fallbackMaxBytes: ARCHIVE_EXPORT_FALLBACK_BYTES,
           signal: controller.signal,
         }, (stream, workerSignal) => api.extract(sessionId, target, { stream }, workerSignal, onExtractProgress, split.onModuleReady));
         result = saved.value;
@@ -589,7 +587,7 @@ function init(): void {
         suggestedName: `${stem}.${formatValue}`,
         mimeType: formatValue === "zip" ? "application/zip" : formatValue === "tar" ? "application/x-tar" : formatValue === "tar.gz" ? "application/gzip" : "application/zstd",
         extensions: [formatValue.split(".").pop()!],
-        fallbackMaxBytes: FALLBACK_MAX_BYTES,
+        fallbackMaxBytes: ARCHIVE_EXPORT_FALLBACK_BYTES,
         signal: controller.signal,
       }, (stream, workerSignal) => api.create(createFiles.map((item) => item.file), createFiles.map((item) => item.path), formatValue, level, stream, workerSignal, (info) => {
         split.onModuleReady();

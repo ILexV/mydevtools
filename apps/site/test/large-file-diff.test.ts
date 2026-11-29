@@ -8,11 +8,13 @@ import {
   FILE_DIFF_EXPORT_FALLBACK_BYTES,
   FILE_DIFF_MAX_EXPORT_LINE_BYTES,
   FILE_DIFF_MAX_LINES,
+  FILE_DIFF_MAX_RANGES,
   FILE_DIFF_MAX_CONTEXT,
   FILE_DIFF_MAX_PAGE_ROWS,
   clampFileDiffPageRows,
   fileDiffLineRemainderTruncated,
   fileDiffTooManyLines,
+  fileDiffRangeStored,
   FILE_DIFF_CHECKPOINT_LINES,
   FILE_DIFF_PREVIEW_CHARS,
   LineCursor,
@@ -42,6 +44,13 @@ test("a file diff keeps exactly 10000000 lines and refuses one more", () => {
   assert.equal(fileDiffTooManyLines(FILE_DIFF_MAX_LINES - 1), false);
   assert.equal(fileDiffTooManyLines(FILE_DIFF_MAX_LINES), true);
   assert.equal(fileDiffTooManyLines(0), false);
+});
+
+test("a binary file diff stores exactly 100000 differing ranges and only counts one more", () => {
+  assert.equal(FILE_DIFF_MAX_RANGES, 100_000);
+  assert.equal(fileDiffRangeStored(FILE_DIFF_MAX_RANGES - 1), true);
+  assert.equal(fileDiffRangeStored(FILE_DIFF_MAX_RANGES), false);
+  assert.equal(fileDiffRangeStored(0), true);
 });
 
 test("a file-diff export line of exactly 16 MiB stays whole and one extra byte is truncated", () => {

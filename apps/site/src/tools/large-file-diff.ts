@@ -25,8 +25,13 @@ export function fileDiffTooManyLines(lines: number): boolean {
 }
 /** A byte offset is kept for every Nth line; reading line k scans at most N - 1 lines. */
 export const FILE_DIFF_CHECKPOINT_LINES = 256;
-/** Differing byte ranges kept for the table and the report. Later ranges are only counted. */
+/** Differing byte ranges stored for the table and the report. Exactly this many are kept. One more is only counted. */
 export const FILE_DIFF_MAX_RANGES = 100_000;
+
+/** True while another differing range still fits in the stored table. Exactly 100000 ranges are kept. One more is counted and left out of the table. */
+export function fileDiffRangeStored(kept: number, maxRanges = FILE_DIFF_MAX_RANGES): boolean {
+  return kept < maxRanges;
+}
 /** Bytes per side shown and exported for one binary range. */
 export const FILE_DIFF_RANGE_PREVIEW_BYTES = 16;
 /** Clipped line in the table. The export writes whole lines. */
@@ -1023,7 +1028,7 @@ export async function compareBinary(
   const close = (end: number) => {
     if (openStart < 0) return;
     rangeCount++;
-    if (kept < maxRanges) {
+    if (fileDiffRangeStored(kept, maxRanges)) {
       if (kept === offsets.length) {
         const capacity = Math.min(maxRanges, offsets.length * 2);
         const nextOffsets = new Float64Array(capacity);

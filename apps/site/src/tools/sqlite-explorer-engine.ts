@@ -12,6 +12,13 @@ export const SQLITE_LIMITS = {
 } as const;
 
 /**
+ * In-memory fallback for a streamed SQLite query export.
+ * A sum equal to 256 MiB is kept. One extra byte is refused.
+ * A database download uses the file size instead of this cap.
+ */
+export const SQLITE_EXPORT_FALLBACK_BYTES = 256 * 1024 * 1024;
+
+/**
  * Refuse a database before it is copied into WASM memory.
  * The worker applies the same check to `File.size`, so those bytes are not read.
  * A file exactly at the 512 MiB cap is still accepted.

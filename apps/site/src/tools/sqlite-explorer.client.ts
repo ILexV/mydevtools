@@ -8,6 +8,7 @@ import { bindDropzone, engineLost, forgetEngine, separateWasmLoad, setDropzoneHa
 import { classifyWorkerError } from "@/scripts/wasm/worker-protocol";
 import {
   quoteSqliteIdentifier,
+  SQLITE_EXPORT_FALLBACK_BYTES,
   SQLITE_LIMITS,
   type SqliteDatabaseInfo,
   type SqliteExportFormat,
@@ -571,7 +572,7 @@ function init(): void {
         suggestedName: `${name.replace(/[\\/:*?"<>|]+/gu, "_") || "result"}.${format}`,
         mimeType: SQLITE_EXPORT_MIME[format],
         extensions: [format],
-        fallbackMaxBytes: 256 * 1024 * 1024,
+        fallbackMaxBytes: SQLITE_EXPORT_FALLBACK_BYTES,
         signal: abort.signal,
       }, (port, signal) => worker.exportResult(format, port, signal, (info) => {
         detailedProgress = true;

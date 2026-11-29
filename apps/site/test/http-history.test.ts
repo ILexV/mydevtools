@@ -35,6 +35,29 @@ test("large raw and GraphQL bodies are left out and marked", () => {
   assert.equal(entry("h3", 1, { body: "small" }).request.body, "small");
 });
 
+test("a history body of exactly 64 KiB is kept and one extra character is dropped", () => {
+  assert.equal(HISTORY_MAX_BODY_CHARS, 64 * 1024);
+  const atCap = "x".repeat(HISTORY_MAX_BODY_CHARS);
+  const raw = entry("raw-cap", 1, { method: "POST", body: atCap });
+  assert.equal(raw.bodyDropped, undefined);
+  assert.equal(raw.request.body.length, HISTORY_MAX_BODY_CHARS);
+  const over = entry("raw-over", 1, { method: "POST", body: `${atCap}y` });
+  assert.equal(over.bodyDropped, true);
+  assert.equal(over.request.body, "");
+  const graphql = entry("gql-cap", 1, { bodyMode: "graphql", graphql: { query: atCap, variables: "" } });
+  assert.equal(graphql.bodyDropped, undefined);
+  assert.equal(graphql.request.graphql?.query.length, HISTORY_MAX_BODY_CHARS);
+  const split = entry("gql-split", 1, {
+    bodyMode: "graphql",
+    graphql: { query: "x".repeat(HISTORY_MAX_BODY_CHARS - 1), variables: "y" },
+  });
+  assert.equal(split.bodyDropped, undefined);
+  assert.equal((split.request.graphql?.query.length ?? 0) + (split.request.graphql?.variables.length ?? 0), HISTORY_MAX_BODY_CHARS);
+  const graphqlOver = entry("gql-over", 1, { bodyMode: "graphql", graphql: { query: atCap, variables: "y" } });
+  assert.equal(graphqlOver.bodyDropped, true);
+  assert.deepEqual(graphqlOver.request.graphql, { query: "", variables: "" });
+});
+
 test("entries go newest first, capped by count and by size", () => {
   let list: HttpHistoryEntry[] = [];
   for (let index = 0; index < HISTORY_MAX_ENTRIES + 5; index++) list = addHistoryEntry(list, entry(`h${index}`, index));

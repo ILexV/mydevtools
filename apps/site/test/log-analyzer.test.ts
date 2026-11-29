@@ -214,6 +214,21 @@ test("preset parsers cover Nginx access/error, .NET plaintext, JSONL and generic
   assert.equal(parseLogRecord("arbitrary text", 6, "jsonl").malformed, true);
 });
 
+test("a log filter of exactly 512 characters is kept and one more is refused", () => {
+  assert.equal(LOG_ANALYZER_LIMITS.maxFilterChars, 512);
+  const atCap = `${"x".repeat(LOG_ANALYZER_LIMITS.maxFilterChars - 1)}☃`;
+  assert.equal(atCap.length, LOG_ANALYZER_LIMITS.maxFilterChars);
+  const kept = validateLogFilter({ from: null, to: null, severities: [], source: atCap, correlationId: "", search: "" });
+  assert.equal(kept.source, atCap);
+  const both = validateLogFilter({ from: null, to: null, severities: [], source: "", correlationId: atCap, search: atCap });
+  assert.equal(both.correlationId, atCap);
+  assert.equal(both.search, atCap);
+  assert.throws(
+    () => validateLogFilter({ from: null, to: null, severities: [], source: "", correlationId: "", search: `${atCap}y` }),
+    (error) => error instanceof LogAnalyzerError && error.code === "filter-too-large",
+  );
+});
+
 test("filter and aggregate cardinality limits are explicit and bounded", () => {
   assert.throws(
     () => validateLogFilter({ from: null, to: null, severities: [], source: "x".repeat(513), correlationId: "", search: "" }),

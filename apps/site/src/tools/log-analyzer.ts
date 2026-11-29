@@ -338,6 +338,11 @@ export function parseLogRecord(raw: string, line: number, preset: ResolvedLogPre
   }
 }
 
+/**
+ * A source, correlation id, or search of exactly 512 characters is kept.
+ * One more character is refused. The count is JavaScript string length.
+ * A snowman counts as one character.
+ */
 export function validateLogFilter(filter: LogFilter): LogFilter {
   for (const value of [filter.source, filter.correlationId, filter.search]) {
     if (value.length > LOG_ANALYZER_LIMITS.maxFilterChars) {

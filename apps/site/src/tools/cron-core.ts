@@ -5,8 +5,9 @@
  * description (localized templates, Intl.PluralRules plural/ordinal forms,
  * Intl.ListFormat lists, clock times, workdays/weekends), next-run
  * calculation (day-by-day scan, Vixie cron day-of-month OR day-of-week rule)
- * and next-run date formatting. Pure module — no DOM; unit-tested in
- * `test/cron-core.test.ts`.
+ * and next-run date formatting. Exactly 6 explicit clock times stay listed;
+ * one more hour switches to a window or list phrase. Pure module — no DOM;
+ * unit-tested in `test/cron-core.test.ts`.
  */
 import { formatPlural, formatString, pluralSuffix } from "../lib/format.ts";
 
@@ -302,8 +303,13 @@ const PRESET_DESCRIPTION: Record<string, keyof CronStrings> = {
   "@reboot": "scheduleReboot",
 };
 
-/** Max explicit times ("at 09:00, 13:00 and 17:00") before switching to a window/list phrase. */
-const MAX_TIMES = 6;
+/** Explicit clock times ("at 09:00, 13:00 and 17:00") kept before the description switches to a window or list phrase. */
+export const CRON_MAX_EXPLICIT_TIMES = 6;
+
+/** Exactly 6 listed hours stay as clock times. One more hour switches the phrase. */
+export function explicitCronTimesFit(hourCount: number): boolean {
+  return hourCount <= CRON_MAX_EXPLICIT_TIMES;
+}
 
 const listFormatCache = new Map<string, Intl.ListFormat>();
 function joinList(lang: string, items: string[]): string {
@@ -370,7 +376,7 @@ function describeTime(str: CronStrings, s: CronSchedule, minuteRaw: string, hour
   const lastMinute = mins[mins.length - 1];
 
   // Single minute + a handful of hours → explicit clock times.
-  if (mins.length === 1 && hourStep === null && hours.length <= MAX_TIMES) {
+  if (mins.length === 1 && hourStep === null && explicitCronTimesFit(hours.length)) {
     const times = joinList(lang, hours.map((h) => hhmm(h, mins[0])));
     return formatString(allDays ? str.scheduleDailyAt : str.scheduleAtTimes, times);
   }

@@ -9,7 +9,8 @@ import type { HttpSavedRow, HttpWorkspace } from "./http-workspace.ts";
 export type VariableScope = Map<string, string>;
 
 const PLACEHOLDER = /\{\{([^{}]+)\}\}/g;
-const MAX_DEPTH = 8;
+/** Nested `{{name}}` substitutions. A chain of exactly this many variables is resolved. */
+export const VARIABLE_MAX_DEPTH = 8;
 
 function addRows(scope: VariableScope, rows: readonly HttpSavedRow[] | undefined): void {
   for (const row of rows ?? []) {
@@ -65,6 +66,7 @@ export interface ResolveOptions {
 /**
  * Replaces `{{name}}` with its value; a value may refer to other variables.
  * Unknown names and reference cycles stay literal and are reported in `unresolved`.
+ * A chain of exactly 8 variables is resolved. One more reference stays literal.
  */
 export function resolveVariables(text: string, scope: VariableScope, options: ResolveOptions = {}): string {
   const now = options.now ?? (() => new Date());
@@ -75,7 +77,7 @@ export function resolveVariables(text: string, scope: VariableScope, options: Re
       const dynamic = name.startsWith("$") ? dynamicValue(name, now) : null;
       if (dynamic !== null) return dynamic;
       const value = scope.get(name);
-      if (value === undefined || depth >= MAX_DEPTH || stack.includes(name)) {
+      if (value === undefined || depth >= VARIABLE_MAX_DEPTH || stack.includes(name)) {
         options.unresolved?.add(name);
         return match;
       }

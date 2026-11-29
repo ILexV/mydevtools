@@ -17,6 +17,7 @@ import {
   collectVariables,
   encodeQueryComponent,
   resolveVariables,
+  VARIABLE_MAX_DEPTH,
   variableNames,
 } from "../src/tools/http-variables.ts";
 import { isHttpWorkspace, parseHttpWorkspace, type HttpSavedRequest, type HttpWorkspace } from "../src/tools/http-workspace.ts";
@@ -74,6 +75,24 @@ test("variables resolve nested values and leave unknowns, cycles and secrets lit
   assert.match(resolveVariables("{{$guid}}", scope), /^[0-9a-f-]{36}$/);
   assert.deepEqual(variableNames("{{a}} {{secret:x}} {{ a }} {{b}}"), ["a", "b"]);
   assert.equal(encodeQueryComponent("a b&{{token}}"), "a%20b%26{{token}}");
+});
+
+test("a variable chain of exactly 8 steps is resolved and one more step stays literal", () => {
+  assert.equal(VARIABLE_MAX_DEPTH, 8);
+  const chain = (steps: number) => {
+    const scope = new Map<string, string>();
+    for (let index = 1; index < steps; index++) scope.set(`v${index}`, `{{v${index + 1}}}`);
+    scope.set(`v${steps}`, "☃");
+    return scope;
+  };
+  const resolved = new Set<string>();
+  assert.equal(resolveVariables("{{v1}}", chain(VARIABLE_MAX_DEPTH), { unresolved: resolved }), "☃");
+  assert.equal(resolved.size, 0);
+
+  const unresolved = new Set<string>();
+  const over = resolveVariables("{{v1}}", chain(VARIABLE_MAX_DEPTH + 1), { unresolved });
+  assert.equal(over, `{{v${VARIABLE_MAX_DEPTH + 1}}}`);
+  assert.deepEqual([...unresolved], [`v${VARIABLE_MAX_DEPTH + 1}`]);
 });
 
 test("auth is inherited from the nearest folder that sets one", () => {

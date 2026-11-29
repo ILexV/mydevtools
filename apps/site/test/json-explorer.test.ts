@@ -209,6 +209,24 @@ test("a discovered JSON column name of exactly 255 characters is kept and one mo
   assert.equal(overState.truncated, true);
 });
 
+test("exactly 100 discovered JSON columns are kept and one more name is left out", () => {
+  assert.equal(JSON_EXPLORER_LIMITS.detectedColumns, 100);
+  const columns: Record<string, number> = {};
+  for (let index = 0; index < JSON_EXPLORER_LIMITS.detectedColumns; index++) columns[`c${index}`] = index;
+  const found = new Set<string>();
+  const state = { truncated: false, retainedChars: 0 };
+  addDiscoveredColumns(parseJsonLossless(JSON.stringify(columns)), found, state);
+  assert.equal(found.size, JSON_EXPLORER_LIMITS.detectedColumns);
+  assert.equal(state.truncated, false);
+
+  const overFound = new Set<string>();
+  const overState = { truncated: false, retainedChars: 0 };
+  addDiscoveredColumns(parseJsonLossless(JSON.stringify({ ...columns, extra: 1 })), overFound, overState);
+  assert.equal(overFound.size, JSON_EXPLORER_LIMITS.detectedColumns);
+  assert.equal(overFound.has("/extra"), false);
+  assert.equal(overState.truncated, true);
+});
+
 test("discovered JSON column names of exactly 16 KiB are kept and one more name is left out", () => {
   assert.equal(JSON_EXPLORER_LIMITS.detectedColumnTotalChars, 16 * 1024);
   const names = JSON_EXPLORER_LIMITS.detectedColumnTotalChars / JSON_EXPLORER_LIMITS.detectedColumnNameChars;

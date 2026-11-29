@@ -25,6 +25,7 @@ import {
   PARQUET_MAX_READ_ROWS,
   ParquetExplorerError,
   assertExportableValue,
+  clipParquetMeta,
   buildCsvLine,
   buildJsonlLine,
   formatParquetCell,
@@ -130,11 +131,6 @@ function fieldType(element: SchemaElement): ParquetFieldType {
   };
 }
 
-function clipMeta(value: string | undefined): string {
-  if (!value) return "";
-  return value.length > 200 ? `${value.slice(0, 200)}…` : value;
-}
-
 async function readMagic(file: AsyncBuffer): Promise<void> {
   if (file.byteLength === 0) throw new ParquetExplorerError("empty", "The file is empty");
   if (file.byteLength < 12) throw new ParquetExplorerError("invalid", "The file is not Parquet");
@@ -228,13 +224,13 @@ export async function openParquetSource(file: AsyncBuffer): Promise<{ summary: P
     rowGroupBytes,
     rowGroups,
     rowGroupsTruncated: metadata.row_groups.length > PARQUET_MAX_LISTED_ROW_GROUPS,
-    createdBy: metadata.created_by ? clipMeta(metadata.created_by) : null,
+    createdBy: metadata.created_by ? clipParquetMeta(metadata.created_by) : null,
     version: metadata.version,
     duplicateColumnCount: duplicateCount,
     fileSize: file.byteLength,
     metadata: pairs.slice(0, PARQUET_MAX_METADATA_PAIRS).map((pair) => ({
-      key: clipMeta(pair.key),
-      value: clipMeta(pair.value),
+      key: clipParquetMeta(pair.key),
+      value: clipParquetMeta(pair.value),
     })),
     metadataTruncated: pairs.length > PARQUET_MAX_METADATA_PAIRS,
   };

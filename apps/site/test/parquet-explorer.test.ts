@@ -9,7 +9,9 @@ import {
   hasParquetMagic,
   PARQUET_MAX_CELL_CHARS,
   PARQUET_MAX_COLUMNS,
+  PARQUET_META_CHARS,
   ParquetExplorerError,
+  clipParquetMeta,
   parquetJsonValue,
   parquetTypeLabel,
   uniqueColumnLabels,
@@ -62,6 +64,29 @@ test("parquet cell text keeps int64 spelling, timestamps, nulls and hex", () => 
   const clipped = formatParquetCell("abcdef", 3);
   assert.equal(clipped.truncated, true);
   assert.equal(clipped.text, "abc…");
+});
+
+test("parquet metadata of exactly 200 characters is shown and one more is cut", () => {
+  assert.equal(PARQUET_META_CHARS, 200);
+  const atCap = `${"x".repeat(PARQUET_META_CHARS - 1)}☃`;
+  assert.equal(atCap.length, PARQUET_META_CHARS);
+  assert.equal(clipParquetMeta(atCap), atCap);
+  assert.equal(clipParquetMeta(""), "");
+  assert.equal(clipParquetMeta(undefined), "");
+
+  const over = `${"x".repeat(PARQUET_META_CHARS)}☃`;
+  const cut = clipParquetMeta(over);
+  assert.equal(cut.length, PARQUET_META_CHARS + 1);
+  assert.equal(cut.endsWith("…"), true);
+  assert.equal(cut.includes("☃"), false);
+
+  const split = `${"x".repeat(PARQUET_META_CHARS - 1)}😀`;
+  assert.equal(split.length, PARQUET_META_CHARS + 1);
+  const splitCut = clipParquetMeta(split);
+  assert.equal(splitCut.length, PARQUET_META_CHARS + 1);
+  assert.equal(splitCut.charCodeAt(PARQUET_META_CHARS - 1), 0xd83d);
+  assert.equal(splitCut.includes("\uDE00"), false);
+  assert.equal(splitCut.endsWith("…"), true);
 });
 
 test("a parquet cell of exactly 1 MiB is exported and one extra character is refused", () => {

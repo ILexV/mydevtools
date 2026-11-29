@@ -24,6 +24,8 @@ export const PARQUET_PREVIEW_CHARS = 512;
 export const PARQUET_INSPECT_CHARS = 64 * 1024;
 /** Footer key/value pairs copied into the summary. */
 export const PARQUET_MAX_METADATA_PAIRS = 12;
+/** One footer string (created-by, key, or value) shown in the summary. */
+export const PARQUET_META_CHARS = 200;
 /** Row groups returned to the page. The summary count still covers the file. */
 export const PARQUET_MAX_LISTED_ROW_GROUPS = 500;
 
@@ -126,6 +128,17 @@ function clip(text: string, maxChars: number): ClippedText {
   const last = text.charCodeAt(end - 1);
   if (last >= 0xd800 && last <= 0xdbff) end -= 1;
   return { text: `${text.slice(0, Math.max(0, end))}…`, truncated: true };
+}
+
+/**
+ * Footer metadata shown in the file summary (created-by, key, or value).
+ * Exactly 200 characters stay. One more is cut and an ellipsis is added.
+ * Unlike the table-cell clip, a surrogate pair on the cut is split.
+ * An empty or missing value becomes an empty string.
+ */
+export function clipParquetMeta(value: string | undefined): string {
+  if (!value) return "";
+  return value.length > PARQUET_META_CHARS ? `${value.slice(0, PARQUET_META_CHARS)}…` : value;
 }
 
 function nestedJson(value: unknown): string {

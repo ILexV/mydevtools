@@ -1509,6 +1509,56 @@ mod tests {
         }
     }
 
+    /// URL encoding at the same file lengths as Base64.
+    ///
+    /// The file worker encodes the whole buffer in one call. Component, URI,
+    /// and form modes round-trip. A space on the last byte of 1 MiB is `+` in
+    /// form mode and `%20` in the other two. A slash one byte past that stays
+    /// `/` in URI mode and becomes `%2F` otherwise.
+    #[test]
+    fn file_sizes_round_trip_url() {
+        const MIB: usize = 1024 * 1024;
+        for size in [0usize, 1, 1024, 64 * 1024, MIB - 1, MIB, MIB + 1] {
+            let mut bytes = vec![b'a'; size];
+            if size >= 48 {
+                bytes[32] = b' ';
+                bytes[47] = b'/';
+            }
+            if size >= MIB {
+                bytes[MIB - 1] = b' ';
+            }
+            if size > MIB {
+                bytes[MIB] = b'/';
+            }
+            for mode in [UrlMode::Component, UrlMode::Uri, UrlMode::Form] {
+                let encoded = url_encode_bytes(&bytes, mode);
+                assert_eq!(url_decode_string(&encoded, mode).unwrap(), bytes, "{mode:?} {size}");
+                if size >= 48 {
+                    match mode {
+                        UrlMode::Form => assert!(encoded.contains('+') && encoded.contains("%2F"), "{mode:?} {size}"),
+                        UrlMode::Uri => assert!(encoded.contains("%20") && encoded.contains('/'), "{mode:?} {size}"),
+                        UrlMode::Component => assert!(encoded.contains("%20") && encoded.contains("%2F"), "{mode:?} {size}"),
+                    }
+                }
+                if size == MIB {
+                    let end = match mode {
+                        UrlMode::Form => "+",
+                        UrlMode::Component | UrlMode::Uri => "%20",
+                    };
+                    assert!(encoded.ends_with(end), "{mode:?}");
+                }
+                if size == MIB + 1 {
+                    let end = match mode {
+                        UrlMode::Uri => "%20/",
+                        UrlMode::Form => "+%2F",
+                        UrlMode::Component => "%20%2F",
+                    };
+                    assert!(encoded.ends_with(end), "{mode:?}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn test_charset_errors_carry_positions() {
         let err = Charset::Ascii.encode_text_to_bytes("abé").unwrap_err();

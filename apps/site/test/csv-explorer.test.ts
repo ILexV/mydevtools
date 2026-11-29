@@ -5,6 +5,7 @@ import {
   CSV_CHUNK_BYTES,
   CSV_MAX_COLUMNS,
   CSV_MAX_FIELD_BYTES,
+  CSV_MAX_RECORD_BYTES,
   CsvByteParser,
   CsvParserError,
   csvRecordMatches,
@@ -152,6 +153,43 @@ test("a CSV record of exactly 512 fields is kept and one extra field is refused"
   assert.throws(
     () => parseChunks(over, "utf-8", ",", [over.length]),
     (error: unknown) => error instanceof CsvParserError && error.code === "too-many-columns",
+  );
+});
+
+test("a CSV record of exactly 8 MiB is kept and one extra byte is refused", () => {
+  assert.equal(CSV_MAX_RECORD_BYTES, 8 * 1024 * 1024);
+  const cap = CSV_MAX_RECORD_BYTES;
+  const fieldBytes = CSV_MAX_FIELD_BYTES - 1;
+  assert.equal(fieldBytes * 4 + 4, cap);
+
+  const plant = (bytes: Uint8Array, newlineAt: number) => {
+    bytes.fill(0x78);
+    bytes[fieldBytes] = 0x2c;
+    bytes[2 * fieldBytes + 1] = 0x2c;
+    bytes[3 * fieldBytes + 2] = 0x2c;
+    bytes[newlineAt - 3] = 0xe2;
+    bytes[newlineAt - 2] = 0x98;
+    bytes[newlineAt - 1] = 0x83;
+    bytes[newlineAt] = 0x0a;
+  };
+
+  const atCap = new Uint8Array(cap);
+  plant(atCap, cap - 1);
+  const records = parseChunks(atCap, "utf-8", ",", [atCap.length]);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].fields.length, 4);
+  assert.equal(records[0].start, 0);
+  assert.equal(records[0].end, cap);
+  const encoder = new TextEncoder();
+  for (const field of records[0].fields) assert.equal(encoder.encode(field).byteLength, fieldBytes);
+  assert.equal(records[0].fields[0].startsWith("x"), true);
+  assert.equal(records[0].fields[3].endsWith("☃"), true);
+
+  const over = new Uint8Array(cap + 1);
+  plant(over, cap);
+  assert.throws(
+    () => parseChunks(over, "utf-8", ",", [over.length]),
+    (error: unknown) => error instanceof CsvParserError && error.code === "record-too-large",
   );
 });
 

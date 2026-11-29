@@ -288,6 +288,31 @@ test("a log aggregate value of exactly 512 characters is kept and one more is cu
   assert.equal(cutResult.topMessages[0]?.value.includes("☃"), false);
 });
 
+test("a log aggregate of exactly 2000 keys is kept and one more key is left out", () => {
+  assert.equal(LOG_ANALYZER_LIMITS.maxAggregateKeys, 2_000);
+  const record = (template: string): ParsedLogRecord => ({
+    line: 1,
+    raw: template,
+    timestamp: null,
+    timestampText: "",
+    severity: "info",
+    source: "",
+    correlationId: "",
+    message: template,
+    messageTemplate: template,
+    errorType: "",
+    malformed: false,
+  });
+  const analysis = new LogAnalysisAccumulator();
+  for (let index = 0; index < LOG_ANALYZER_LIMITS.maxAggregateKeys; index++) analysis.add(record(`t${index}`));
+  assert.equal(analysis.finish().aggregateLimitReached, false);
+  analysis.add(record("extra"));
+  const over = analysis.finish();
+  assert.equal(over.aggregateLimitReached, true);
+  assert.equal(over.topMessages.some((item) => item.value === "extra"), false);
+  assert.equal(over.recordCount, LOG_ANALYZER_LIMITS.maxAggregateKeys + 1);
+});
+
 test("filter and aggregate cardinality limits are explicit and bounded", () => {
   assert.throws(
     () => validateLogFilter({ from: null, to: null, severities: [], source: "x".repeat(513), correlationId: "", search: "" }),

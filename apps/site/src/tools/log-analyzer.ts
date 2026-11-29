@@ -384,6 +384,7 @@ function emptySeverityCounts(): Record<LogSeverity, number> {
  * Count one aggregate value. Text of exactly 512 characters is stored whole.
  * One more character is cut and the result is marked limited. A snowman counts
  * as one character. An emoji counts as two.
+ * A map of exactly the key cap is kept. One more new key is left out.
  */
 function addBounded(map: Map<string, number>, value: string, maximum: number): boolean {
   if (!value) return false;

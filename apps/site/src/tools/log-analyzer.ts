@@ -380,6 +380,11 @@ function emptySeverityCounts(): Record<LogSeverity, number> {
   return { trace: 0, debug: 0, info: 0, warn: 0, error: 0, fatal: 0, unknown: 0 };
 }
 
+/**
+ * Count one aggregate value. Text of exactly 512 characters is stored whole.
+ * One more character is cut and the result is marked limited. A snowman counts
+ * as one character. An emoji counts as two.
+ */
 function addBounded(map: Map<string, number>, value: string, maximum: number): boolean {
   if (!value) return false;
   const limited = value.length > LOG_ANALYZER_LIMITS.maxAggregateValueChars;

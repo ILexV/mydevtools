@@ -251,6 +251,43 @@ test("a log filter of exactly 512 characters is kept and one more is refused", (
   );
 });
 
+test("a log aggregate value of exactly 512 characters is kept and one more is cut", () => {
+  assert.equal(LOG_ANALYZER_LIMITS.maxAggregateValueChars, 512);
+  const record = (template: string): ParsedLogRecord => ({
+    line: 1,
+    raw: template,
+    timestamp: null,
+    timestampText: "",
+    severity: "info",
+    source: "",
+    correlationId: "",
+    message: template,
+    messageTemplate: template,
+    errorType: "",
+    malformed: false,
+  });
+  const atCap = `${"x".repeat(LOG_ANALYZER_LIMITS.maxAggregateValueChars - 1)}☃`;
+  assert.equal(atCap.length, LOG_ANALYZER_LIMITS.maxAggregateValueChars);
+  const kept = new LogAnalysisAccumulator();
+  kept.add(record(atCap));
+  const keptResult = kept.finish();
+  assert.equal(keptResult.aggregateLimitReached, false);
+  assert.equal(keptResult.topMessages[0]?.value, atCap);
+  const emoji = `${"x".repeat(LOG_ANALYZER_LIMITS.maxAggregateValueChars - 2)}😀`;
+  assert.equal(emoji.length, LOG_ANALYZER_LIMITS.maxAggregateValueChars);
+  assert.equal([...emoji].length, LOG_ANALYZER_LIMITS.maxAggregateValueChars - 1);
+  const emojiAnalysis = new LogAnalysisAccumulator();
+  emojiAnalysis.add(record(emoji));
+  assert.equal(emojiAnalysis.finish().topMessages[0]?.value, emoji);
+  const over = `${"x".repeat(LOG_ANALYZER_LIMITS.maxAggregateValueChars)}☃`;
+  const cut = new LogAnalysisAccumulator();
+  cut.add(record(over));
+  const cutResult = cut.finish();
+  assert.equal(cutResult.aggregateLimitReached, true);
+  assert.equal(cutResult.topMessages[0]?.value.endsWith("…"), true);
+  assert.equal(cutResult.topMessages[0]?.value.includes("☃"), false);
+});
+
 test("filter and aggregate cardinality limits are explicit and bounded", () => {
   assert.throws(
     () => validateLogFilter({ from: null, to: null, severities: [], source: "x".repeat(513), correlationId: "", search: "" }),

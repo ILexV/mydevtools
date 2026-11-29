@@ -12,6 +12,15 @@ export const SQLITE_LIMITS = {
 } as const;
 
 /**
+ * Rows asked from the current SQLite result.
+ * Exactly 500 rows are kept. One more is clamped back to 500.
+ * A fractional count below the cap is kept. A negative count stays negative.
+ */
+export function clampSqlitePageRows(count: number): number {
+  return Math.min(count, SQLITE_LIMITS.maxPageRows);
+}
+
+/**
  * In-memory fallback for a streamed SQLite query export.
  * A sum equal to 256 MiB is kept. One extra byte is refused.
  * A database download uses the file size instead of this cap.
@@ -444,7 +453,7 @@ export class SqliteExplorerEngine {
 
   /** Rows `start…start+count` of the current result, formatted for the table view. */
   readRows(start: number, count: number): string[][] {
-    return this.rawRows(start, Math.min(count, SQLITE_LIMITS.maxPageRows)).map((row) => row.map(previewSqliteCell));
+    return this.rawRows(start, clampSqlitePageRows(count)).map((row) => row.map(previewSqliteCell));
   }
 
   /** Every row of the current result, raw, for export. Statements stay open between yields. */

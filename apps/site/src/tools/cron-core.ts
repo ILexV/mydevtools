@@ -191,8 +191,21 @@ function dayMatches(s: CronSchedule, date: Date): boolean {
   return domOk && dowOk;
 }
 
-/** Search horizon of `cronNextRuns` in years: schedules with no run inside it show "no runs". */
+/**
+ * Search horizon of `cronNextRuns` in years: schedules with no run inside it show "no runs".
+ * The anniversary that many years ahead is not scanned. The day before still is.
+ */
 export const CRON_SEARCH_YEARS = 30;
+
+/** Local calendar date where the search stops. The anniversary maxYears ahead is that date. */
+export function cronSearchLimit(from: Date, maxYears = CRON_SEARCH_YEARS): Date {
+  return new Date(from.getFullYear() + maxYears, from.getMonth(), from.getDate());
+}
+
+/** True while the scanned day is still inside the horizon. The anniversary day is closed. The day before stays open. */
+export function cronSearchOpen(day: Date, limit: Date): boolean {
+  return day < limit;
+}
 
 /**
  * Next `count` run times strictly after `from` (local time), scanning day by
@@ -202,10 +215,10 @@ export const CRON_SEARCH_YEARS = 30;
 export function cronNextRuns(schedule: CronSchedule, from: Date, count: number, maxYears = CRON_SEARCH_YEARS): Date[] {
   const runs: Date[] = [];
   const day = new Date(from.getFullYear(), from.getMonth(), from.getDate());
-  const limit = new Date(from.getFullYear() + maxYears, from.getMonth(), from.getDate());
+  const limit = cronSearchLimit(from, maxYears);
   const fromMs = from.getTime();
   let lastMs = fromMs;
-  while (runs.length < count && day < limit) {
+  while (runs.length < count && cronSearchOpen(day, limit)) {
     if (schedule.month.values.includes(day.getMonth() + 1) && dayMatches(schedule, day)) {
       for (const h of schedule.hour.values) {
         for (const m of schedule.minute.values) {

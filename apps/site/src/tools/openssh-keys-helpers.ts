@@ -2,7 +2,8 @@
  * OpenSSH Keys tool helpers (pure, unit-tested in test/crypto-tools.test.ts):
  * key-text format sniffing for Import/Convert, RSA modulus size selection
  * (algorithm "rsa-4096" must yield 4096 bits unless the size select
- * overrides it), and mapping well-known WASM error strings to locale keys.
+ * overrides it), mapping well-known WASM error strings to locale keys,
+ * and the 1 MiB key-file cap checked before the dropped file is read.
  */
 export type SshInputKind =
   | "empty"
@@ -38,6 +39,17 @@ export function rsaBits(algorithm: string, keySize: string): number {
   const fromAlg = Number.parseInt(algorithm.replace(/^rsa-?/, ""), 10);
   if ((RSA_ALLOWED_BITS as readonly number[]).includes(fromAlg)) return fromAlg;
   return 3072;
+}
+
+/** Dropped OpenSSH key files stay at or under 1 MiB. Anything larger is not a key. */
+export const MAX_KEY_FILE_BYTES = 1024 * 1024;
+
+/**
+ * A dropped OpenSSH key one byte over 1 MiB is refused before the file is read.
+ * A file of exactly the cap is still accepted. Zero bytes are not this error.
+ */
+export function opensshKeyFileTooLarge(fileSize: number): boolean {
+  return fileSize > MAX_KEY_FILE_BYTES;
 }
 
 /** Locale key for well-known WASM error messages, or null for "show raw". */

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { alphabetSize, entropyBits, hasCharset, sanitizeSettings, strengthFill, strengthLevel, PW_MAX_LENGTH, PW_MIN_LENGTH } from "../src/tools/password-settings.ts";
 import { AEAD_KDF_DEFAULT, AEAD_KDF_PRESETS, aeadAlgorithmId, aeadProgressView, bytesToHex, decryptedName, encryptedName, formatDuration, isDefaultKdf, isWeakKdf, kdfLabel, parseKdfCustom } from "../src/tools/aead-file-helpers.ts";
-import { guessSshInput, rsaBits, sshErrorKey } from "../src/tools/openssh-keys-helpers.ts";
+import { guessSshInput, MAX_KEY_FILE_BYTES, opensshKeyFileTooLarge, rsaBits, sshErrorKey } from "../src/tools/openssh-keys-helpers.ts";
 import { base64ToBytes, chainFindings, countPemCertificates, derBase64ToPem, isCsrPem, parseSanList, parseValidityDays, prettyJson, X509_MAX_VALIDITY_DAYS, type ChainEntry, type ChainReport } from "../src/tools/x509-helpers.ts";
 import { hasEdgeWhitespace, passwordCandidates } from "../src/tools/crypto-password.ts";
 import { HASH_ALGORITHMS, DEFAULT_HASH_ALGORITHMS } from "../src/tools/hash-algorithms.ts";
@@ -129,6 +129,13 @@ test("ssh: rsaBits — explicit size wins, else algorithm suffix, else 3072", ()
   assert.equal(rsaBits("rsa-4096", "3072"), 3072);
   assert.equal(rsaBits("rsa", "default"), 3072);
   assert.equal(rsaBits("rsa-1024", "512"), 3072); // weak sizes are never accepted
+});
+
+test("ssh: a key file of exactly 1 MiB is accepted and one extra byte is refused", () => {
+  assert.equal(MAX_KEY_FILE_BYTES, 1024 * 1024);
+  assert.equal(opensshKeyFileTooLarge(0), false);
+  assert.equal(opensshKeyFileTooLarge(MAX_KEY_FILE_BYTES), false);
+  assert.equal(opensshKeyFileTooLarge(MAX_KEY_FILE_BYTES + 1), true);
 });
 
 test("ssh: sshErrorKey maps known WASM messages", () => {

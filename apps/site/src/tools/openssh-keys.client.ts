@@ -23,7 +23,7 @@ import type { SshKeygenType } from "@/scripts/wasm/keygen-protocol";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
 import { bindDropzone, bindEmptyState, copyWithFeedback, revealOutput, syncEmptyState, withPreparing } from "@/scripts/tool-ui";
 import { formatBytes } from "@/lib/format";
-import { guessSshInput, rsaBits, sshErrorKey } from "@/tools/openssh-keys-helpers";
+import { guessSshInput, opensshKeyFileTooLarge, rsaBits, sshErrorKey } from "@/tools/openssh-keys-helpers";
 import { hasEdgeWhitespace, passwordCandidates } from "@/tools/crypto-password";
 
 interface Strings {
@@ -47,9 +47,6 @@ interface Strings {
   invalidFormat: string;
   corruptInput: string;
 }
-
-/** Key files are tiny; anything bigger is certainly not a key. */
-const MAX_KEY_FILE_BYTES = 1024 * 1024;
 
 let rawReady: Promise<void> | null = null;
 function ensureRaw(): Promise<void> {
@@ -396,7 +393,7 @@ function initTool(): void {
     if (!file) return;
     fileNameLabel.textContent = `${file.name} (${formatBytes(file.size)})`;
     try {
-      if (file.size > MAX_KEY_FILE_BYTES) throw new Error(strings.unsupportedFormat);
+      if (opensshKeyFileTooLarge(file.size)) throw new Error(strings.unsupportedFormat);
       importArea.value = (await file.text()).trim();
       syncImport();
     } catch (err) {

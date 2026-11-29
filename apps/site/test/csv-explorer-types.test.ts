@@ -11,8 +11,17 @@ import {
   convertCsvCellOrThrow,
   csvTypedJson,
   csvTypedText,
+  CSV_SORT_MAX_ROWS,
+  csvSortTooLarge,
   detectCsvColumnType,
 } from "../src/tools/csv-explorer-types.ts";
+
+test("a CSV sort of exactly 5 million rows is accepted and one more row is refused", () => {
+  assert.equal(CSV_SORT_MAX_ROWS, 5_000_000);
+  assert.equal(csvSortTooLarge(CSV_SORT_MAX_ROWS), false);
+  assert.equal(csvSortTooLarge(CSV_SORT_MAX_ROWS + 1), true);
+  assert.equal(csvSortTooLarge(0), false);
+});
 
 test("cells convert strictly to integer, number and boolean", () => {
   assert.equal(convertCsvCell(" 007 ", "integer"), 7n);

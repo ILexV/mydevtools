@@ -10,6 +10,15 @@ export const CSV_SORT_MAX_ROWS = 5_000_000;
 export const CSV_SORT_MAX_KEY_CHARS = 32 * 1024 * 1024;
 export const CSV_MAX_GROUPS = 100_000;
 
+/**
+ * A CSV sort holds one key per row.
+ * Exactly 5 million rows are accepted. One more row is refused before the keys are stored.
+ * Those rows are not allocated here.
+ */
+export function csvSortTooLarge(count: number): boolean {
+  return count > CSV_SORT_MAX_ROWS;
+}
+
 const INT64_MIN = -(2n ** 63n);
 const INT64_MAX = 2n ** 63n - 1n;
 const INTEGER_PATTERN = /^[+-]?\d+$/u;

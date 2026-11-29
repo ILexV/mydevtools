@@ -35,7 +35,7 @@ import {
 import { createCsvParquetStream } from "@/tools/csv-explorer-parquet";
 import {
   CSV_SORT_MAX_KEY_CHARS,
-  CSV_SORT_MAX_ROWS,
+  csvSortTooLarge,
   CSV_TYPE_SAMPLE_ROWS,
   CsvAggregator,
   CsvConversionError,
@@ -326,7 +326,7 @@ async function sortSession(id: number, current: CsvSession, sort: CsvSort | null
   validateColumn(current, sort.column);
   if (sort.direction !== "asc" && sort.direction !== "desc") throw new CsvParserError("too-many-columns", "Invalid sort direction");
   const count = current.rowCount;
-  if (count > CSV_SORT_MAX_ROWS) throw new Error("sort-too-large");
+  if (csvSortTooLarge(count)) throw new Error("sort-too-large");
   const type = current.types[sort.column];
   const starts = new Float64Array(count);
   const lengths = new Uint32Array(count);

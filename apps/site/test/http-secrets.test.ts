@@ -5,6 +5,7 @@ import {
   isSecretName,
   isSecretValue,
   MAX_PEM_BYTES,
+  MAX_SECRET_VALUE_BYTES,
   parseSecretHosts,
   secretPlaceholder,
   suggestedSecretHost,
@@ -24,6 +25,16 @@ test("secret values are single-line and at most 8 KiB of UTF-8", () => {
   assert.equal(isSecretValue("a\tb"), false);
   assert.equal(isSecretValue("a".repeat(8192)), true);
   assert.equal(isSecretValue("ж".repeat(4097)), false);
+});
+
+test("a secret value of exactly 8 KiB is accepted and one extra byte is refused", () => {
+  assert.equal(MAX_SECRET_VALUE_BYTES, 8 * 1024);
+  const atCap = `${"x".repeat(MAX_SECRET_VALUE_BYTES - 3)}☃`;
+  assert.equal(new TextEncoder().encode(atCap).length, MAX_SECRET_VALUE_BYTES);
+  assert.equal(isSecretValue(atCap), true);
+  const over = `${atCap}y`;
+  assert.equal(new TextEncoder().encode(over).length, MAX_SECRET_VALUE_BYTES + 1);
+  assert.equal(isSecretValue(over), false);
 });
 
 test("host lists are split, lowercased and deduplicated", () => {

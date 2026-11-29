@@ -34,7 +34,11 @@ export function secretPlaceholder(name: string): string {
   return `{{secret:${name}}}`;
 }
 
-/** Non-empty, at most 8 KiB of UTF-8 and no control characters (a value must not break a header line). */
+/**
+ * Non-empty, at most 8 KiB of UTF-8 and no control characters (a value must not break a header line).
+ * A value of exactly 8 KiB is accepted. One extra byte is refused.
+ * A snowman counts as three bytes.
+ */
 export function isSecretValue(value: string): boolean {
   return value.length > 0
     && new TextEncoder().encode(value).length <= MAX_SECRET_VALUE_BYTES

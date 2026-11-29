@@ -8,6 +8,7 @@ import {
   LogLineDecoder,
   detectLogPreset,
   encodeOriginalLogLine,
+  logRangeOutOfRange,
   logRecordMatches,
   parseLogRecord,
   previewLogValue,
@@ -213,7 +214,7 @@ async function filterSession(
 }
 
 async function readRecords(current: LogSession, start: number, count: number): Promise<LogTableRecord[]> {
-  if (!Number.isInteger(start) || start < 0 || !Number.isInteger(count) || count < 0 || count > LOG_ANALYZER_LIMITS.maxRangeRecords) {
+  if (logRangeOutOfRange(start, count)) {
     throw new LogAnalyzerError("record-limit", "The requested log range is invalid");
   }
   if (count === 0 || start >= current.rowCount) return [];

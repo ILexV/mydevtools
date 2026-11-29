@@ -18,6 +18,16 @@ export const LOG_ANALYZER_LIMITS = {
   maxExportFallbackBytes: 512 * 1024 * 1024,
 } as const;
 
+/**
+ * A log table page asks for too many rows, or the start or the count is not a whole number.
+ * A page of exactly 250 rows is accepted. One more row is refused. Zero rows are accepted.
+ * The file is not read here.
+ */
+export function logRangeOutOfRange(start: number, count: number): boolean {
+  return !Number.isInteger(start) || start < 0 || !Number.isInteger(count) || count < 0
+    || count > LOG_ANALYZER_LIMITS.maxRangeRecords;
+}
+
 export type LogPreset = "auto" | "serilog" | "nginx-access" | "nginx-error" | "jsonl" | "text";
 export type ResolvedLogPreset = Exclude<LogPreset, "auto">;
 export type LogSeverity = "trace" | "debug" | "info" | "warn" | "error" | "fatal" | "unknown";

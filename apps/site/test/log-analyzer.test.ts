@@ -7,6 +7,7 @@ import {
   LogLineDecoder,
   detectLogPreset,
   encodeOriginalLogLine,
+  logRangeOutOfRange,
   logRecordMatches,
   parseLogRecord,
   prepareLogFilter,
@@ -99,6 +100,15 @@ test("a log line that crosses a 1 MiB worker chunk matches one read", () => {
   assert.equal(record.malformed, false);
   assert.equal(record.severity, "error");
   assert.equal(record.message.endsWith(`${snowman} error tail`), true);
+});
+
+test("a log table page of exactly 250 rows is accepted and one more row is refused", () => {
+  assert.equal(LOG_ANALYZER_LIMITS.maxRangeRecords, 250);
+  assert.equal(logRangeOutOfRange(0, LOG_ANALYZER_LIMITS.maxRangeRecords), false);
+  assert.equal(logRangeOutOfRange(0, 0), false);
+  assert.equal(logRangeOutOfRange(0, LOG_ANALYZER_LIMITS.maxRangeRecords + 1), true);
+  assert.equal(logRangeOutOfRange(-1, 1), true);
+  assert.equal(logRangeOutOfRange(1.5, 1), true);
 });
 
 test("line byte limit accepts the boundary and rejects one byte beyond it", () => {

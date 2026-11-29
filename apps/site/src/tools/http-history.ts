@@ -57,7 +57,11 @@ export function historyEntry(
     ...(bodyDropped ? { bodyDropped } : {}) };
 }
 
-/** Newest first, at most 100 entries and 1 MiB of JSON; the oldest go first. */
+/**
+ * Newest first, at most 100 entries and 1 MiB of JSON; the oldest go first.
+ * A document of exactly 1 MiB is kept. One extra character drops the oldest.
+ * The count is the JavaScript length of the stored JSON.
+ */
 export function addHistoryEntry(entries: readonly HttpHistoryEntry[], entry: HttpHistoryEntry): HttpHistoryEntry[] {
   const next = [entry, ...entries].slice(0, HISTORY_MAX_ENTRIES);
   let size = JSON.stringify({ v: 1, entries: next }).length;

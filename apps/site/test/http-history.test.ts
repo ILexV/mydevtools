@@ -58,6 +58,27 @@ test("a history body of exactly 64 KiB is kept and one extra character is droppe
   assert.deepEqual(graphqlOver.request.graphql, { query: "", variables: "" });
 });
 
+test("an HTTP history document of exactly 1 MiB is kept and one extra character drops the oldest", () => {
+  assert.equal(HISTORY_MAX_BYTES, 1024 * 1024);
+  const oldest = entry("old", 1);
+  const newest = entry("new", 2);
+  const baseSize = JSON.stringify({ v: 1, entries: [newest, oldest] }).length;
+  const extra = HISTORY_MAX_BYTES - baseSize;
+  assert.equal(extra > 0, true);
+  const url = `${newest.request.url}${"x".repeat(extra - 1)}☃`;
+  const atCap = addHistoryEntry([oldest], entry("new", 2, { url }));
+  assert.equal(atCap.length, 2);
+  assert.equal(atCap[0]!.id, "new");
+  assert.equal(atCap[1]!.id, "old");
+  assert.equal(atCap[0]!.request.url.endsWith("☃"), true);
+  assert.equal(JSON.stringify({ v: 1, entries: atCap }).length, HISTORY_MAX_BYTES);
+
+  const over = addHistoryEntry([oldest], entry("new", 2, { url: `${url}y` }));
+  assert.equal(over.length, 1);
+  assert.equal(over[0]!.id, "new");
+  assert.equal(JSON.stringify({ v: 1, entries: over }).length <= HISTORY_MAX_BYTES, true);
+});
+
 test("entries go newest first, capped by count and by size", () => {
   let list: HttpHistoryEntry[] = [];
   for (let index = 0; index < HISTORY_MAX_ENTRIES + 5; index++) list = addHistoryEntry(list, entry(`h${index}`, index));

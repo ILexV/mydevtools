@@ -68,6 +68,18 @@ test("websocket: outgoing text and Base64 binary within the agent limit", () => 
   assert.deepEqual(outgoingMessage("text", "x".repeat(MAX_MESSAGE_BYTES + 1)), { error: "size" });
 });
 
+test("websocket text of exactly 1 MiB is sent and one extra byte is refused", () => {
+  assert.equal(MAX_MESSAGE_BYTES, 1024 * 1024);
+  const snowman = "☃";
+  const body = `${"x".repeat(MAX_MESSAGE_BYTES - 3)}${snowman}`;
+  const sent = outgoingMessage("text", body);
+  assert.equal("error" in sent, false);
+  if ("error" in sent) return;
+  assert.equal(sent.bytes, MAX_MESSAGE_BYTES);
+  assert.equal("text" in sent.message && sent.message.text.endsWith(snowman), true);
+  assert.deepEqual(outgoingMessage("text", `${body}y`), { error: "size" });
+});
+
 test("websocket: close lines read as who closed, the code and the reason", () => {
   assert.equal(closeText({ type: "close", code: 1000, reason: "bye", initiator: "server" }, strings), "Closed by the server: code 1000 — bye.");
   assert.equal(closeText({ type: "close", code: 1001, reason: "", initiator: "agent" }, strings), "Closed by the agent: code 1001.");

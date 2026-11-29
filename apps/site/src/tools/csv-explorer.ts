@@ -91,6 +91,19 @@ export function csvSortedReadGapSplits(gap: number): boolean {
   return gap > CSV_SORTED_READ_GAP_BYTES;
 }
 
+/**
+ * Bytes one coalesced sorted CSV read may cover.
+ * A span equal to 8 MiB still joins the next record. One extra byte starts a new read.
+ * This is not the 256 KiB gap between records and not the 32 MiB window budget.
+ * The file is not read here.
+ */
+export const CSV_SORTED_READ_MAX_BYTES = 8 * 1024 * 1024;
+
+/** True when a coalesced sorted read is too long. A span of exactly 8 MiB still joins. One extra byte splits. */
+export function csvSortedReadSpanSplits(span: number): boolean {
+  return span > CSV_SORTED_READ_MAX_BYTES;
+}
+
 export type CsvEncoding = "utf-8" | "utf-16le" | "utf-16be" | "latin1";
 export type CsvDelimiter = "," | ";" | "\t" | "|";
 export type CsvFilterOperator = "contains" | "equals" | "gt" | "gte" | "lt" | "lte";

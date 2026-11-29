@@ -153,6 +153,7 @@ export function parseOffset(input: string, fileSize: number): number {
  * Parse a search needle. Text is UTF-8. Hex allows spaces, colons, dashes
  * and one leading `0x`, and must be an even number of digits. Empty and
  * over-long needles are rejected before the file is scanned.
+ * A text needle of exactly 256 UTF-8 bytes is kept. One extra byte is refused.
  */
 export function parseNeedle(input: string, mode: "text" | "hex"): Uint8Array {
   if (mode === "text") {

@@ -100,6 +100,18 @@ test("parseNeedle: text UTF-8, hex separators and the length cap", () => {
   assert.equal(parseNeedle("aa".repeat(HEX_MAX_NEEDLE_BYTES), "hex").length, HEX_MAX_NEEDLE_BYTES);
 });
 
+test("a text needle of exactly 256 bytes is kept and one extra byte is refused", () => {
+  assert.equal(HEX_MAX_NEEDLE_BYTES, 256);
+  const atCap = `${"x".repeat(HEX_MAX_NEEDLE_BYTES - 3)}☃`;
+  assert.equal(atCap.length, HEX_MAX_NEEDLE_BYTES - 2);
+  const bytes = parseNeedle(atCap, "text");
+  assert.equal(bytes.length, HEX_MAX_NEEDLE_BYTES);
+  assert.equal(bytes[HEX_MAX_NEEDLE_BYTES - 3], 0xe2);
+  assert.equal(bytes[HEX_MAX_NEEDLE_BYTES - 2], 0x98);
+  assert.equal(bytes[HEX_MAX_NEEDLE_BYTES - 1], 0x83);
+  assert.equal(codeOf(() => parseNeedle(`${atCap}y`, "text")), "needle-too-long");
+});
+
 test("searchBytes finds a needle that crosses a chunk boundary once", async () => {
   const data = new Uint8Array(24);
   data.set([1, 2, 3, 4], 0);

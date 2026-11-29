@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fallbackExportTooLarge } from "../src/scripts/stream-save.ts";
 import { encodeCsvRow } from "../src/tools/explorer-delimited.ts";
 import {
   CSV_CHUNK_BYTES,
   CSV_MAX_COLUMNS,
+  CSV_MAX_EXPORT_BYTES,
   CSV_MAX_FIELD_BYTES,
   CSV_MAX_RANGE_ROWS,
   CSV_MAX_RECORDS,
@@ -21,6 +23,14 @@ import {
   type CsvEncoding,
   type CsvParsedRecord,
 } from "../src/tools/csv-explorer.ts";
+
+test("a CSV export whose bytes sum to exactly 512 MiB is kept and one extra byte is refused", () => {
+  const cap = CSV_MAX_EXPORT_BYTES;
+  assert.equal(cap, 512 * 1024 * 1024);
+  assert.equal(fallbackExportTooLarge(0, cap, cap), false);
+  assert.equal(fallbackExportTooLarge(cap - 1, 1, cap), false);
+  assert.equal(fallbackExportTooLarge(cap, 1, cap), true);
+});
 
 test("a CSV file of exactly 100 million records is kept and one more record is refused", () => {
   assert.equal(CSV_MAX_RECORDS, 100_000_000);

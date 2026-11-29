@@ -15,6 +15,7 @@ import {
   rememberTarget,
   TARGET_MAX_CHARS,
   TRACE_INTERVAL_MS,
+  TRACE_MAX_HOPS,
   type PathTraceReportLabels,
 } from "../src/tools/path-trace.ts";
 
@@ -68,6 +69,15 @@ test("parseBoundedInteger keeps the agent limits inclusive", () => {
   assert.equal(parseBoundedInteger("199", TRACE_INTERVAL_MS.min, TRACE_INTERVAL_MS.max), null);
   assert.equal(parseBoundedInteger("1.5", TRACE_INTERVAL_MS.min, TRACE_INTERVAL_MS.max), null);
   assert.equal(parseBoundedInteger("0", 0, 1472), 0);
+});
+
+test("a path trace of exactly 64 hops is kept and one more hop falls back", () => {
+  assert.equal(TRACE_MAX_HOPS.max, 64);
+  assert.equal(TRACE_MAX_HOPS.min, 1);
+  assert.equal(parsePathTraceSettings({ v: 1, maxHops: TRACE_MAX_HOPS.max }).maxHops, TRACE_MAX_HOPS.max);
+  assert.equal(parsePathTraceSettings({ v: 1, maxHops: TRACE_MAX_HOPS.max + 1 }).maxHops, TRACE_MAX_HOPS.default);
+  assert.equal(parsePathTraceSettings({ v: 1, maxHops: TRACE_MAX_HOPS.min }).maxHops, TRACE_MAX_HOPS.min);
+  assert.equal(parsePathTraceSettings({ v: 1, maxHops: TRACE_MAX_HOPS.min - 1 }).maxHops, TRACE_MAX_HOPS.default);
 });
 
 test("parsePathTraceSettings ignores hop results and repairs bad fields", () => {

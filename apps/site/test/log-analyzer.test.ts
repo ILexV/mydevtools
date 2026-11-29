@@ -342,6 +342,30 @@ test("a log aggregate shows exactly 12 top values and leaves the next one off th
   assert.equal(over.aggregateLimitReached, false);
 });
 
+test("a log chart keeps exactly 4096 minutes and leaves one more minute out", () => {
+  assert.equal(LOG_ANALYZER_LIMITS.maxTemporalMinutes, 4_096);
+  const record = (index: number): ParsedLogRecord => ({
+    line: index + 1,
+    raw: "same",
+    timestamp: index * 60_000,
+    timestampText: "",
+    severity: "info",
+    source: "",
+    correlationId: "",
+    message: "same",
+    messageTemplate: "same",
+    errorType: "",
+    malformed: false,
+  });
+  const analysis = new LogAnalysisAccumulator();
+  for (let index = 0; index < LOG_ANALYZER_LIMITS.maxTemporalMinutes; index++) analysis.add(record(index));
+  assert.equal(analysis.finish().aggregateLimitReached, false);
+  analysis.add(record(LOG_ANALYZER_LIMITS.maxTemporalMinutes));
+  const over = analysis.finish();
+  assert.equal(over.aggregateLimitReached, true);
+  assert.equal(over.recordCount, LOG_ANALYZER_LIMITS.maxTemporalMinutes + 1);
+});
+
 test("filter and aggregate cardinality limits are explicit and bounded", () => {
   assert.throws(
     () => validateLogFilter({ from: null, to: null, severities: [], source: "x".repeat(513), correlationId: "", search: "" }),

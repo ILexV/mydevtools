@@ -429,6 +429,7 @@ export class LogAnalysisAccumulator {
       const minute = Math.floor(record.timestamp / 60_000) * 60_000;
       const count = this.minutes.get(minute);
       if (count !== undefined) this.minutes.set(minute, count + 1);
+      // Exactly 4096 distinct minutes are kept. One more minute is left out and marks the limit.
       else if (this.minutes.size < LOG_ANALYZER_LIMITS.maxTemporalMinutes) this.minutes.set(minute, 1);
       else this.limited = true;
     }

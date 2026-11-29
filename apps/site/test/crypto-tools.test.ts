@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { alphabetSize, entropyBits, hasCharset, sanitizeSettings, strengthFill, strengthLevel, PW_MAX_LENGTH, PW_MIN_LENGTH } from "../src/tools/password-settings.ts";
 import { AEAD_KDF_DEFAULT, AEAD_KDF_PRESETS, aeadAlgorithmId, aeadProgressView, bytesToHex, decryptedName, encryptedName, formatDuration, isDefaultKdf, isWeakKdf, kdfLabel, parseKdfCustom } from "../src/tools/aead-file-helpers.ts";
 import { guessSshInput, MAX_KEY_FILE_BYTES, opensshKeyFileTooLarge, rsaBits, sshErrorKey } from "../src/tools/openssh-keys-helpers.ts";
-import { base64ToBytes, chainFindings, countPemCertificates, derBase64ToPem, DNS_LABEL_MAX_CHARS, DNS_NAME_MAX_CHARS, isCsrPem, parseSanList, parseValidityDays, prettyJson, X509_MAX_VALIDITY_DAYS, type ChainEntry, type ChainReport } from "../src/tools/x509-helpers.ts";
+import { base64ToBytes, chainFindings, countPemCertificates, derBase64ToPem, DNS_LABEL_MAX_CHARS, DNS_NAME_MAX_CHARS, EMAIL_LOCAL_MAX_CHARS, isCsrPem, parseSanList, parseValidityDays, prettyJson, X509_MAX_VALIDITY_DAYS, type ChainEntry, type ChainReport } from "../src/tools/x509-helpers.ts";
 import { hasEdgeWhitespace, passwordCandidates } from "../src/tools/crypto-password.ts";
 import { HASH_ALGORITHMS, DEFAULT_HASH_ALGORITHMS } from "../src/tools/hash-algorithms.ts";
 
@@ -246,6 +246,14 @@ test("a certificate DNS label of exactly 63 characters is accepted and one more 
   const atCap = `${"a".repeat(DNS_LABEL_MAX_CHARS)}.example`;
   assert.deepEqual(parseSanList(atCap).dns, [atCap]);
   const over = `${"a".repeat(DNS_LABEL_MAX_CHARS + 1)}.example`;
+  assert.deepEqual(parseSanList(over).invalid, [over]);
+});
+
+test("an email local part of exactly 64 characters is accepted and one more is refused", () => {
+  assert.equal(EMAIL_LOCAL_MAX_CHARS, 64);
+  const atCap = `${"a".repeat(EMAIL_LOCAL_MAX_CHARS)}@example.com`;
+  assert.deepEqual(parseSanList(atCap).email, [atCap]);
+  const over = `${"a".repeat(EMAIL_LOCAL_MAX_CHARS + 1)}@example.com`;
   assert.deepEqual(parseSanList(over).invalid, [over]);
 });
 

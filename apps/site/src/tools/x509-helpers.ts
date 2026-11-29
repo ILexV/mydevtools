@@ -65,6 +65,9 @@ export const DNS_NAME_MAX_CHARS = 253;
 export const DNS_LABEL_MAX_CHARS = 63;
 
 const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+/** Characters kept in an email local part. A local part of exactly this length is accepted. */
+export const EMAIL_LOCAL_MAX_CHARS = 64;
+
 const EMAIL_LOCAL = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}$/;
 
 /** Strict dotted-quad IPv4 (no leading zeros, octets 0–255). */
@@ -116,6 +119,7 @@ function normalizeDnsName(text: string, allowWildcard: boolean): string | null {
  * `@`) or a DNS name (`*.` wildcard allowed); an optional `DNS:` / `IP:` /
  * `email:` prefix (as printed by the parser and OpenSSL) forces the type.
  * Duplicates are dropped; rejected entries are returned in `invalid`.
+ * An email local part of exactly 64 characters is accepted. One more character is refused.
  */
 export function parseSanList(text: string): SanList {
   const out: SanList = { dns: [], ip: [], email: [], invalid: [] };

@@ -1,7 +1,7 @@
 import { formatBytes } from "@/lib/format";
 import { syncEmptyState } from "@/scripts/tool-ui";
 import { loadEditorKit, type MdtEditor, type EditorLanguage } from "@/scripts/codemirror-loader";
-import { formatResponseJson, isTextContentType, textDecoderFor } from "@/tools/http-response";
+import { formatResponseJson, isTextContentType, RESPONSE_PREVIEW_MAX_BYTES, responsePreviewTruncated, textDecoderFor } from "@/tools/http-response";
 import { sanitizeHtml } from "@/tools/markdown-sanitize";
 import {
   LocalAgentClient,
@@ -213,8 +213,6 @@ interface Strings extends StreamStrings, CookiesDialogStrings, CertificatesStrin
   ProxyUrlInvalid: string;
   [key: `Error_${string}`]: string;
 }
-
-const PREVIEW_LIMIT = 1024 * 1024;
 
 /** How Send follows an open WebSocket: the handshake, frames, then its end. */
 interface StreamHooks {
@@ -3429,15 +3427,16 @@ function init(): void {
       : mime === "application/javascript" || mime === "text/javascript" ? "typescript" : "text";
     responseUi.type.textContent = mime;
     if (isTextContentType(type)) {
-      const previewBytes = bytes.subarray(0, PREVIEW_LIMIT);
+      const previewBytes = bytes.subarray(0, RESPONSE_PREVIEW_MAX_BYTES);
       const text = textDecoderFor(type).decode(previewBytes);
-      if (bytes.byteLength <= PREVIEW_LIMIT && (mime === "text/html" || mime === "application/xhtml+xml")) {
+      const truncated = responsePreviewTruncated(bytes.byteLength);
+      if (!truncated && (mime === "text/html" || mime === "application/xhtml+xml")) {
         htmlSource = text;
       }
-      rawPreview = bytes.byteLength > PREVIEW_LIMIT && s.PreviewTruncated
+      rawPreview = truncated && s.PreviewTruncated
         ? `${text}\n\n${s.PreviewTruncated}`
         : text;
-      if (bytes.byteLength <= PREVIEW_LIMIT && (mime === "application/json" || mime.endsWith("+json"))) {
+      if (!truncated && (mime === "application/json" || mime.endsWith("+json"))) {
         prettyPreview = formatResponseJson(text);
       }
     } else {

@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatResponseJson } from "../src/tools/http-response.ts";
+import { formatResponseJson, RESPONSE_PREVIEW_MAX_BYTES, responsePreviewTruncated } from "../src/tools/http-response.ts";
+
+test("a response preview of exactly 1 MiB is shown whole and one extra byte is truncated", () => {
+  assert.equal(RESPONSE_PREVIEW_MAX_BYTES, 1024 * 1024);
+  assert.equal(responsePreviewTruncated(0), false);
+  assert.equal(responsePreviewTruncated(RESPONSE_PREVIEW_MAX_BYTES), false);
+  assert.equal(responsePreviewTruncated(RESPONSE_PREVIEW_MAX_BYTES + 1), true);
+});
 
 test("formatResponseJson preserves duplicate keys and exact scalar tokens", () => {
   const source = ' { "dup" : 90071992547409931234567890, "dup" : -0.00e+09, "escaped" : "\\u0061\\/\\b", "order" : true } ';

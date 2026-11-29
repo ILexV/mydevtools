@@ -183,6 +183,17 @@ class ResponseJsonFormatter {
   }
 }
 
+/** Response text shown in the preview stays at or under 1 MiB. A longer body is truncated. */
+export const RESPONSE_PREVIEW_MAX_BYTES = 1024 * 1024;
+
+/**
+ * A response one byte over 1 MiB is truncated in the preview.
+ * A body of exactly the cap is still shown whole. Zero bytes are not truncated.
+ */
+export function responsePreviewTruncated(byteLength: number): boolean {
+  return byteLength > RESPONSE_PREVIEW_MAX_BYTES;
+}
+
 /** Pretty-prints complete JSON while preserving every non-whitespace source token. */
 export function formatResponseJson(text: string): string | null {
   return new ResponseJsonFormatter(text).format();

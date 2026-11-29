@@ -9,7 +9,7 @@ import {
   DiffLayout,
   DiffRowKind,
   FILE_DIFF_MAX_EXPORT_LINE_BYTES,
-  FILE_DIFF_RANGE_PREVIEW_BYTES,
+  fileDiffRangePreviewBytes,
   FileDiffError,
   LineCursor,
   clampDiffContext,
@@ -244,7 +244,7 @@ async function binaryRows(current: BinarySession, start: number, count: number):
   for (let index = start; index < end; index++) {
     const offset = result.offsets[index];
     const length = result.lengths[index];
-    const take = Math.min(length, FILE_DIFF_RANGE_PREVIEW_BYTES);
+    const take = fileDiffRangePreviewBytes(length);
     rows.push({ offset, length, a: hexPreview(await readA(offset, take)), b: hexPreview(await readB(offset, take)) });
   }
   return rows;
@@ -337,7 +337,7 @@ async function exportBinary(id: number, current: BinarySession, write: (bytes: U
   for (let index = 0; index < result.offsets.length; index++) {
     const offset = result.offsets[index];
     const length = result.lengths[index];
-    const take = Math.min(length, FILE_DIFF_RANGE_PREVIEW_BYTES);
+    const take = fileDiffRangePreviewBytes(length);
     const a = hexPreview(await readA(offset, take));
     const b = hexPreview(await readB(offset, take));
     await out.text(`${offset},${formatHexOffset(offset)},${length},${a},${b}\n`);

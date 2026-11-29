@@ -32,8 +32,13 @@ export const FILE_DIFF_MAX_RANGES = 100_000;
 export function fileDiffRangeStored(kept: number, maxRanges = FILE_DIFF_MAX_RANGES): boolean {
   return kept < maxRanges;
 }
-/** Bytes per side shown and exported for one binary range. */
+/** Bytes per side shown and exported for one binary range. Exactly 16 bytes are kept. One more byte is cut back to 16. */
 export const FILE_DIFF_RANGE_PREVIEW_BYTES = 16;
+
+/** Preview length of one binary range. Exactly 16 bytes are kept. One more byte is cut back to 16. A shorter length is kept, including a fraction. */
+export function fileDiffRangePreviewBytes(length: number): number {
+  return Math.min(length, FILE_DIFF_RANGE_PREVIEW_BYTES);
+}
 /** Clipped line in the table. The export writes whole lines. */
 export const FILE_DIFF_PREVIEW_CHARS = 2000;
 /**

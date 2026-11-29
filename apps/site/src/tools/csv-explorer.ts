@@ -78,6 +78,19 @@ export function csvSampleBytes(size: number): number {
   return Math.min(size, CSV_SAMPLE_BYTES);
 }
 
+/**
+ * Bytes between two sorted CSV records before the next file read starts.
+ * A gap equal to 256 KiB still joins the records. One extra byte starts a new read.
+ * This is not the format sample and not the 8 MiB span of one read.
+ * The file is not read here.
+ */
+export const CSV_SORTED_READ_GAP_BYTES = 256 * 1024;
+
+/** True when the gap between sorted records starts a new read. A gap of exactly 256 KiB still joins. One extra byte splits. */
+export function csvSortedReadGapSplits(gap: number): boolean {
+  return gap > CSV_SORTED_READ_GAP_BYTES;
+}
+
 export type CsvEncoding = "utf-8" | "utf-16le" | "utf-16be" | "latin1";
 export type CsvDelimiter = "," | ";" | "\t" | "|";
 export type CsvFilterOperator = "contains" | "equals" | "gt" | "gte" | "lt" | "lte";

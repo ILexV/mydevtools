@@ -15,6 +15,7 @@ import {
   csvRecordMatchesPrepared,
   csvTableCellPreview,
   csvSampleBytes,
+  csvSortedReadGapSplits,
   csvSortedWindowAcceptsRow,
   csvSortedWindowBytesFit,
   decodeCsvSample,
@@ -56,7 +57,6 @@ import {
   type CsvTypedValue,
 } from "@/tools/csv-explorer-types";
 
-const SORTED_READ_GAP_BYTES = 256 * 1024;
 const SORTED_READ_MAX_BYTES = 8 * 1024 * 1024;
 /** Plain Error messages the client maps to localized limit explanations. */
 const LIMIT_ERRORS = new Set(["sort-too-large", "too-many-groups", "value-out-of-range"]);
@@ -235,7 +235,7 @@ async function readSortedWindow(
     while (last < count) {
       const start = view.starts[positions[byStart[last]]];
       const end = start + view.lengths[positions[byStart[last]]];
-      if (start - rangeEnd > SORTED_READ_GAP_BYTES || end - rangeStart > SORTED_READ_MAX_BYTES) break;
+      if (csvSortedReadGapSplits(start - rangeEnd) || end - rangeStart > SORTED_READ_MAX_BYTES) break;
       rangeEnd = Math.max(rangeEnd, end);
       last++;
     }

@@ -6,6 +6,18 @@
  */
 
 export const ARCHIVE_MAX_ENTRIES = 1_000_000;
+/**
+ * Rows asked from one archive table page.
+ * Exactly 500 rows are kept. One more is clamped to 500.
+ * A fractional count below the cap is kept. Zero is kept. A negative count becomes zero.
+ * The start index is clamped separately. The archive is not read here.
+ */
+export const ARCHIVE_MAX_PAGE_ROWS = 500;
+
+/** One archive table page. Exactly 500 rows are kept. One more is clamped to 500. */
+export function clampArchivePageRows(count: number): number {
+  return Math.max(0, Math.min(ARCHIVE_MAX_PAGE_ROWS, count));
+}
 export const ARCHIVE_MAX_DIRECTORY_BYTES = 256 * 1024 * 1024;
 export const ARCHIVE_MAX_PATH_DEPTH = 64;
 export const ARCHIVE_MAX_SEGMENT_BYTES = 255;

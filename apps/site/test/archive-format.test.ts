@@ -3,7 +3,9 @@ import test from "node:test";
 import { fallbackExportTooLarge } from "../src/scripts/stream-save.ts";
 import {
   ARCHIVE_EXPORT_FALLBACK_BYTES,
+  ARCHIVE_MAX_PAGE_ROWS,
   ARCHIVE_MAX_PATH_DEPTH,
+  clampArchivePageRows,
   ARCHIVE_MAX_SEGMENT_BYTES,
   TAR_MAX_META_BYTES,
   ArchiveError,
@@ -26,6 +28,15 @@ import {
   type ArchiveEntry,
   type ZipWriteEntry,
 } from "../src/tools/archive-format.ts";
+
+test("an archive table page of exactly 500 rows is kept and one more is clamped", () => {
+  assert.equal(ARCHIVE_MAX_PAGE_ROWS, 500);
+  assert.equal(clampArchivePageRows(ARCHIVE_MAX_PAGE_ROWS), ARCHIVE_MAX_PAGE_ROWS);
+  assert.equal(clampArchivePageRows(ARCHIVE_MAX_PAGE_ROWS + 1), ARCHIVE_MAX_PAGE_ROWS);
+  assert.equal(clampArchivePageRows(0), 0);
+  assert.equal(clampArchivePageRows(-1), 0);
+  assert.equal(clampArchivePageRows(10.9), 10.9);
+});
 
 test("an archive export whose bytes sum to exactly 512 MiB is kept and one extra byte is refused", () => {
   const cap = ARCHIVE_EXPORT_FALLBACK_BYTES;

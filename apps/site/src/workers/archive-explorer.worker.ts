@@ -12,6 +12,7 @@ import {
   ARCHIVE_BOMB_RATIO,
   ARCHIVE_MAX_ENTRIES,
   ARCHIVE_MAX_OUTPUT_BYTES,
+  clampArchivePageRows,
   ArchiveError,
   TarReader,
   ZIP64_THRESHOLD,
@@ -62,7 +63,6 @@ interface Session {
 }
 
 const CHUNK = 1024 * 1024;
-const MAX_ROWS = 500;
 const PEEK_BYTES = 64 * 1024;
 const LIMIT_CODES = new Set(["too-many-entries", "bomb", "too-large"]);
 
@@ -321,7 +321,7 @@ function filter(current: Session, query: string): number {
 
 function rows(current: Session, start: number, count: number): ArchiveRow[] {
   const out: ArchiveRow[] = [];
-  const end = Math.min(viewLength(current), start + Math.max(0, Math.min(MAX_ROWS, count)));
+  const end = Math.min(viewLength(current), start + clampArchivePageRows(count));
   for (let row = Math.max(0, start); row < end; row++) {
     const index = viewIndex(current, row);
     const item = current.entries[index];

@@ -47,6 +47,7 @@ import {
   shiftWidget,
   clipboardTextRejected,
   isWidgetId,
+  workspaceListFull,
   type SavedWorkspace,
   type WidgetId,
 } from "./workspaces.ts";
@@ -3184,7 +3185,7 @@ export function bootDesktop(): void {
     must<HTMLButtonElement>("[data-workspace-save]").addEventListener("click", () => {
       const name = nameInput.value.trim();
       const windows = captureWorkspace(state.windows, deskSize());
-      if (!isWorkspaceName(name) || windows.length === 0 || prefs.workspaces.length >= 16) return;
+      if (!isWorkspaceName(name) || windows.length === 0 || workspaceListFull(prefs.workspaces.length)) return;
       prefs = {
         ...prefs,
         workspaces: [...prefs.workspaces, { id: crypto.randomUUID(), name, windows }],
@@ -3257,8 +3258,8 @@ export function bootDesktop(): void {
       const save = must<HTMLButtonElement>("[data-workspace-save]");
       const windows = captureWorkspace(state.windows, deskSize());
       nothing.hidden = windows.length > 0;
-      limit.hidden = prefs.workspaces.length < 16;
-      save.disabled = !isWorkspaceName(nameInput.value.trim()) || windows.length === 0 || prefs.workspaces.length >= 16;
+      limit.hidden = !workspaceListFull(prefs.workspaces.length);
+      save.disabled = !isWorkspaceName(nameInput.value.trim()) || windows.length === 0 || workspaceListFull(prefs.workspaces.length);
     }
 
     function workspaceCard(workspace: SavedWorkspace): HTMLElement {

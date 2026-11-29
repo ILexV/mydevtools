@@ -12,10 +12,10 @@ import {
   DEFAULT_WIDGETS,
   WIDGET_IDS,
   MAX_WORKSPACE_WINDOWS,
-  MAX_WORKSPACES,
   isWidgetId,
   isWorkspaceId,
   isWorkspaceName,
+  workspaceListFull,
   type SavedWorkspace,
   type WidgetId,
   type WorkspaceWindow,
@@ -271,7 +271,7 @@ function readWorkspaces(value: unknown, slugs: ReadonlySet<string>): SavedWorksp
   const result: SavedWorkspace[] = [];
   const ids = new Set<string>();
   for (const candidate of value) {
-    if (result.length >= MAX_WORKSPACES) break;
+    if (workspaceListFull(result.length)) break;
     if (!isRecord(candidate) || typeof candidate.id !== "string" || typeof candidate.name !== "string") continue;
     const name = candidate.name.trim();
     if (!isWorkspaceId(candidate.id) || ids.has(candidate.id) || !isWorkspaceName(name)) continue;

@@ -12,7 +12,13 @@ export const WIDGET_IDS = ["favorites", "recent", "clipboard"] as const;
 export type WidgetId = (typeof WIDGET_IDS)[number];
 export const DEFAULT_WIDGETS: readonly WidgetId[] = ["favorites", "recent", "clipboard"];
 
+/** Saved desk layouts. Exactly 16 can exist. The next layout is left out. */
 export const MAX_WORKSPACES = 16;
+
+/** True when another saved layout would pass the cap. Exactly 16 layouts fill the list. One more is left out. */
+export function workspaceListFull(count: number): boolean {
+  return count >= MAX_WORKSPACES;
+}
 export const MAX_WORKSPACE_WINDOWS = 16;
 /** Characters in a workspace name. Exactly 80 are kept. One more is rejected. The count is JavaScript string length. */
 export const MAX_WORKSPACE_NAME = 80;

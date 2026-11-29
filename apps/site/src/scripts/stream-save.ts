@@ -52,6 +52,14 @@ type SavePicker = (options: {
   types?: Array<{ description: string; accept: Record<string, string[]> }>;
 }) => Promise<PickerHandle>;
 
+/**
+ * In-memory download fallback is too large when the next chunk would pass the cap.
+ * A sum equal to the cap is kept. One extra byte is refused. The bytes are not allocated here.
+ */
+export function fallbackExportTooLarge(written: number, next: number, maxBytes: number): boolean {
+  return written + next > maxBytes;
+}
+
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
@@ -136,7 +144,7 @@ async function createDestination(options: StreamSaveOptions): Promise<WritableDe
     get bytesWritten() { return bytesWritten; },
     async write(bytes) {
       if (finished) throw new StreamSaveError("storage-failed", "The destination is closed");
-      if (bytesWritten + bytes.byteLength > options.fallbackMaxBytes) {
+      if (fallbackExportTooLarge(bytesWritten, bytes.byteLength, options.fallbackMaxBytes)) {
         throw new StreamSaveError("fallback-too-large", "The download exceeds the in-memory fallback limit");
       }
       parts.push(bytes.slice() as BlobPart);

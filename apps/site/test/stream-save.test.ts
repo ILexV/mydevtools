@@ -1,6 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { saveStreamedFile, saveWorkerStreamedFile, StreamSaveError } from "../src/scripts/stream-save.ts";
+import { fallbackExportTooLarge, saveStreamedFile, saveWorkerStreamedFile, StreamSaveError } from "../src/scripts/stream-save.ts";
+
+test("an in-memory export whose bytes sum to exactly the cap is kept and one extra byte is refused", () => {
+  const cap = 256;
+  assert.equal(fallbackExportTooLarge(0, cap, cap), false);
+  assert.equal(fallbackExportTooLarge(cap - 1, 1, cap), false);
+  assert.equal(fallbackExportTooLarge(cap, 1, cap), true);
+  assert.equal(fallbackExportTooLarge(0, cap + 1, cap), true);
+});
 
 test("Blob fallback snapshots chunks before a producer reuses its buffer", async () => {
   const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, "window");

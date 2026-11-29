@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  AgentCookieStore, applyCookieChanges, cookieError, groupCookiesByDomain, HTTP_COOKIES_DOCUMENT, MAX_COOKIE_BYTES, MAX_COOKIES, MAX_JAR_BYTES,
+  AgentCookieStore, applyCookieChanges, cookieError, groupCookiesByDomain, HTTP_COOKIES_DOCUMENT, MAX_COOKIE_BYTES, MAX_COOKIE_PATH_BYTES, MAX_COOKIES, MAX_JAR_BYTES,
   normalizeCookieDomain, parseCookies, removeCookieDomain, saveCookie, type HttpCookie,
 } from "../src/tools/http-cookies.ts";
 import type { VaultDocumentClient } from "../src/tools/http-vault-document.ts";
@@ -53,6 +53,15 @@ test("a cookie of exactly 4096 bytes is accepted and one extra byte is refused",
   assert.equal(new TextEncoder().encode(atCap.name).byteLength + new TextEncoder().encode(atCap.value).byteLength, MAX_COOKIE_BYTES);
   assert.equal(cookieError(atCap), null);
   assert.equal(cookieError(cookie("a", { value: `${value}y` })), "size");
+});
+
+test("a cookie path of exactly 1024 bytes is accepted and one extra byte is refused", () => {
+  assert.equal(MAX_COOKIE_PATH_BYTES, 1024);
+  const snowman = "☃";
+  const path = `/${"x".repeat(MAX_COOKIE_PATH_BYTES - 1 - 3)}${snowman}`;
+  assert.equal(new TextEncoder().encode(path).byteLength, MAX_COOKIE_PATH_BYTES);
+  assert.equal(cookieError(cookie("a", { path })), null);
+  assert.equal(cookieError(cookie("a", { path: `${path}y` })), "path");
 });
 
 test("cookie validation matches the agent and domains are normalized as typed", () => {

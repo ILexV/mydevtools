@@ -11,9 +11,11 @@ export const HTTP_COOKIES_FEATURE = "http.cookies";
 export const HTTP_COOKIES_DOCUMENT = "http-cookies";
 export const HTTP_COOKIES_STORAGE_KEY = "mdt.http-cookies.v1";
 export const HTTP_COOKIES_PERSIST_KEY = "mdt.http-cookies.persist.v1";
-/** The agent's limits: count, name plus value, and the whole jar. */
+/** The agent's limits: count, name plus value, path, and the whole jar. */
 export const MAX_COOKIES = 300;
 export const MAX_COOKIE_BYTES = 4096;
+/** UTF-8 bytes of a cookie path. A path of exactly this size is kept. */
+export const MAX_COOKIE_PATH_BYTES = 1024;
 export const MAX_JAR_BYTES = 256 * 1024;
 
 export type HttpCookie = LocalHttpCookie;
@@ -25,7 +27,11 @@ const encoder = new TextEncoder();
 const bytes = (text: string): number => encoder.encode(text).byteLength;
 const cookieBytes = (cookie: HttpCookie): number => bytes(cookie.name) + bytes(cookie.value) + bytes(cookie.domain) + bytes(cookie.path);
 
-/** What the agent would refuse, so the dialog says it before sending. */
+/**
+ * What the agent would refuse, so the dialog says it before sending.
+ * A path of exactly 1024 UTF-8 bytes is kept. One extra byte is refused.
+ * That count is the path alone: the name and the value are not included.
+ */
 export function cookieError(cookie: HttpCookie): CookieError | null {
   if (!cookie.name || [...cookie.name].some((ch) => ch <= " " || ch > "~" || NAME_SEPARATORS.has(ch))) return "name";
   // The agent's rule: no control characters (C0, DEL, C1) and no `;`.
@@ -33,7 +39,7 @@ export function cookieError(cookie: HttpCookie): CookieError | null {
   if (unsafe.test(cookie.value)) return "value";
   if (!cookie.domain || cookie.domain.length > 253 || cookie.domain !== cookie.domain.toLowerCase()
     || cookie.domain.startsWith(".") || /[\s/;[\]]/u.test(cookie.domain)) return "domain";
-  if (!cookie.path.startsWith("/") || bytes(cookie.path) > 1024 || unsafe.test(cookie.path)) return "path";
+  if (!cookie.path.startsWith("/") || bytes(cookie.path) > MAX_COOKIE_PATH_BYTES || unsafe.test(cookie.path)) return "path";
   if (bytes(cookie.name) + bytes(cookie.value) > MAX_COOKIE_BYTES) return "size";
   return null;
 }

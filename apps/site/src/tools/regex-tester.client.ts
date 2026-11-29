@@ -25,6 +25,8 @@ import {
   captureState,
   escapeHtml,
   parseSavedPatterns,
+  REGEX_CAPTURE_HIGHLIGHT_LIMIT,
+  regexCaptureHighlightCapped,
   regexHiddenMatchCount,
   regexVisibleMatchCount,
   truncateText,
@@ -71,8 +73,6 @@ interface RegexResult {
 
 const STORAGE_KEY = "mydevtools_regex_saved";
 const DEBOUNCE_MS = 150;
-/** Matches whose capture groups are coloured in the backdrop (DOM budget for huge match counts). */
-const CAPTURE_HIGHLIGHT_LIMIT = 1000;
 /** Quiet period after the last result before the match count is announced. */
 const ANNOUNCE_DELAY_MS = 1200;
 
@@ -205,7 +205,7 @@ function init(): void {
   function paintBackdrop(): void {
     backdrop.innerHTML = buildHighlightHtml(lastText, lastMatches, {
       selected: selectedGroup,
-      captureLimit: CAPTURE_HIGHLIGHT_LIMIT,
+      captureLimit: REGEX_CAPTURE_HIGHLIGHT_LIMIT,
     });
     syncScroll();
   }
@@ -320,8 +320,8 @@ function init(): void {
       const more = `${hidden}${truncated ? "+" : ""}`;
       html += `<div class="rx-more">${escapeHtml(strings.moreMatches.replace("{count}", more))}</div>`;
     }
-    if (groupNames.length > 0 && matches.length > CAPTURE_HIGHLIGHT_LIMIT) {
-      html += `<div class="rx-more">${escapeHtml(strings.captureLimit.replace("{count}", CAPTURE_HIGHLIGHT_LIMIT.toLocaleString(document.documentElement.lang || undefined)))}</div>`;
+    if (groupNames.length > 0 && regexCaptureHighlightCapped(matches.length)) {
+      html += `<div class="rx-more">${escapeHtml(strings.captureLimit.replace("{count}", REGEX_CAPTURE_HIGHLIGHT_LIMIT.toLocaleString(document.documentElement.lang || undefined)))}</div>`;
     }
 
     results.innerHTML = html;

@@ -165,7 +165,7 @@ export function buildHighlightHtml(
     if (m.start < last || m.end < m.start || m.end > value.length) continue;
     html += escapeHtml(value.slice(last, m.start));
     if (m.end > m.start) {
-      html += n < captureLimit && m.captures?.length
+      html += regexCaptureHighlight(n, captureLimit) && m.captures?.length
         ? matchMarksHtml(value, m, opts)
         : `<mark class="rx-mark">${escapeHtml(value.slice(m.start, m.end))}</mark>`;
     }
@@ -209,6 +209,19 @@ export function regexVisibleMatchCount(count: number): number {
 /** Matches left off the result list. Exactly 50 leaves none out. One more leaves one out. */
 export function regexHiddenMatchCount(count: number): number {
   return count > REGEX_RENDER_LIMIT ? count - REGEX_RENDER_LIMIT : 0;
+}
+
+/** Drawn matches whose capture groups stay coloured. Index 999 is still coloured. Index 1000 is plain. */
+export const REGEX_CAPTURE_HIGHLIGHT_LIMIT = 1000;
+
+/** Whether this drawn match index still gets capture colours. Index 999 stays coloured. Index 1000 is plain. */
+export function regexCaptureHighlight(index: number, limit = REGEX_CAPTURE_HIGHLIGHT_LIMIT): boolean {
+  return index < limit;
+}
+
+/** Whether the result note says capture colours stopped. Exactly 1000 matches stay quiet. One more shows the note. */
+export function regexCaptureHighlightCapped(count: number): boolean {
+  return count > REGEX_CAPTURE_HIGHLIGHT_LIMIT;
 }
 
 /** Code points kept in a match preview. Text of exactly this size is shown whole. */

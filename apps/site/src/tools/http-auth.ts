@@ -8,6 +8,8 @@ import type { HttpAuth, HttpSavedRequest, HttpWorkspace } from "./http-workspace
  * HTTP client request assembly: `{{var}}` substitution, folder-inherited Auth
  * (Basic, Bearer, API key, OAuth 2.0 client credentials, AWS SigV4) and the
  * default Content-Type. `{{secret:name}}` stays for the agent to substitute.
+ * A picked file or an assembled body of exactly the agent cap is still sent.
+ * One extra byte is refused. Until the agent reports its cap the limit is 1 MiB.
  */
 export type ConcreteAuth = Exclude<HttpAuth, { type: "inherit" }>;
 
@@ -39,6 +41,18 @@ export class HttpBuildError extends Error {
     super(message || code);
     this.code = code;
   }
+}
+
+/** Request-body cap used until the agent reports `maxRequestBodyBytes`. Same 1 MiB as the agent. */
+export const DEFAULT_REQUEST_BODY_BYTES = 1024 * 1024;
+
+/**
+ * A request body one byte over the agent cap is refused.
+ * The same check applies to a picked file before it is read and to the assembled body.
+ * A body of exactly the cap is still accepted. Zero bytes are not this error.
+ */
+export function requestBodyTooLarge(byteLength: number, limitBytes: number): boolean {
+  return byteLength > limitBytes;
 }
 
 export interface Header {

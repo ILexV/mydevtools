@@ -4,11 +4,13 @@ import { signAwsV4 } from "../src/tools/http-aws-sigv4.ts";
 import {
   basicAuthorization,
   buildHttpRequest,
+  DEFAULT_REQUEST_BODY_BYTES,
   effectiveAuth,
   HttpBuildError,
   oauthTokenRequest,
   oauthTokenValid,
   parseOAuthToken,
+  requestBodyTooLarge,
   type BuildInput,
 } from "../src/tools/http-auth.ts";
 import {
@@ -18,6 +20,16 @@ import {
   variableNames,
 } from "../src/tools/http-variables.ts";
 import { isHttpWorkspace, parseHttpWorkspace, type HttpSavedRequest, type HttpWorkspace } from "../src/tools/http-workspace.ts";
+
+test("a request body of exactly the agent cap is accepted and one extra byte is refused", () => {
+  assert.equal(DEFAULT_REQUEST_BODY_BYTES, 1024 * 1024);
+  assert.equal(requestBodyTooLarge(0, DEFAULT_REQUEST_BODY_BYTES), false);
+  assert.equal(requestBodyTooLarge(DEFAULT_REQUEST_BODY_BYTES, DEFAULT_REQUEST_BODY_BYTES), false);
+  assert.equal(requestBodyTooLarge(DEFAULT_REQUEST_BODY_BYTES + 1, DEFAULT_REQUEST_BODY_BYTES), true);
+  const reported = 8;
+  assert.equal(requestBodyTooLarge(reported, reported), false);
+  assert.equal(requestBodyTooLarge(reported + 1, reported), true);
+});
 
 function request(id: string, folderId: string | null, extra: Partial<HttpSavedRequest> = {}): HttpSavedRequest {
   return { id, folderId, name: id, method: "GET", url: "https://example.com/", params: [], headers: [], body: "",

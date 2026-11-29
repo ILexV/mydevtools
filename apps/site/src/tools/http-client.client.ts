@@ -41,12 +41,14 @@ import { AgentWorkspaceStore } from "@/tools/http-workspace-agent";
 import { bindSecretsDialog, type SecretsDialogStrings } from "@/tools/http-secrets-dialog";
 import {
   buildHttpRequest,
+  DEFAULT_REQUEST_BODY_BYTES,
   effectiveAuth,
   HttpBuildError,
   oauthCacheKey,
   oauthTokenRequest,
   oauthTokenValid,
   parseOAuthToken,
+  requestBodyTooLarge,
   type OAuthClientConfig,
   type BuildInput,
   type OAuthToken,
@@ -634,7 +636,7 @@ function init(): void {
     const file = bodyFiles.get(ref);
     if (!file) return null;
     // Checked before reading, so a large file is never loaded into memory.
-    if (file.size > limit) throw new HttpBuildError("body_limit");
+    if (requestBodyTooLarge(file.size, limit)) throw new HttpBuildError("body_limit");
     return new Uint8Array(await file.arrayBuffer());
   }
 
@@ -644,7 +646,7 @@ function init(): void {
     try {
       const built = await buildHttpRequest(currentBuildInput({
         // Snippets name files; only a SigV4 signature needs their bytes.
-        readFile: (ref) => signsBody ? readBodyFile(ref, client.info?.limits.maxRequestBodyBytes ?? 1024 * 1024) : Promise.resolve(new Uint8Array()),
+        readFile: (ref) => signsBody ? readBodyFile(ref, client.info?.limits.maxRequestBodyBytes ?? DEFAULT_REQUEST_BODY_BYTES) : Promise.resolve(new Uint8Array()),
         // A snippet never fetches a token: a cached one or a placeholder.
         oauthToken: async (config) => {
           const cached = oauthTokens.get(oauthCacheKey(config));
@@ -3050,7 +3052,7 @@ function init(): void {
     /** Send only: event streams stay open and ws:// URLs connect; the Runner reads every reply whole. */
     stream?: StreamHooks;
   } = {}): RunDeps & { cancel(): void } {
-    const bodyLimit = client.info?.limits.maxRequestBodyBytes ?? 1024 * 1024;
+    const bodyLimit = client.info?.limits.maxRequestBodyBytes ?? DEFAULT_REQUEST_BODY_BYTES;
     let inFlight: string | null = null;
     return {
       runScripts: (job) => {
@@ -3062,7 +3064,7 @@ function init(): void {
           readFile: (ref) => readBodyFile(ref, bodyLimit),
           oauthToken: (config) => oauthToken(config, { signal }),
         });
-        if (built.body.byteLength > bodyLimit) throw new HttpBuildError("body_limit");
+        if (requestBodyTooLarge(built.body.byteLength, bodyLimit)) throw new HttpBuildError("body_limit");
         return built;
       },
       send: async (built, request) => {

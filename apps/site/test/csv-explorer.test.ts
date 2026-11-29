@@ -6,8 +6,10 @@ import {
   CSV_MAX_COLUMNS,
   CSV_MAX_FIELD_BYTES,
   CSV_MAX_RANGE_ROWS,
+  CSV_MAX_RECORDS,
   CSV_MAX_RECORD_BYTES,
   csvRangeOutOfRange,
+  csvRecordLimitReached,
   CsvByteParser,
   CsvParserError,
   csvRecordMatches,
@@ -19,6 +21,13 @@ import {
   type CsvEncoding,
   type CsvParsedRecord,
 } from "../src/tools/csv-explorer.ts";
+
+test("a CSV file of exactly 100 million records is kept and one more record is refused", () => {
+  assert.equal(CSV_MAX_RECORDS, 100_000_000);
+  assert.equal(csvRecordLimitReached(CSV_MAX_RECORDS - 1), false);
+  assert.equal(csvRecordLimitReached(CSV_MAX_RECORDS), true);
+  assert.equal(csvRecordLimitReached(0), false);
+});
 
 test("a CSV table page of exactly 250 rows is accepted and one more row is refused", () => {
   assert.equal(CSV_MAX_RANGE_ROWS, 250);

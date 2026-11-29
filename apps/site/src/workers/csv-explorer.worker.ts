@@ -7,10 +7,10 @@ import {
   CSV_CHUNK_BYTES,
   CSV_FILTER_CHECKPOINT_STRIDE,
   CSV_MAX_FIELD_BYTES,
-  CSV_MAX_RECORDS,
   CsvByteParser,
   CsvParserError,
   csvRangeOutOfRange,
+  csvRecordLimitReached,
   csvRecordMatchesPrepared,
   decodeCsvSample,
   detectCsvDelimiter,
@@ -420,7 +420,7 @@ async function openSession(id: number, file: File, options: CsvOpenOptions): Pro
     if (options.header && physicalRows === 0) {
       rawHeaders = record.fields;
     } else {
-      if (dataRows >= CSV_MAX_RECORDS) throw new CsvParserError("record-too-large", "The file exceeds the configured record limit");
+      if (csvRecordLimitReached(dataRows)) throw new CsvParserError("record-too-large", "The file exceeds the configured record limit");
       if (dataRows % CSV_CHECKPOINT_STRIDE === 0) checkpoints.push({ row: dataRows, offset: record.start });
       dataRows++;
     }

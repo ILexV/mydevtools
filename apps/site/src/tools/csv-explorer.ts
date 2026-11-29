@@ -16,6 +16,15 @@ export function csvRangeOutOfRange(start: number, count: number): boolean {
   return !Number.isInteger(start) || start < 0 || !Number.isInteger(count) || count < 0 || count > CSV_MAX_RANGE_ROWS;
 }
 
+/**
+ * Data rows already kept from a CSV file. The header is not counted.
+ * Exactly 100 million records are kept. One more record is refused before it is stored.
+ * The file is not read here.
+ */
+export function csvRecordLimitReached(count: number): boolean {
+  return count >= CSV_MAX_RECORDS;
+}
+
 export type CsvEncoding = "utf-8" | "utf-16le" | "utf-16be" | "latin1";
 export type CsvDelimiter = "," | ";" | "\t" | "|";
 export type CsvFilterOperator = "contains" | "equals" | "gt" | "gte" | "lt" | "lte";

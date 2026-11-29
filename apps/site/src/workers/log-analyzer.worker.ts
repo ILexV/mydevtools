@@ -9,6 +9,7 @@ import {
   detectLogPreset,
   encodeOriginalLogLine,
   logRangeOutOfRange,
+  logRecordLimitReached,
   logRecordMatches,
   parseLogRecord,
   previewLogValue,
@@ -135,7 +136,7 @@ async function openSession(id: number, file: File, requestedPreset: LogPreset): 
   let serilogJson: boolean | null = null;
 
   await scanFile(file, 0, 1, (line) => {
-    if (count >= LOG_ANALYZER_LIMITS.maxRecords) {
+    if (logRecordLimitReached(count)) {
       throw new LogAnalyzerError("record-limit", "The file exceeds the configured record limit");
     }
     if (!preset && line.text.trim().length > 0) preset = detectLogPreset(line.text);

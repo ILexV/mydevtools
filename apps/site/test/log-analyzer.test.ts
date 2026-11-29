@@ -8,6 +8,7 @@ import {
   detectLogPreset,
   encodeOriginalLogLine,
   logRangeOutOfRange,
+  logRecordLimitReached,
   logRecordMatches,
   parseLogRecord,
   prepareLogFilter,
@@ -100,6 +101,13 @@ test("a log line that crosses a 1 MiB worker chunk matches one read", () => {
   assert.equal(record.malformed, false);
   assert.equal(record.severity, "error");
   assert.equal(record.message.endsWith(`${snowman} error tail`), true);
+});
+
+test("a log file of exactly 100 million records is kept and one more record is refused", () => {
+  assert.equal(LOG_ANALYZER_LIMITS.maxRecords, 100_000_000);
+  assert.equal(logRecordLimitReached(LOG_ANALYZER_LIMITS.maxRecords - 1), false);
+  assert.equal(logRecordLimitReached(LOG_ANALYZER_LIMITS.maxRecords), true);
+  assert.equal(logRecordLimitReached(0), false);
 });
 
 test("a log table page of exactly 250 rows is accepted and one more row is refused", () => {

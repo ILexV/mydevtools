@@ -28,6 +28,15 @@ export function logRangeOutOfRange(start: number, count: number): boolean {
     || count > LOG_ANALYZER_LIMITS.maxRangeRecords;
 }
 
+/**
+ * Records already kept from a log file.
+ * Exactly 100 million records are kept. One more record is refused before it is parsed.
+ * The file is not read here.
+ */
+export function logRecordLimitReached(count: number): boolean {
+  return count >= LOG_ANALYZER_LIMITS.maxRecords;
+}
+
 export type LogPreset = "auto" | "serilog" | "nginx-access" | "nginx-error" | "jsonl" | "text";
 export type ResolvedLogPreset = Exclude<LogPreset, "auto">;
 export type LogSeverity = "trace" | "debug" | "info" | "warn" | "error" | "fatal" | "unknown";

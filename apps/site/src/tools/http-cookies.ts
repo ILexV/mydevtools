@@ -104,6 +104,9 @@ export function parseCookies(input: unknown): HttpCookie[] | null {
 /**
  * Upserts a change, deletes it when its expiry passed (the agent reports a
  * deletion that way) and keeps the agent's limits by dropping the oldest.
+ * A jar of exactly 256 KiB is kept. One more cookie that makes the sum larger
+ * drops the oldest until the sum fits. The count is UTF-8 bytes of the name,
+ * value, domain, and path.
  */
 export function applyCookieChanges(jar: readonly HttpCookie[], changes: readonly HttpCookie[], now: number): HttpCookie[] {
   let next = jar.filter((cookie) => !cookieExpired(cookie, now));

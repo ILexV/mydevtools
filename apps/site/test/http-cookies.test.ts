@@ -44,6 +44,34 @@ test("the jar keeps the agent's limits by dropping the oldest", () => {
   assert.equal(trimmed.at(-1)!.name, "b69");
 });
 
+test("a cookie jar of exactly 256 KiB is kept and one more cookie drops the oldest", () => {
+  assert.equal(MAX_JAR_BYTES, 256 * 1024);
+  const encoder = new TextEncoder();
+  const weight = (item: HttpCookie): number =>
+    encoder.encode(item.name).byteLength + encoder.encode(item.value).byteLength
+    + encoder.encode(item.domain).byteLength + encoder.encode(item.path).byteLength;
+  const count = 64;
+  const each = MAX_JAR_BYTES / count;
+  assert.equal(each, 4096);
+  const cookies = Array.from({ length: count }, (_, index) => {
+    const name = `n${String(index).padStart(3, "0")}`;
+    const value = index === count - 1 ? `${"x".repeat(4077)}☃` : "x".repeat(4080);
+    return cookie(name, { value });
+  });
+  for (const item of cookies) assert.equal(weight(item), each);
+  const kept = applyCookieChanges([], cookies, NOW);
+  assert.equal(kept.length, count);
+  assert.equal(kept.reduce((sum, item) => sum + weight(item), 0), MAX_JAR_BYTES);
+  assert.equal(kept[0]!.name, "n000");
+  assert.equal(kept.at(-1)!.value.endsWith("☃"), true);
+
+  const added = cookie("z");
+  const next = applyCookieChanges(kept, [added], NOW);
+  assert.equal(next.some((item) => item.name === "n000"), false);
+  assert.equal(next.at(-1)!.name, "z");
+  assert.equal(next.reduce((sum, item) => sum + weight(item), 0), MAX_JAR_BYTES - each + weight(added));
+});
+
 test("a cookie of exactly 4096 bytes is accepted and one extra byte is refused", () => {
   assert.equal(MAX_COOKIE_BYTES, 4096);
   const snowman = "☃";

@@ -2570,6 +2570,36 @@ pub(crate) mod tests {
         assert!(out.len() < src.len(), "{} >= {}", out.len(), src.len());
     }
 
+    /// A one-mebibyte page and a short multi-page file survive extract, compress, and organize.
+    ///
+    /// lopdf holds the whole PDF. The long page is one mebibyte of ASCII, the
+    /// size of the reader chunk that is assembled before the library sees the
+    /// file. Page count and text must still match. This is not a throughput run.
+    #[test]
+    fn one_mib_page_and_many_pages_keep_their_text() {
+        let long = "A".repeat(1024 * 1024);
+        let src = make_pdf(&[long.as_str()]);
+        assert!(src.len() > long.len(), "the file holds the page text");
+        assert!(extract_text_bytes(&src).unwrap().contains(&long));
+        let compressed = compress_pdf_bytes(&src).unwrap();
+        assert!(compressed.len() < src.len());
+        assert!(extract_text_bytes(&compressed).unwrap().contains(&long));
+        let kept = pages::organize_bytes(&src, &[vec![pages::PlanPage { page: 0, rotate: 0 }]]).unwrap();
+        assert_eq!(kept.len(), 1);
+        assert!(extract_text_bytes(&kept[0]).unwrap().contains(&long));
+
+        let labels: Vec<String> = (0..48).map(|index| format!("page-{index}")).collect();
+        let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+        let many = make_pdf(&refs);
+        assert_eq!(page_count(&many), 48);
+        let info: serde_json::Value = serde_json::from_str(&pages::page_info_bytes(&many).unwrap()).unwrap();
+        assert_eq!(info["pageCount"], 48);
+        let text = extract_text_bytes(&many).unwrap();
+        let first = text.find("page-0").expect("first page");
+        let last = text.find("page-47").expect("last page");
+        assert!(first < last);
+    }
+
     #[test]
     fn compress_rejects_garbage_and_truncated_input() {
         assert!(compress_pdf_bytes(b"").unwrap_err().starts_with("Failed to load PDF"));

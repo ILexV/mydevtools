@@ -13,6 +13,7 @@ import {
   PARQUET_MAX_READ_ROWS,
   PARQUET_MAX_METADATA_PAIRS,
   PARQUET_META_CHARS,
+  PARQUET_PREVIEW_CHARS,
   ParquetExplorerError,
   clipParquetMeta,
   takeParquetMetadataPairs,
@@ -112,6 +113,31 @@ test("parquet metadata of exactly 12 pairs is kept and one more pair is left out
   const empty = takeParquetMetadataPairs([]);
   assert.equal(empty.pairs.length, 0);
   assert.equal(empty.truncated, false);
+});
+
+test("a parquet cell preview of exactly 512 characters is shown and one more is cut", () => {
+  assert.equal(PARQUET_PREVIEW_CHARS, 512);
+  const atCap = `${"x".repeat(PARQUET_PREVIEW_CHARS - 1)}☃`;
+  assert.equal(atCap.length, PARQUET_PREVIEW_CHARS);
+  const shown = formatParquetCell(atCap);
+  assert.equal(shown.truncated, false);
+  assert.equal(shown.text.length, PARQUET_PREVIEW_CHARS);
+  assert.equal(shown.text.endsWith("☃"), true);
+
+  const over = `${"x".repeat(PARQUET_PREVIEW_CHARS)}☃`;
+  const cut = formatParquetCell(over);
+  assert.equal(cut.truncated, true);
+  assert.equal(cut.text.length, PARQUET_PREVIEW_CHARS + 1);
+  assert.equal(cut.text.endsWith("…"), true);
+  assert.equal(cut.text.includes("☃"), false);
+
+  const split = `${"x".repeat(PARQUET_PREVIEW_CHARS - 1)}😀`;
+  assert.equal(split.length, PARQUET_PREVIEW_CHARS + 1);
+  const backed = formatParquetCell(split);
+  assert.equal(backed.truncated, true);
+  assert.equal(backed.text.includes("\uD83D"), false);
+  assert.equal(backed.text.endsWith("…"), true);
+  assert.equal(backed.text.length, PARQUET_PREVIEW_CHARS);
 });
 
 test("a parquet cell of exactly 1 MiB is exported and one extra character is refused", () => {

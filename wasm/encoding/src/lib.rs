@@ -637,18 +637,25 @@ fn base58_decode_string(
         .map_err(|e| format!("Base58 decode error: {}", e))
 }
 
+/// Base58 is quadratic. A file one byte over 1 MiB is refused before that work.
+/// A file of exactly 1 MiB is still accepted. The message stays a plain string
+/// so a host test can check the cap without constructing a JsValue.
+const MAX_BASE58_SIZE: usize = 1024 * 1024;
+
+fn base58_input_too_large(len: usize) -> Result<(), String> {
+    if len > MAX_BASE58_SIZE {
+        Err(format!(
+            "Base58 encoding is limited to {MAX_BASE58_SIZE} bytes (1 MB). Input size: {len} bytes. For larger files, use Base64 or Hex encoding instead."
+        ))
+    } else {
+        Ok(())
+    }
+}
+
 #[wasm_bindgen]
 pub fn base58_encode(bytes: &[u8], alphabet: &str) -> Result<String, JsValue> {
-    // Base58 has O(n²) complexity and becomes very slow with large inputs
-    // Limit to 1MB to prevent browser freezing
-    const MAX_BASE58_SIZE: usize = 1024 * 1024; // 1 MB
-    
-    if bytes.len() > MAX_BASE58_SIZE {
-        return Err(JsValue::from_str(&format!(
-            "Base58 encoding is limited to {} bytes (1 MB). Input size: {} bytes. For larger files, use Base64 or Hex encoding instead.",
-            MAX_BASE58_SIZE,
-            bytes.len()
-        )));
+    if let Err(message) = base58_input_too_large(bytes.len()) {
+        return Err(JsValue::from_str(&message));
     }
     
     let alphabet = match alphabet {
@@ -1414,6 +1421,53 @@ mod tests {
 
         let err = base58_decode_string("2NEp😀0", Base58Alphabet::Bitcoin, false).unwrap_err();
         assert_eq!(err, "Invalid Base58 character '😀' at position 4");
+    }
+
+    /// Base64 and hex at the same file lengths the hash worker reads.
+    ///
+    /// The pattern is `i % 251`. Lengths sit on a 3-byte base64 group: 1 MiB
+    /// leaves a remainder of 1 (`==`), one byte less is an exact group, one
+    /// byte more leaves a remainder of 2. Prefix and suffix match Python
+    /// `b64encode` and `bytes.hex()`. Base58 refuses 1 MiB + 1 before its
+    /// quadratic encode; the encode of a file exactly at the cap is not run.
+    #[test]
+    fn file_sizes_round_trip_base64_and_hex() {
+        const MIB: usize = 1024 * 1024;
+        let pattern: Vec<u8> = (0..MIB + 1).map(|i| (i % 251) as u8).collect();
+        let cases: &[(usize, &str, &str, usize, &str, &str)] = &[
+            (0, "", "", 0, "", ""),
+            (1, "AA==", "AA==", 2, "00", "00"),
+            (1024, "AAECAwQFBgcI", "ESEw==", 2048, "000102030405", "111213"),
+            (64 * 1024, "AAECAwQFBgcI", "YXGA==", 131072, "000102030405", "161718"),
+            (MIB - 1, "AAECAwQFBgcI", "+QkZKT", 2_097_150, "000102030405", "919293"),
+            (MIB, "AAECAwQFBgcI", "KTlA==", 2_097_152, "000102030405", "929394"),
+            (MIB + 1, "AAECAwQFBgcI", "KTlJU=", 2_097_154, "000102030405", "939495"),
+        ];
+        for &(size, b64_prefix, b64_suffix, hex_len, hex_prefix, hex_suffix) in cases {
+            let bytes = &pattern[..size];
+            let encoded = base64_encode_bytes(bytes, Base64Alphabet::Standard, PaddingMode::Required, None);
+            let expected_len = if size == 0 { 0 } else { 4 * size.div_ceil(3) };
+            assert_eq!(encoded.len(), expected_len, "base64 length {size}");
+            assert!(encoded.starts_with(b64_prefix), "base64 prefix {size}");
+            assert!(encoded.ends_with(b64_suffix), "base64 suffix {size}");
+            match size % 3 {
+                0 => assert!(!encoded.ends_with('='), "base64 padding {size}"),
+                1 => assert!(encoded.ends_with("=="), "base64 padding {size}"),
+                _ => assert!(encoded.ends_with('=') && !encoded.ends_with("=="), "base64 padding {size}"),
+            }
+            let decoded = base64_decode_string(&encoded, Base64Alphabet::Standard, PaddingMode::Required, false).unwrap();
+            assert_eq!(decoded, bytes, "base64 round-trip {size}");
+
+            let hexed = hex_encode(bytes, false);
+            assert_eq!(hexed.len(), hex_len, "hex length {size}");
+            assert!(hexed.starts_with(hex_prefix) && hexed.ends_with(hex_suffix), "hex edges {size}");
+            let back = hex_decode_internal(&hexed, false, false, false).unwrap();
+            assert_eq!(back, bytes, "hex round-trip {size}");
+        }
+
+        assert!(base58_input_too_large(MIB).is_ok(), "a file of exactly 1 MiB is still accepted");
+        let err = base58_input_too_large(MIB + 1).unwrap_err();
+        assert!(err.contains("1048576") && err.contains("1048577"), "{err}");
     }
 
     #[test]

@@ -1296,6 +1296,33 @@ mod tests {
         }
     }
 
+    /// The signature worker feeds 1 MiB chunks. A message that ends on that
+    /// chunk, one byte short of it, or one byte past it must match one update.
+    /// SHA-256, SHA-384, SHA-512, and BLAKE2b-512 are the plan digests. Empty
+    /// input is no payload. This does not assemble an Ed25519 whole file.
+    #[test]
+    fn one_mib_chunks_match_one_digest_update() {
+        const MIB: usize = 1024 * 1024;
+        let pattern: Vec<u8> = (0..MIB + 1).map(|i| (i % 251) as u8).collect();
+        let hashes = [Hash::Sha256, Hash::Sha384, Hash::Sha512];
+        for len in [0usize, MIB - 1, MIB, MIB + 1] {
+            let data = &pattern[..len];
+            let mut once = Digests::with(&hashes, true, false);
+            once.update(data).unwrap();
+            let once = once.finish();
+            let mut split = Digests::with(&hashes, true, false);
+            for part in data.chunks(MIB) {
+                split.update(part).unwrap();
+            }
+            let split = split.finish();
+            assert_eq!(split.sha256, once.sha256, "sha256 {len}");
+            assert_eq!(split.sha384, once.sha384, "sha384 {len}");
+            assert_eq!(split.sha512, once.sha512, "sha512 {len}");
+            assert_eq!(split.blake2b, once.blake2b, "blake2b {len}");
+            assert!(split.sha256.len() == 32 && split.sha512.len() == 64, "{len}");
+        }
+    }
+
     fn verify(sig: &[u8], key: &str, ns: &str, data: &[u8]) -> Value {
         let mut v = FileSignatureVerifier::create(sig, key, ns).unwrap_or_else(|e| panic!("create: {e}"));
         feed(&mut v.digests, data);

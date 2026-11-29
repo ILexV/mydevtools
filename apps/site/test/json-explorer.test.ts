@@ -4,6 +4,10 @@ import {
   addDiscoveredColumns,
   JSON_EXPLORER_LIMITS,
   JsonExplorerError,
+  ORDINARY_JSON_MAX_BYTES,
+  ORDINARY_JSON_MIN_BYTES,
+  ordinaryJsonFileTooLarge,
+  ordinaryJsonLimitOutOfRange,
   JsonlLineDecoder,
   normalizePointers,
   parseJsonLossless,
@@ -15,6 +19,20 @@ import {
 } from "../src/tools/json-explorer-core.ts";
 
 const utf8 = new TextEncoder();
+
+test("ordinary JSON accepts a file at the cap and rejects one extra byte", () => {
+  assert.equal(ORDINARY_JSON_MIN_BYTES, 1024 * 1024);
+  assert.equal(ORDINARY_JSON_MAX_BYTES, 64 * 1024 * 1024);
+  assert.equal(JSON_EXPLORER_LIMITS.ordinaryJsonBytes, 32 * 1024 * 1024);
+  for (const cap of [ORDINARY_JSON_MIN_BYTES, JSON_EXPLORER_LIMITS.ordinaryJsonBytes, ORDINARY_JSON_MAX_BYTES]) {
+    assert.equal(ordinaryJsonLimitOutOfRange(cap), false);
+    assert.equal(ordinaryJsonFileTooLarge(0, cap), false);
+    assert.equal(ordinaryJsonFileTooLarge(cap, cap), false);
+    assert.equal(ordinaryJsonFileTooLarge(cap + 1, cap), true);
+  }
+  assert.equal(ordinaryJsonLimitOutOfRange(ORDINARY_JSON_MIN_BYTES - 1), true);
+  assert.equal(ordinaryJsonLimitOutOfRange(ORDINARY_JSON_MAX_BYTES + 1), true);
+});
 
 test("JSONL decoder preserves UTF-8 split boundaries, BOM, CRLF and final line", () => {
   const source = "\ufeff{\"name\":\"雪🦊\"}\r\n{\"id\":9007199254740993}\nnull";

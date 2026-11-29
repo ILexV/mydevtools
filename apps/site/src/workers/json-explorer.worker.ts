@@ -5,6 +5,9 @@ import {
   addDiscoveredColumns,
   JSON_EXPLORER_LIMITS,
   JsonExplorerError,
+  ORDINARY_JSON_MAX_BYTES,
+  ordinaryJsonFileTooLarge,
+  ordinaryJsonLimitOutOfRange,
   JsonlLineDecoder,
   normalizePointers,
   parseJsonLossless,
@@ -104,8 +107,8 @@ function checkedSettings(settings: JsonExplorerSettings): JsonExplorerSettings {
   const ordinaryJsonBytes = Math.trunc(settings.ordinaryJsonBytes);
   const recordBytes = Math.trunc(settings.recordBytes);
   const maxDepth = Math.trunc(settings.maxDepth);
-  if (ordinaryJsonBytes < 1024 * 1024 || ordinaryJsonBytes > 64 * 1024 * 1024) {
-    throw new JsonExplorerError("Ordinary JSON limit must be between 1 MiB and 64 MiB", "ordinary-limit", null, { limitBytes: 64 * 1024 * 1024 });
+  if (ordinaryJsonLimitOutOfRange(ordinaryJsonBytes)) {
+    throw new JsonExplorerError("Ordinary JSON limit must be between 1 MiB and 64 MiB", "ordinary-limit", null, { limitBytes: ORDINARY_JSON_MAX_BYTES });
   }
   if (recordBytes < 64 * 1024 || recordBytes > 8 * 1024 * 1024) {
     throw new JsonExplorerError("Record limit must be between 64 KiB and 8 MiB", "record-limit", null, { limitBytes: 8 * 1024 * 1024 });
@@ -220,7 +223,7 @@ async function openJsonl(file: File, settings: JsonExplorerSettings, id: number,
 }
 
 async function openOrdinary(file: File, settings: JsonExplorerSettings, id: number, started: number): Promise<OrdinarySession> {
-  if (file.size > settings.ordinaryJsonBytes) {
+  if (ordinaryJsonFileTooLarge(file.size, settings.ordinaryJsonBytes)) {
     throw new JsonExplorerError(`Ordinary JSON is limited to ${settings.ordinaryJsonBytes} bytes; choose JSONL for streaming records`, "ordinary-limit", null, { limitBytes: settings.ordinaryJsonBytes });
   }
   const bytes = new Uint8Array(await file.arrayBuffer());

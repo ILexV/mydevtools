@@ -15,6 +15,24 @@ export const JSON_EXPLORER_LIMITS = {
   exportBytes: 256 * 1024 * 1024,
 } as const;
 
+/** Chosen ordinary-JSON cap must sit in this range. The default inside the limits is 32 MiB. */
+export const ORDINARY_JSON_MIN_BYTES = 1024 * 1024;
+export const ORDINARY_JSON_MAX_BYTES = 64 * 1024 * 1024;
+
+/**
+ * Ordinary JSON is one document held in memory. A file one byte over the
+ * chosen cap is refused before it is read. A file of exactly the cap is
+ * still accepted. Zero bytes are not this error.
+ */
+export function ordinaryJsonFileTooLarge(fileSize: number, limitBytes: number): boolean {
+  return fileSize > limitBytes;
+}
+
+/** True when a chosen ordinary-JSON cap is outside 1 MiB through 64 MiB. */
+export function ordinaryJsonLimitOutOfRange(limitBytes: number): boolean {
+  return limitBytes < ORDINARY_JSON_MIN_BYTES || limitBytes > ORDINARY_JSON_MAX_BYTES;
+}
+
 export type JsonKind = "object" | "array" | "string" | "number" | "boolean" | "null";
 
 interface JsonNodeBase {

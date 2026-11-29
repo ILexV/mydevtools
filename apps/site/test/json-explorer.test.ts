@@ -209,6 +209,38 @@ test("a discovered JSON column name of exactly 255 characters is kept and one mo
   assert.equal(overState.truncated, true);
 });
 
+test("discovered JSON column names of exactly 16 KiB are kept and one more name is left out", () => {
+  assert.equal(JSON_EXPLORER_LIMITS.detectedColumnTotalChars, 16 * 1024);
+  const names = JSON_EXPLORER_LIMITS.detectedColumnTotalChars / JSON_EXPLORER_LIMITS.detectedColumnNameChars;
+  assert.equal(names, 64);
+  const columns: Record<string, number> = {};
+  for (let index = 0; index < names; index++) {
+    const prefix = String(index).padStart(2, "0");
+    const key = index === names - 1
+      ? `${prefix}${"x".repeat(JSON_EXPLORER_LIMITS.detectedColumnNameChars - 4)}☃`
+      : `${prefix}${"x".repeat(JSON_EXPLORER_LIMITS.detectedColumnNameChars - 3)}`;
+    assert.equal(key.length, JSON_EXPLORER_LIMITS.detectedColumnNameChars - 1);
+    columns[key] = index;
+  }
+  const found = new Set<string>();
+  const state = { truncated: false, retainedChars: 0 };
+  addDiscoveredColumns(parseJsonLossless(JSON.stringify(columns)), found, state);
+  assert.equal(found.size, names);
+  assert.equal(state.retainedChars, JSON_EXPLORER_LIMITS.detectedColumnTotalChars);
+  assert.equal(state.truncated, false);
+  const last = Object.keys(columns).at(-1);
+  assert.equal(last?.endsWith("☃"), true);
+  assert.equal(found.has(`/${last}`), true);
+
+  const overFound = new Set<string>();
+  const overState = { truncated: false, retainedChars: 0 };
+  addDiscoveredColumns(parseJsonLossless(JSON.stringify({ ...columns, z: 1 })), overFound, overState);
+  assert.equal(overFound.size, names);
+  assert.equal(overFound.has("/z"), false);
+  assert.equal(overState.retainedChars, JSON_EXPLORER_LIMITS.detectedColumnTotalChars);
+  assert.equal(overState.truncated, true);
+});
+
 test("automatic column metadata bounds names and total retained characters", () => {
   const longKey = "x".repeat(JSON_EXPLORER_LIMITS.detectedColumnNameChars + 1);
   const longSource = JSON.stringify({ [longKey]: 1 });

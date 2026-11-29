@@ -21,6 +21,15 @@ export function clampSqlitePageRows(count: number): number {
 }
 
 /**
+ * Another captured SQLite row would pass 10000.
+ * Exactly 10000 rows are already kept. The next row is left out and the result is marked truncated.
+ * Those rows are not allocated here.
+ */
+export function sqliteCapturedLimitReached(count: number): boolean {
+  return count >= SQLITE_LIMITS.maxCapturedRows;
+}
+
+/**
  * In-memory fallback for a streamed SQLite query export.
  * A sum equal to 256 MiB is kept. One extra byte is refused.
  * A database download uses the file size instead of this cap.
@@ -422,7 +431,7 @@ export class SqliteExplorerEngine {
           const columns = statement.getColumnNames();
           let more = false;
           while (statement.step()) {
-            if (rows.length >= SQLITE_LIMITS.maxCapturedRows) { more = true; break; }
+            if (sqliteCapturedLimitReached(rows.length)) { more = true; break; }
             rows.push(statement.get([]));
           }
           this.dropResultTable();

@@ -16,6 +16,14 @@ export interface PwSettings {
 export const PW_MIN_LENGTH = 4;
 export const PW_MAX_LENGTH = 128;
 
+/** Generated passwords kept in the history list. Exactly 10 stay. One more drops the oldest. */
+export const PASSWORD_HISTORY_LIMIT = 10;
+
+/** True when the history list has grown past the kept passwords. Exactly 10 stay. One more drops the oldest. */
+export function passwordHistoryOverflow(count: number): boolean {
+  return count > PASSWORD_HISTORY_LIMIT;
+}
+
 /**
  * Keep only well-typed fields of a stored settings object; clamp the length.
  * A length of exactly 4 or exactly 128 is kept. One step outside is clamped back.

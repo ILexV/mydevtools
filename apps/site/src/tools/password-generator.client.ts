@@ -14,6 +14,7 @@ import {
   alphabetSize,
   entropyBits,
   hasCharset,
+  passwordHistoryOverflow,
   sanitizeSettings,
   strengthFill,
   strengthLevel,
@@ -35,7 +36,6 @@ interface Strings {
 }
 
 const SETTINGS_KEY = "mydevtools.tools.password-generator.settings.v1";
-const HISTORY_LIMIT = 10;
 
 function readStrings(): Strings | null {
   const el = document.querySelector<HTMLScriptElement>("[data-pw-strings]");
@@ -205,7 +205,7 @@ function init() {
 
     item.append(pass, btn);
     historyListEl.prepend(item);
-    while (historyListEl.children.length > HISTORY_LIMIT) {
+    while (passwordHistoryOverflow(historyListEl.children.length)) {
       historyListEl.lastElementChild?.remove();
     }
     syncHistory();

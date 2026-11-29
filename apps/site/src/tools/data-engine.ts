@@ -6,7 +6,7 @@ import duckdbMvpWasm from "@duckdb/duckdb-wasm/dist/duckdb-mvp.wasm?url";
 import type { ByteSink } from "@/scripts/stream-save";
 import { tableToIPC } from "apache-arrow";
 import { arrowIpcToParquet, parquetToArrowIpc } from "@/tools/parquet-codec";
-import { DATA_INPUT_MAX_BYTES, DATA_TEXT_EXPORT_FALLBACK_BYTES, DATA_TRANSCODE_MAX_BYTES, dataFileTooLarge } from "@/tools/data-limits";
+import { DATA_INPUT_MAX_BYTES, DATA_PARQUET_EXPORT_FALLBACK_BYTES, DATA_TEXT_EXPORT_FALLBACK_BYTES, DATA_TRANSCODE_MAX_BYTES, dataFileTooLarge } from "@/tools/data-limits";
 import { jsonToTabular } from "@/tools/json-tabular-codec";
 
 export type DataFormat = "csv" | "json" | "jsonl" | "parquet";
@@ -153,7 +153,7 @@ export const DATA_ENGINE_LIMITS = Object.freeze({
   maxQueryRows: 1_000_000,
   maxPageRows: 500,
   maxTextExportBytes: DATA_TEXT_EXPORT_FALLBACK_BYTES,
-  maxParquetExportBytes: 512 * 1024 * 1024,
+  maxParquetExportBytes: DATA_PARQUET_EXPORT_FALLBACK_BYTES,
 });
 
 // Both bundles are single-threaded; older WASM engines can use the MVP build.
@@ -614,7 +614,7 @@ class LocalDataEngineImpl implements LocalDataEngine {
     const maxBytes = options.format === "parquet" ? this.options.maxParquetExportBytes : this.options.maxTextExportBytes;
     const write = async (chunk: Uint8Array) => {
       throwIfAborted(signal);
-      if (bytes + chunk.byteLength > maxBytes && (options.format === "parquet" || !options.sink)) throw new Error("export-too-large");
+      if (dataFileTooLarge(bytes + chunk.byteLength, maxBytes) && (options.format === "parquet" || !options.sink)) throw new Error("export-too-large");
       bytes += chunk.byteLength;
       if (options.sink) await options.sink.write(chunk);
       else chunks.push(chunk.slice().buffer as ArrayBuffer);
@@ -627,7 +627,7 @@ class LocalDataEngineImpl implements LocalDataEngine {
         throwIfAborted(signal);
         const ipc = tableToIPC(resultTable, "stream");
         const data = await arrowIpcToParquet(ipc, signal, (progress) => this.options.onWasmLoad?.({ component: "parquet", ...progress }));
-        if (data.byteLength > this.options.maxParquetExportBytes) throw new Error("export-too-large");
+        if (dataFileTooLarge(data.byteLength, this.options.maxParquetExportBytes)) throw new Error("export-too-large");
         await write(data);
         onProgress?.({ phase: "exporting", processed: result.summary.rowCount, total: result.summary.rowCount, elapsedMs: performance.now() - startedAt });
         return;

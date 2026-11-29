@@ -17,7 +17,7 @@ import { defaultPrefs, parseLayout, parsePrefs, serializeLayout, serializePrefs 
 import { desktopReducer } from "../src/desktop/reducer.ts";
 import { arrangeShortcuts, cellSize, moveShortcut, packedPositions } from "../src/desktop/shortcuts.ts";
 import { emptyDesk, type Bounds, type DeskWindow } from "../src/desktop/types.ts";
-import { fittedSize, wallpaperTooSmall } from "../src/desktop/wallpaper.ts";
+import { fittedSize, WALLPAPER_MAX_BYTES, wallpaperFileRejected, wallpaperTooSmall } from "../src/desktop/wallpaper.ts";
 import { captureWorkspace, moveWidget, shiftWidget } from "../src/desktop/workspaces.ts";
 
 const desk = { width: 1440, height: 900 };
@@ -508,6 +508,17 @@ test("editor undo compares full documents, including content outside the viewpor
   const changed = doc.replace(doc.length - 1, doc.length, Text.of(["changed"]));
   assert.equal(hasUserInput({ fileCount: 0, values: new Map([[editor, changed]]) }, initial), true);
   assert.equal(hasUserInput({ fileCount: 0, values: new Map([[editor, Text.of(["", "  "])]]) }, initial), false);
+});
+
+test("a wallpaper of exactly 12 MiB is accepted and one extra byte is refused", () => {
+  assert.equal(WALLPAPER_MAX_BYTES, 12 * 1024 * 1024);
+  for (const type of ["image/jpeg", "image/png", "image/webp"]) {
+    assert.equal(wallpaperFileRejected(type, WALLPAPER_MAX_BYTES), false);
+    assert.equal(wallpaperFileRejected(type, WALLPAPER_MAX_BYTES + 1), true);
+    assert.equal(wallpaperFileRejected(type, 0), true);
+  }
+  assert.equal(wallpaperFileRejected("image/gif", 32), true);
+  assert.equal(wallpaperFileRejected("", WALLPAPER_MAX_BYTES), true);
 });
 
 test("fitted wallpaper size caps the long side at 2560 and the short side at 1920", () => {

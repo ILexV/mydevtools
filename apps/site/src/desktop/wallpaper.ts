@@ -18,8 +18,17 @@ export const WALLPAPER_PRESETS = [
 
 export type WallpaperPresetId = (typeof WALLPAPER_PRESETS)[number]["id"];
 
-const MAX_BYTES = 12 * 1024 * 1024;
+/** A custom wallpaper stays at or under 12 MiB. A larger picture is refused before decode. */
+export const WALLPAPER_MAX_BYTES = 12 * 1024 * 1024;
 const ALLOWED = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+/**
+ * A JPEG, PNG, or WebP of exactly 12 MiB is still decoded.
+ * One extra byte, an empty file, or any other type is refused before decode.
+ */
+export function wallpaperFileRejected(type: string, fileSize: number): boolean {
+  return !ALLOWED.has(type) || fileSize <= 0 || fileSize > WALLPAPER_MAX_BYTES;
+}
 const DB_NAME = "mdt.desktop";
 const STORE = "files";
 const KEY = "wallpaper";
@@ -47,7 +56,7 @@ export interface PreparedWallpaper {
 }
 
 export async function prepareWallpaper(file: File): Promise<PreparedWallpaper> {
-  if (!ALLOWED.has(file.type) || file.size <= 0 || file.size > MAX_BYTES) {
+  if (wallpaperFileRejected(file.type, file.size)) {
     throw new Error("invalid-wallpaper");
   }
   const bitmap = await createImageBitmap(file);

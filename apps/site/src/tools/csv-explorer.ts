@@ -354,6 +354,9 @@ export function csvRecordMatches(fields: readonly string[], filter: CsvFilter | 
  * Incremental RFC 4180 parser operating on bytes so record offsets remain
  * exact. Delimiter/newline/quote code units are ASCII in every supported
  * encoding; field decoding happens only after a bounded field is complete.
+ * A field of exactly 2 MiB (CSV_MAX_FIELD_BYTES) is kept. One extra content
+ * byte is refused before that field is decoded. Quotes, the delimiter, and
+ * the record newline are not part of the field byte count.
  */
 export class CsvByteParser {
   private readonly decoder: TextDecoder;

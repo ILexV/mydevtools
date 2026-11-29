@@ -106,6 +106,35 @@ test("CSV quoted field that crosses a 1 MiB worker chunk matches one read", () =
   assert.equal(split[1].start, bytes.length - new TextEncoder().encode("2,done").byteLength);
 });
 
+test("CSV field of exactly 2 MiB is kept and one extra byte is refused", () => {
+  assert.equal(CSV_MAX_FIELD_BYTES, 2 * 1024 * 1024);
+  const cap = CSV_MAX_FIELD_BYTES;
+  const atCap = new Uint8Array(cap + 1);
+  atCap.fill(0x78);
+  atCap[cap - 3] = 0xe2;
+  atCap[cap - 2] = 0x98;
+  atCap[cap - 1] = 0x83;
+  atCap[cap] = 0x0a;
+
+  const records = parseChunks(atCap, "utf-8", ",", [atCap.length]);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].fields.length, 1);
+  const field = records[0].fields[0];
+  assert.equal(new TextEncoder().encode(field).byteLength, cap);
+  assert.equal(field.endsWith("☃"), true);
+  assert.equal(field.startsWith("x"), true);
+  assert.equal(records[0].start, 0);
+  assert.equal(records[0].end, cap + 1);
+
+  const over = new Uint8Array(cap + 2);
+  over.fill(0x78);
+  over[cap + 1] = 0x0a;
+  assert.throws(
+    () => parseChunks(over, "utf-8", ",", [over.length]),
+    (error: unknown) => error instanceof CsvParserError && error.code === "field-too-large",
+  );
+});
+
 test("CSV parser rejects malformed quotes instead of silently repairing them", () => {
   const bytes = new TextEncoder().encode('a,"unterminated');
   assert.throws(

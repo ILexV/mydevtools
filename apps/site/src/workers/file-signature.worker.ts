@@ -13,9 +13,9 @@ import init, { FileSignatureVerifier, FileSigner } from "@/generated/wasm/crypto
 import type { JobResponse } from "@/scripts/wasm/job-worker";
 import type { FileSignatureReply, FileSignatureRequest } from "@/scripts/wasm/file-signature-protocol";
 import { classifyWorkerError } from "@/scripts/wasm/worker-protocol";
+import { fileSignatureWholeFileTooLarge } from "@/tools/file-signature";
 
 const CHUNK_SIZE = 1024 * 1024;
-const MAX_WHOLE_FILE = 128 * 1024 * 1024;
 
 let ready: Promise<void> | null = null;
 function ensureReady(): Promise<void> {
@@ -36,7 +36,7 @@ async function stream(id: number, file: File, job: Streaming): Promise<string> {
   const info = job.info();
   const plan = JSON.parse(info) as { wholeFile?: boolean; failure?: string };
   if (plan.failure) return info;
-  if (plan.wholeFile && file.size > MAX_WHOLE_FILE) throw new Error("too-large");
+  if (plan.wholeFile && fileSignatureWholeFileTooLarge(file.size)) throw new Error("too-large");
   const start = performance.now();
   post({ id, type: "progress", processed: 0, total: file.size, elapsedMs: 0 });
   for await (const chunk of readBlobChunks(file, { chunkBytes: CHUNK_SIZE })) {

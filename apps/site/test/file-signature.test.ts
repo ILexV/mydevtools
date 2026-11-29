@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   detectSignatureKind,
+  FILE_SIGNATURE_WHOLE_FILE_BYTES,
+  fileSignatureWholeFileTooLarge,
   shellQuote,
   signatureErrorKey,
   signatureFileName,
@@ -9,6 +11,13 @@ import {
   verifyCommand,
   type CommandInput,
 } from "../src/tools/file-signature.ts";
+
+test("a whole-file signature of exactly 128 MiB is still read and one extra byte is refused", () => {
+  assert.equal(FILE_SIGNATURE_WHOLE_FILE_BYTES, 128 * 1024 * 1024);
+  assert.equal(fileSignatureWholeFileTooLarge(0), false);
+  assert.equal(fileSignatureWholeFileTooLarge(FILE_SIGNATURE_WHOLE_FILE_BYTES), false);
+  assert.equal(fileSignatureWholeFileTooLarge(FILE_SIGNATURE_WHOLE_FILE_BYTES + 1), true);
+});
 
 test("file-signature: detects SSHSIG, minisign and raw signatures", () => {
   assert.equal(detectSignatureKind("  \n"), "");

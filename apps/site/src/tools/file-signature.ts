@@ -8,6 +8,18 @@
 
 export type SignatureKind = "sshsig" | "minisign" | "raw" | "";
 
+/**
+ * Pure Ed25519 and legacy minisign need the whole file.
+ * A file of exactly 128 MiB is still read. One extra byte is refused before the read.
+ * Chunked signatures do not use this cap.
+ */
+export const FILE_SIGNATURE_WHOLE_FILE_BYTES = 128 * 1024 * 1024;
+
+/** True when a whole-file signature is one byte over 128 MiB. Equal to the cap is still read. */
+export function fileSignatureWholeFileTooLarge(byteLength: number): boolean {
+  return byteLength > FILE_SIGNATURE_WHOLE_FILE_BYTES;
+}
+
 /** What the pasted signature looks like (drives the namespace field and the key hint). */
 export function detectSignatureKind(text: string): SignatureKind {
   const value = text.trim();

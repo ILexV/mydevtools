@@ -25,6 +25,18 @@ test("text responses become examples with unique names; binary, large and extra 
   assert.equal(shown.headers[0]!.value, "text/plain; charset=utf-8");
 });
 
+test("a saved example of exactly 256 KiB is kept and one extra character is refused", () => {
+  assert.equal(HTTP_EXAMPLE_MAX_CHARS, 256 * 1024);
+  const atCap = `${"x".repeat(HTTP_EXAMPLE_MAX_CHARS - 1)}☃`;
+  assert.equal(atCap.length, HTTP_EXAMPLE_MAX_CHARS);
+  const saved = exampleFromResponse(response(atCap, "text/plain"), [], "e", 1);
+  assert.equal("error" in saved, false);
+  if ("error" in saved) return;
+  assert.equal(saved.body.length, HTTP_EXAMPLE_MAX_CHARS);
+  assert.equal(saved.body.endsWith("☃"), true);
+  assert.deepEqual(exampleFromResponse(response(`${atCap}y`, "text/plain"), [], "e"), { error: "size" });
+});
+
 test("examples are validated in the workspace and carried through Postman import and export", () => {
   const example = exampleFromResponse(response("{\"id\":1}", "application/json", 404), [], "e1", 5) as HttpExample;
   const workspace: HttpWorkspace = { v: 1, selectedId: "r1", selectedFolderId: null, sidebarWidth: 240, folders: [],

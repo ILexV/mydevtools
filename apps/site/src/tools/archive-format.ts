@@ -133,6 +133,8 @@ const CONTROL_CHARS = /[\u0000-\u001f\u007f]/u;
  * Relative extraction path for an archive name (Zip Slip / path traversal protection).
  * Absolute paths, drive letters, `..` segments and control characters make the name unsafe;
  * characters and device names Windows refuses are replaced, which marks the entry renamed.
+ * A segment of exactly 255 UTF-8 bytes is kept. One extra byte makes the name too long.
+ * The count is one path segment, not the whole name.
  */
 export function sanitizeEntryPath(raw: string): { path: string; issue: PathIssue | null } {
   if (CONTROL_CHARS.test(raw)) return { path: "", issue: "control" };

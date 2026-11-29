@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  ARCHIVE_MAX_SEGMENT_BYTES,
   ArchiveError,
   TarReader,
   checkBombRatio,
@@ -85,6 +86,17 @@ test("archive paths: traversal, absolute and control names are unsafe; Windows-h
   assert.deepEqual(sanitizeEntryPath("dir/CON.txt"), { path: "dir/_CON.txt", issue: "renamed" });
   assert.deepEqual(sanitizeEntryPath("trailing. /x"), { path: "trailing/x", issue: "renamed" });
   assert.deepEqual(sanitizeEntryPath("Привет/мир.txt"), { path: "Привет/мир.txt", issue: null });
+});
+
+test("an archive path segment of exactly 255 bytes is kept and one extra byte is too long", () => {
+  assert.equal(ARCHIVE_MAX_SEGMENT_BYTES, 255);
+  const atCap = `${"x".repeat(ARCHIVE_MAX_SEGMENT_BYTES - 3)}☃`;
+  assert.equal(encoder.encode(atCap).byteLength, ARCHIVE_MAX_SEGMENT_BYTES);
+  assert.deepEqual(sanitizeEntryPath(atCap), { path: atCap, issue: null });
+  assert.deepEqual(sanitizeEntryPath(`${atCap}/${atCap}`), { path: `${atCap}/${atCap}`, issue: null });
+  const over = `${atCap}y`;
+  assert.equal(encoder.encode(over).byteLength, ARCHIVE_MAX_SEGMENT_BYTES + 1);
+  assert.deepEqual(sanitizeEntryPath(over), { path: "", issue: "too-long" });
 });
 
 test("archive paths: duplicates get a numbered name, case-insensitively", () => {

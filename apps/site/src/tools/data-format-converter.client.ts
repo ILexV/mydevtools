@@ -4,6 +4,7 @@ import { formatString, progressPercent } from "@/lib/format";
 import { formatByteJob, formatCountJob } from "@/lib/job-status";
 import { classifyWorkerError } from "@/scripts/wasm/worker-protocol";
 import { saveStreamedFile } from "@/scripts/stream-save";
+import { DATA_FORMAT_EXPORT_FALLBACK_BYTES } from "@/tools/data-limits";
 import type { DataEncoding, DataFormat, EngineProgress, LocalDataEngine, TableInfo } from "@/tools/data-engine";
 import type * as DataEngineModule from "@/tools/data-engine";
 type Delimiter = "," | ";" | "\t" | "|";
@@ -244,7 +245,7 @@ async function initConverter(): Promise<void> {
       suggestedName: `${file.name.replace(/\.[^.]+$/u, "")}-converted.${format}`,
       mimeType,
       extensions: [`.${format}`],
-      fallbackMaxBytes: 256 * 1024 * 1024,
+      fallbackMaxBytes: DATA_FORMAT_EXPORT_FALLBACK_BYTES,
       signal,
     }, async sink => {
       const query = await api.query(await projection(), {}, signal);

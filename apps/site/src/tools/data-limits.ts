@@ -12,3 +12,10 @@ export const DATA_TRANSCODE_MAX_BYTES = 128 * 1024 * 1024;
 export function dataFileTooLarge(byteLength: number, maxBytes: number): boolean {
   return byteLength > maxBytes;
 }
+
+/**
+ * In-memory fallback for a data-format converter download.
+ * A sum equal to 256 MiB is kept. One extra byte is refused.
+ * This is not the playground text or Parquet export cap.
+ */
+export const DATA_FORMAT_EXPORT_FALLBACK_BYTES = 256 * 1024 * 1024;

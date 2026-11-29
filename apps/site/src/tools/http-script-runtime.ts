@@ -99,6 +99,8 @@ export async function runHttpScripts(job: ScriptJob): Promise<ScriptOutcome> {
     if (value instanceof RegExp || value instanceof Date) return String(value);
     try {
       const text = JSON.stringify(value);
+      // A JSON value of exactly 400 characters is logged whole. One more character
+      // is cut. The cut does not back up a surrogate. An emoji counts as two characters.
       return text === undefined ? String(value) : text.length > 400 ? `${text.slice(0, 400)}…` : text;
     } catch {
       return Object.prototype.toString.call(value);

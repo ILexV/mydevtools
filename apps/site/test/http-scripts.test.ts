@@ -25,6 +25,30 @@ function job(code: string, extra: Partial<ScriptJob> = {}): ScriptJob {
 
 const statuses = (outcome: ScriptOutcome) => outcome.tests.map((entry) => `${entry.status}:${entry.name}`);
 
+test("a script log of exactly 400 characters is shown and one more is cut", async () => {
+  const inspectMax = 400;
+  const wrap = JSON.stringify({ a: "" }).length;
+  assert.equal(wrap, 8);
+  const atCap = { a: `${"x".repeat(inspectMax - wrap - 1)}☃` };
+  assert.equal(JSON.stringify(atCap).length, inspectMax);
+  const shown = await runHttpScripts(job(`console.log(${JSON.stringify(atCap)});`));
+  assert.equal(shown.logs[0]?.text, JSON.stringify(atCap));
+  assert.equal(shown.logs[0]?.text.includes("☃"), true);
+  assert.equal(shown.logs[0]?.text.includes("…"), false);
+  const emoji = { a: `${"x".repeat(inspectMax - wrap - 2)}😀` };
+  assert.equal(JSON.stringify(emoji).length, inspectMax);
+  assert.equal([...JSON.stringify(emoji)].length < JSON.stringify(emoji).length, true);
+  const emojiLog = await runHttpScripts(job(`console.log(${JSON.stringify(emoji)});`));
+  assert.equal(emojiLog.logs[0]?.text.includes("😀"), true);
+  assert.equal(emojiLog.logs[0]?.text.includes("…"), false);
+  const over = { a: `${"x".repeat(inspectMax - wrap + 2)}☃` };
+  assert.equal(JSON.stringify(over).length, inspectMax + 3);
+  const cut = await runHttpScripts(job(`console.log(${JSON.stringify(over)});`));
+  assert.equal(cut.logs[0]?.text.endsWith("…"), true);
+  assert.equal(cut.logs[0]?.text.includes("☃"), false);
+  assert.equal(cut.logs[0]?.text.length, inspectMax + 1);
+});
+
 test("pm.test with pm.expect and pm.response.to records pass and fail with chai-like messages", async () => {
   const outcome = await runHttpScripts(job(`
     pm.test("status", () => pm.response.to.have.status(200));

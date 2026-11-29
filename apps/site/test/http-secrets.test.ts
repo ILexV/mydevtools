@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  certificatePemFileTooLarge,
   isSecretName,
   isSecretValue,
+  MAX_PEM_BYTES,
   parseSecretHosts,
   secretPlaceholder,
   suggestedSecretHost,
@@ -35,6 +37,13 @@ test("host lists are split, lowercased and deduplicated", () => {
     assert.equal(parseSecretHosts(bad), null, bad);
   }
   assert.equal(parseSecretHosts(Array.from({ length: 17 }, (_, i) => `h${i}.example.com`).join(",")), null);
+});
+
+test("a client-certificate PEM of exactly 64 KiB is accepted and one extra byte is refused", () => {
+  assert.equal(MAX_PEM_BYTES, 64 * 1024);
+  assert.equal(certificatePemFileTooLarge(0), false);
+  assert.equal(certificatePemFileTooLarge(MAX_PEM_BYTES), false);
+  assert.equal(certificatePemFileTooLarge(MAX_PEM_BYTES + 1), true);
 });
 
 test("the open request's host is suggested for a new secret", () => {

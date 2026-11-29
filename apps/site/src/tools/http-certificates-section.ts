@@ -1,5 +1,5 @@
 import { LocalAgentError, type VaultCertificateInfo } from "@/scripts/local-agent";
-import { isSecretName, parseSecretHosts, suggestedSecretHost } from "@/tools/http-secrets";
+import { certificatePemFileTooLarge, isSecretName, parseSecretHosts, suggestedSecretHost } from "@/tools/http-secrets";
 
 export interface CertificatesStrings {
   Cancel: string;
@@ -23,9 +23,6 @@ export interface CertificatesClient {
   writeCertificate(name: string, hosts: readonly string[], pems?: { certificatePem: string; keyPem: string }): Promise<void>;
   deleteCertificate(name: string): Promise<void>;
 }
-
-/** Same limit as `MAX_CERTIFICATE_PEM_BYTES` in the agent vault. */
-const MAX_PEM_BYTES = 64 * 1024;
 
 /**
  * Client certificates (mTLS) in the «Client settings» window: PEM chain and key
@@ -183,7 +180,7 @@ export function bindCertificatesSection(dialog: HTMLDialogElement, options: {
   async function readPem(input: HTMLInputElement): Promise<string | null> {
     const file = input.files?.[0];
     if (!file) return null;
-    if (file.size > MAX_PEM_BYTES) throw new RangeError("size");
+    if (certificatePemFileTooLarge(file.size)) throw new RangeError("size");
     return await file.text();
   }
 

@@ -2,11 +2,24 @@
  * Secrets window helpers: the same name, value and host rules the local agent
  * enforces for `{{secret:name}}`, checked on the page so mistakes get a
  * localized hint before the request. The agent's check stays authoritative.
+ * A client-certificate PEM uses the same vault byte cap and is refused
+ * before the picked file is read.
  */
 
 /** Same limits as `MAX_SECRET_HOSTS` and `MAX_SECRET_VALUE_BYTES` in the agent vault. */
 export const MAX_SECRET_HOSTS = 16;
 export const MAX_SECRET_VALUE_BYTES = 8 * 1024;
+
+/** Same byte cap as `MAX_CERTIFICATE_PEM_BYTES` in the agent vault. */
+export const MAX_PEM_BYTES = 64 * 1024;
+
+/**
+ * A client-certificate PEM one byte over 64 KiB is refused before the file is read.
+ * A file of exactly the cap is still accepted. Zero bytes are not this error.
+ */
+export function certificatePemFileTooLarge(fileSize: number): boolean {
+  return fileSize > MAX_PEM_BYTES;
+}
 
 const SECRET_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const DOMAIN = /^(?:\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*$/;

@@ -15,10 +15,11 @@
  *
  * Also records a "recent" visit on every page exposing [data-visit-slug].
  */
+import { RECENT_CAP, recentToolsOverflow } from "./recent-tools";
+
 export {};
 const FAV_KEY = "mdt.favorites.v1";
 const RECENT_KEY = "mdt.recent.v1";
-const RECENT_CAP = 10;
 
 
 function readJSON<T>(key: string): T | null {
@@ -101,7 +102,7 @@ function recordRecent(slug: string): void {
   if (!slug) return;
   recent = recent.filter((x) => x.slug !== slug);
   recent.unshift({ slug, ts: Date.now() });
-  if (recent.length > RECENT_CAP) recent.length = RECENT_CAP;
+  if (recentToolsOverflow(recent.length)) recent.length = RECENT_CAP;
   saveRecent(recent);
 }
 

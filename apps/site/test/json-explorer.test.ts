@@ -11,6 +11,8 @@ import {
   JSON_DEPTH_MIN,
   JSONL_RECORD_MAX_BYTES,
   JSONL_RECORD_MIN_BYTES,
+  jsonColumnSampleIncludes,
+  jsonColumnSampleTruncated,
   jsonDepthLimitOutOfRange,
   jsonlRecordLimitOutOfRange,
   JsonlLineDecoder,
@@ -24,6 +26,16 @@ import {
 } from "../src/tools/json-explorer-core.ts";
 
 const utf8 = new TextEncoder();
+
+test("a JSON column sample of exactly 10000 records is kept and one more is left out", () => {
+  const limit = JSON_EXPLORER_LIMITS.columnSampleRecords;
+  assert.equal(limit, 10_000);
+  assert.equal(jsonColumnSampleIncludes(limit - 1), true);
+  assert.equal(jsonColumnSampleIncludes(limit), false);
+  assert.equal(jsonColumnSampleTruncated(limit), false);
+  assert.equal(jsonColumnSampleTruncated(limit + 1), true);
+  assert.equal(jsonColumnSampleTruncated(0), false);
+});
 
 test("ordinary JSON accepts a file at the cap and rejects one extra byte", () => {
   assert.equal(ORDINARY_JSON_MIN_BYTES, 1024 * 1024);

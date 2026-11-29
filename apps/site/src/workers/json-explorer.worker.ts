@@ -9,6 +9,8 @@ import {
   ordinaryJsonFileTooLarge,
   ordinaryJsonLimitOutOfRange,
   JSONL_RECORD_MAX_BYTES,
+  jsonColumnSampleIncludes,
+  jsonColumnSampleTruncated,
   jsonDepthLimitOutOfRange,
   jsonlRecordLimitOutOfRange,
   JsonlLineDecoder,
@@ -199,7 +201,7 @@ async function openJsonl(file: File, settings: JsonExplorerSettings, id: number,
       if (sourceRows % JSON_EXPLORER_LIMITS.sparseStride === 0) {
         viewCheckpoints.push({ viewIndex: sourceRows, sourceIndex: sourceRows, byteOffset: line.byteOffset, physicalLine: line.physicalLine });
       }
-      if (sourceRows < JSON_EXPLORER_LIMITS.columnSampleRecords) addDiscoveredColumns(node, columns, columnState);
+      if (jsonColumnSampleIncludes(sourceRows)) addDiscoveredColumns(node, columns, columnState);
       else columnState.truncated = true;
       sourceRows++;
     }
@@ -250,8 +252,8 @@ async function openOrdinary(file: File, settings: JsonExplorerSettings, id: numb
   }
   const records = root.kind === "array" ? root.elements : [root];
   const columns = new Set<string>();
-  const columnState = { truncated: records.length > JSON_EXPLORER_LIMITS.columnSampleRecords, retainedChars: 0 };
-  for (let index = 0; index < Math.min(records.length, JSON_EXPLORER_LIMITS.columnSampleRecords); index++) {
+  const columnState = { truncated: jsonColumnSampleTruncated(records.length), retainedChars: 0 };
+  for (let index = 0; index < records.length && jsonColumnSampleIncludes(index); index++) {
     addDiscoveredColumns(records[index], columns, columnState);
   }
   if (columns.size === 0 && records.length > 0) columns.add("");

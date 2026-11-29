@@ -53,6 +53,20 @@ export function jsonDepthLimitOutOfRange(maxDepth: number): boolean {
   return maxDepth < JSON_DEPTH_MIN || maxDepth > JSON_EXPLORER_LIMITS.maxDepth;
 }
 
+/**
+ * Records examined while discovering JSON columns.
+ * Exactly 10000 records are sampled. One more record is left out and the column list is marked truncated.
+ * The file is not read here.
+ */
+export function jsonColumnSampleIncludes(index: number): boolean {
+  return index < JSON_EXPLORER_LIMITS.columnSampleRecords;
+}
+
+/** True when the file has more records than the column sample keeps. Exactly 10000 records stay untruncated. */
+export function jsonColumnSampleTruncated(count: number): boolean {
+  return count > JSON_EXPLORER_LIMITS.columnSampleRecords;
+}
+
 export type JsonKind = "object" | "array" | "string" | "number" | "boolean" | "null";
 
 interface JsonNodeBase {

@@ -4,6 +4,7 @@ import {
   buildHighlightHtml,
   buildRustPattern,
   escapeHtml,
+  MATCH_PREVIEW_CODE_POINTS,
   parseSavedPatterns,
   truncateText,
 } from "../src/tools/regex-tester-core.ts";
@@ -73,6 +74,26 @@ test("truncateText: cuts by code points (no broken surrogate pairs)", () => {
   assert.equal(truncateText("abc", 5), "abc");
   assert.equal(truncateText("😀😀😀", 2), "😀😀…");
   assert.equal(truncateText("x".repeat(150)).length, 101);
+});
+
+test("truncateText: text of exactly 100 code points is shown and one more is cut", () => {
+  assert.equal(MATCH_PREVIEW_CODE_POINTS, 100);
+  const atCap = `${"x".repeat(MATCH_PREVIEW_CODE_POINTS - 1)}☃`;
+  assert.equal([...atCap].length, MATCH_PREVIEW_CODE_POINTS);
+  const shown = truncateText(atCap);
+  assert.equal(shown, atCap);
+  assert.equal(shown.endsWith("☃"), true);
+  assert.equal(shown.includes("…"), false);
+  const emoji = `${"x".repeat(MATCH_PREVIEW_CODE_POINTS - 1)}😀`;
+  assert.equal(emoji.length, MATCH_PREVIEW_CODE_POINTS + 1);
+  assert.equal([...emoji].length, MATCH_PREVIEW_CODE_POINTS);
+  assert.equal(truncateText(emoji).includes("😀"), true);
+  assert.equal(truncateText(emoji).includes("…"), false);
+  const over = `${"x".repeat(MATCH_PREVIEW_CODE_POINTS)}☃`;
+  const cut = truncateText(over);
+  assert.equal(cut.endsWith("…"), true);
+  assert.equal(cut.includes("☃"), false);
+  assert.equal([...cut].length, MATCH_PREVIEW_CODE_POINTS + 1);
 });
 
 test("applyGlobalFlag: without g only the first match is kept", async () => {

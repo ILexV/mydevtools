@@ -198,8 +198,15 @@ export function parseSavedPatterns(raw: string | null): SavedPattern[] {
   });
 }
 
-/** Shorten long match text for the details list (by code points, emoji-safe). */
-export function truncateText(text: string, max = 100): string {
+/** Code points kept in a match preview. Text of exactly this size is shown whole. */
+export const MATCH_PREVIEW_CODE_POINTS = 100;
+
+/**
+ * Shorten long match text for the details list (by code points, emoji-safe).
+ * Text of exactly 100 code points is shown whole. One more code point is cut.
+ * An emoji counts as one code point.
+ */
+export function truncateText(text: string, max = MATCH_PREVIEW_CODE_POINTS): string {
   const chars = Array.from(text);
   return chars.length > max ? chars.slice(0, max).join("") + "…" : text;
 }

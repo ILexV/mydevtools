@@ -78,6 +78,16 @@ export function clampJsonRowCount(count: number): number {
   return Math.max(0, Math.min(JSON_EXPLORER_LIMITS.maxPageRows, Math.trunc(count)));
 }
 
+/**
+ * Children returned for one JSON tree page.
+ * Exactly 500 children are kept. One more is clamped to 500.
+ * A fractional count below the cap is kept as it is. Zero is kept. A negative count becomes zero.
+ * The file is not read here.
+ */
+export function clampJsonTreeCount(count: number): number {
+  return Math.min(JSON_EXPLORER_LIMITS.maxPageRows, Math.max(0, count));
+}
+
 export type JsonKind = "object" | "array" | "string" | "number" | "boolean" | "null";
 
 interface JsonNodeBase {

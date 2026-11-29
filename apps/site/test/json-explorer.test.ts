@@ -12,6 +12,7 @@ import {
   JSONL_RECORD_MAX_BYTES,
   JSONL_RECORD_MIN_BYTES,
   clampJsonRowCount,
+  clampJsonTreeCount,
   jsonColumnSampleIncludes,
   jsonColumnSampleTruncated,
   jsonDepthLimitOutOfRange,
@@ -27,6 +28,15 @@ import {
 } from "../src/tools/json-explorer-core.ts";
 
 const utf8 = new TextEncoder();
+
+test("a JSON tree page of exactly 500 children is kept and one more is clamped", () => {
+  assert.equal(JSON_EXPLORER_LIMITS.maxPageRows, 500);
+  assert.equal(clampJsonTreeCount(JSON_EXPLORER_LIMITS.maxPageRows), JSON_EXPLORER_LIMITS.maxPageRows);
+  assert.equal(clampJsonTreeCount(JSON_EXPLORER_LIMITS.maxPageRows + 1), JSON_EXPLORER_LIMITS.maxPageRows);
+  assert.equal(clampJsonTreeCount(0), 0);
+  assert.equal(clampJsonTreeCount(-1), 0);
+  assert.equal(clampJsonTreeCount(10.9), 10.9);
+});
 
 test("a JSON table page of exactly 500 rows is kept and one more row is clamped", () => {
   assert.equal(JSON_EXPLORER_LIMITS.maxPageRows, 500);

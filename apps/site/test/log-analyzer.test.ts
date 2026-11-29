@@ -246,6 +246,29 @@ test("a log preview of exactly 2000 characters is shown and one more is cut", ()
   assert.equal(backed.includes("\uD83D"), false);
 });
 
+test("a log inspector value of exactly 64 KiB is shown and one more character is cut", () => {
+  const maximum = LOG_ANALYZER_LIMITS.maxInspectorChars;
+  assert.equal(maximum, 64 * 1024);
+  const atCap = `${"x".repeat(maximum - 1)}☃`;
+  assert.equal(atCap.length, maximum);
+  const shown = previewLogValue(atCap, maximum);
+  assert.equal(shown.length, maximum);
+  assert.equal(shown.endsWith("☃"), true);
+
+  const over = `${"x".repeat(maximum)}☃`;
+  const cut = previewLogValue(over, maximum);
+  assert.equal(cut.length, maximum + 1);
+  assert.equal(cut.endsWith("…"), true);
+  assert.equal(cut.includes("☃"), false);
+
+  const split = `${"x".repeat(maximum - 1)}😀`;
+  assert.equal(split.length, maximum + 1);
+  const backed = previewLogValue(split, maximum);
+  assert.equal(backed.length, maximum);
+  assert.equal(backed.endsWith("…"), true);
+  assert.equal(backed.includes("\uD83D"), false);
+});
+
 test("a log filter of exactly 512 characters is kept and one more is refused", () => {
   assert.equal(LOG_ANALYZER_LIMITS.maxFilterChars, 512);
   const atCap = `${"x".repeat(LOG_ANALYZER_LIMITS.maxFilterChars - 1)}☃`;

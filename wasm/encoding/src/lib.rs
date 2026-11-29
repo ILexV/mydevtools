@@ -652,6 +652,21 @@ fn base58_input_too_large(len: usize) -> Result<(), String> {
     }
 }
 
+const MAX_BASE58_TEXT_LEN: usize = 2_000_000;
+
+/// Base58 decode is quadratic. Text one character over 2_000_000 is refused
+/// before that work. Text of exactly that length is still accepted. The
+/// message stays a plain string so a host test can check the cap.
+fn base58_text_too_large(len: usize) -> Result<(), String> {
+    if len > MAX_BASE58_TEXT_LEN {
+        Err(format!(
+            "Base58 decoding is limited to {MAX_BASE58_TEXT_LEN} characters. Input length: {len} characters. For larger files, use Base64 or Hex encoding instead."
+        ))
+    } else {
+        Ok(())
+    }
+}
+
 #[wasm_bindgen]
 pub fn base58_encode(bytes: &[u8], alphabet: &str) -> Result<String, JsValue> {
     if let Err(message) = base58_input_too_large(bytes.len()) {
@@ -673,18 +688,10 @@ pub fn base58_decode(
     alphabet: &str,
     allow_whitespace: bool,
 ) -> Result<Vec<u8>, JsValue> {
-    // Base58 has O(n²) complexity and becomes very slow with large inputs
-    // Limit input length to prevent browser freezing
-    const MAX_BASE58_INPUT_LEN: usize = 2_000_000; // ~1.4 MB of encoded data
-    
-    if input.len() > MAX_BASE58_INPUT_LEN {
-        return Err(JsValue::from_str(&format!(
-            "Base58 decoding is limited to {} characters. Input length: {} characters. For larger files, use Base64 or Hex encoding instead.",
-            MAX_BASE58_INPUT_LEN,
-            input.len()
-        )));
+    if let Err(message) = base58_text_too_large(input.len()) {
+        return Err(JsValue::from_str(&message));
     }
-    
+
     let alphabet = match alphabet {
         "bitcoin" => Base58Alphabet::Bitcoin,
         "flickr" => Base58Alphabet::Flickr,
@@ -1557,6 +1564,19 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Base58 text one character over 2_000_000 is refused before decode.
+    ///
+    /// The check is the character count. A string of exactly that length is
+    /// still accepted. This test does not decode a 2_000_000 character string.
+    #[test]
+    fn base58_decode_accepts_two_million_characters_and_rejects_one_more() {
+        assert_eq!(MAX_BASE58_TEXT_LEN, 2_000_000);
+        assert!(base58_text_too_large(0).is_ok());
+        assert!(base58_text_too_large(MAX_BASE58_TEXT_LEN).is_ok());
+        let err = base58_text_too_large(MAX_BASE58_TEXT_LEN + 1).unwrap_err();
+        assert!(err.contains("2000000") && err.contains("2000001"), "{err}");
     }
 
     #[test]

@@ -12,6 +12,7 @@ import {
   clampJsonRowCount,
   clampJsonRowStart,
   clampJsonTreeCount,
+  clampJsonTreeStart,
   jsonColumnSampleIncludes,
   jsonColumnSampleTruncated,
   jsonDepthLimitOutOfRange,
@@ -531,7 +532,7 @@ async function handle(id: number, request: JsonExplorerRequest): Promise<void> {
     case "read-tree": {
       const current = requireSession();
       if (current.format !== "json") throw new JsonExplorerError("The structure tree is available for ordinary JSON files", "tree-unavailable");
-      const result: ReadJsonTreeResult = treeChildren(current.root, current.source, request.pointer, Math.max(0, request.start), clampJsonTreeCount(request.count));
+      const result: ReadJsonTreeResult = treeChildren(current.root, current.source, request.pointer, clampJsonTreeStart(request.start), clampJsonTreeCount(request.count));
       postResult(id, result);
       return;
     }

@@ -98,6 +98,15 @@ export function clampJsonTreeCount(count: number): number {
   return Math.min(JSON_EXPLORER_LIMITS.maxPageRows, Math.max(0, count));
 }
 
+/**
+ * Start child of one JSON tree page.
+ * A negative start becomes zero. A positive fraction is kept. There is no page cap on the start.
+ * This is not the table start, which drops the fraction. The file is not read here.
+ */
+export function clampJsonTreeStart(start: number): number {
+  return Math.max(0, start);
+}
+
 export type JsonKind = "object" | "array" | "string" | "number" | "boolean" | "null";
 
 interface JsonNodeBase {
@@ -595,7 +604,7 @@ export function treeChildren(root: JsonNode, source: string, pointer: string, st
   const parent = resolveJsonPointer(root, pointer);
   if (!parent || (parent.kind !== "array" && parent.kind !== "object")) return { total: 0, children: [] };
   const total = parent.kind === "array" ? parent.elements.length : parent.entries.length;
-  const first = Math.min(total, Math.max(0, start));
+  const first = Math.min(total, clampJsonTreeStart(start));
   const last = Math.min(total, first + Math.max(0, count));
   const children: TreeChild[] = [];
   for (let index = first; index < last; index++) {

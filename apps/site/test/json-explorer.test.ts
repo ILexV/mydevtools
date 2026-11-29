@@ -15,6 +15,7 @@ import {
   clampJsonRowCount,
   clampJsonRowStart,
   clampJsonTreeCount,
+  clampJsonTreeStart,
   jsonColumnSampleIncludes,
   jsonColumnSampleTruncated,
   jsonDepthLimitOutOfRange,
@@ -46,6 +47,15 @@ test("a JSON tree page of exactly 500 children is kept and one more is clamped",
   assert.equal(clampJsonTreeCount(0), 0);
   assert.equal(clampJsonTreeCount(-1), 0);
   assert.equal(clampJsonTreeCount(10.9), 10.9);
+});
+
+test("a JSON tree start keeps a positive fraction and raises a negative start to zero", () => {
+  assert.equal(clampJsonTreeStart(0), 0);
+  assert.equal(clampJsonTreeStart(-1), 0);
+  assert.equal(clampJsonTreeStart(-1.9), 0);
+  assert.equal(clampJsonTreeStart(10.9), 10.9);
+  assert.equal(clampJsonTreeStart(500), 500);
+  assert.equal(clampJsonTreeStart(1_000_000), 1_000_000);
 });
 
 test("a JSON table page of exactly 500 rows is kept and one more row is clamped", () => {

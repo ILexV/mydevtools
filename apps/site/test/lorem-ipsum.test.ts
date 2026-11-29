@@ -27,6 +27,13 @@ const base: LoremOptions = { type: "paragraphs", count: 5, format: "plain", star
 const gen = (o: Partial<LoremOptions>, seed = 1) => generateLorem({ ...base, rng: seeded(seed), ...o });
 const sentencesOf = (text: string) => text.match(/[^.]+\./g) ?? [];
 
+test("a lorem count of exactly 1000 is kept and one more is clamped", () => {
+  assert.equal(MAX_COUNT, 1000);
+  assert.equal(clampCount(MAX_COUNT), MAX_COUNT);
+  assert.equal(clampCount(MAX_COUNT + 1), MAX_COUNT);
+  assert.equal(clampCount(1), 1);
+});
+
 test("clampCount: 0/negative → 1, huge → 1000, non-finite → 5, floor", () => {
   assert.equal(clampCount(0), 1);
   assert.equal(clampCount(-3), 1);

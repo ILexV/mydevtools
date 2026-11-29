@@ -10,6 +10,7 @@ import {
   ordinaryJsonLimitOutOfRange,
   JSONL_RECORD_MAX_BYTES,
   clampJsonRowCount,
+  clampJsonRowStart,
   clampJsonTreeCount,
   jsonColumnSampleIncludes,
   jsonColumnSampleTruncated,
@@ -357,7 +358,7 @@ function checkpointFor(current: Session, viewIndex: number): ViewCheckpoint | nu
 }
 
 async function readRows(current: Session, start: number, count: number): Promise<ReadJsonRowsResult> {
-  const safeStart = Math.max(0, Math.trunc(start));
+  const safeStart = clampJsonRowStart(start);
   const safeCount = clampJsonRowCount(count);
   if (safeCount === 0 || safeStart >= current.viewRows) return { rows: [] };
   const checkpoint = checkpointFor(current, safeStart);

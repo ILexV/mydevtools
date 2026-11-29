@@ -79,6 +79,16 @@ export function clampJsonRowCount(count: number): number {
 }
 
 /**
+ * Start row of one JSON table page.
+ * The fractional part is dropped. A negative start becomes zero. There is no page cap on the start.
+ * A start past the view is a separate empty page. The tree page does not drop a fraction.
+ * The file is not read here.
+ */
+export function clampJsonRowStart(start: number): number {
+  return Math.max(0, Math.trunc(start));
+}
+
+/**
  * Children returned for one JSON tree page.
  * Exactly 500 children are kept. One more is clamped to 500.
  * A fractional count below the cap is kept as it is. Zero is kept. A negative count becomes zero.

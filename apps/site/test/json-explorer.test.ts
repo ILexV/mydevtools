@@ -13,6 +13,7 @@ import {
   JSONL_RECORD_MAX_BYTES,
   JSONL_RECORD_MIN_BYTES,
   clampJsonRowCount,
+  clampJsonRowStart,
   clampJsonTreeCount,
   jsonColumnSampleIncludes,
   jsonColumnSampleTruncated,
@@ -54,6 +55,15 @@ test("a JSON table page of exactly 500 rows is kept and one more row is clamped"
   assert.equal(clampJsonRowCount(0), 0);
   assert.equal(clampJsonRowCount(-1), 0);
   assert.equal(clampJsonRowCount(10.9), 10);
+});
+
+test("a JSON table start drops the fraction and raises a negative start to zero", () => {
+  assert.equal(clampJsonRowStart(0), 0);
+  assert.equal(clampJsonRowStart(-1), 0);
+  assert.equal(clampJsonRowStart(-1.9), 0);
+  assert.equal(clampJsonRowStart(10.9), 10);
+  assert.equal(clampJsonRowStart(500), 500);
+  assert.equal(clampJsonRowStart(1_000_000), 1_000_000);
 });
 
 test("a JSON column sample of exactly 10000 records is kept and one more is left out", () => {

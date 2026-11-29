@@ -34,6 +34,16 @@ export function parquetReadWindowInvalid(start: number, count: number, viewRows:
 export const PARQUET_EXPORT_WINDOW = 2048;
 /** Maximum retained by the non-streaming export and browser download fallback. */
 export const PARQUET_MAX_EXPORT_BYTES = 512 * 1024 * 1024;
+
+/**
+ * Bytes already written plus the next export chunk.
+ * A sum equal to the cap is kept. One extra byte is refused. The default cap is 512 MiB.
+ * The buffer is not allocated here.
+ */
+export function parquetExportBytesTooLarge(written: number, next: number, maxBytes: number): boolean {
+  return written + next > maxBytes;
+}
+
 /** A single exported value, in characters or raw bytes, before encoding. */
 export const PARQUET_MAX_CELL_CHARS = 1024 * 1024;
 /** Clipped table cell. The inspector and the export use higher limits. */

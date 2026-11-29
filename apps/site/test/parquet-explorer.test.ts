@@ -9,6 +9,7 @@ import {
   hasParquetMagic,
   PARQUET_MAX_CELL_CHARS,
   PARQUET_INSPECT_CHARS,
+  PARQUET_MAX_EXPORT_BYTES,
   PARQUET_MAX_COLUMNS,
   PARQUET_MAX_LISTED_ROW_GROUPS,
   PARQUET_MAX_READ_ROWS,
@@ -19,6 +20,7 @@ import {
   clipParquetMeta,
   takeParquetMetadataPairs,
   parquetColumnCountTooLarge,
+  parquetExportBytesTooLarge,
   parquetListedRowGroups,
   parquetReadWindowInvalid,
   parquetJsonValue,
@@ -139,6 +141,14 @@ test("a parquet cell preview of exactly 512 characters is shown and one more is 
   assert.equal(backed.text.includes("\uD83D"), false);
   assert.equal(backed.text.endsWith("…"), true);
   assert.equal(backed.text.length, PARQUET_PREVIEW_CHARS);
+});
+
+test("a parquet export of exactly 512 MiB is kept and one extra byte is refused", () => {
+  assert.equal(PARQUET_MAX_EXPORT_BYTES, 512 * 1024 * 1024);
+  assert.equal(parquetExportBytesTooLarge(0, PARQUET_MAX_EXPORT_BYTES, PARQUET_MAX_EXPORT_BYTES), false);
+  assert.equal(parquetExportBytesTooLarge(0, PARQUET_MAX_EXPORT_BYTES + 1, PARQUET_MAX_EXPORT_BYTES), true);
+  assert.equal(parquetExportBytesTooLarge(PARQUET_MAX_EXPORT_BYTES - 1, 1, PARQUET_MAX_EXPORT_BYTES), false);
+  assert.equal(parquetExportBytesTooLarge(PARQUET_MAX_EXPORT_BYTES, 1, PARQUET_MAX_EXPORT_BYTES), true);
 });
 
 test("a parquet inspector value of exactly 64 KiB is shown and one more character is cut", () => {

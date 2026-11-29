@@ -19,6 +19,7 @@ import { compressors } from "hyparquet-compressors";
 import {
   PARQUET_MAX_CELL_CHARS,
   PARQUET_MAX_EXPORT_BYTES,
+  parquetExportBytesTooLarge,
   parquetListedRowGroups,
   parquetReadWindowInvalid,
   ParquetExplorerError,
@@ -370,7 +371,7 @@ export async function exportParquetStream(
     if (pending.length === 0) return;
     const bytes = encoder.encode(pending);
     pending = "";
-    if (bytesWritten + bytes.byteLength > maxBytes) {
+    if (parquetExportBytesTooLarge(bytesWritten, bytes.byteLength, maxBytes)) {
       throw new ParquetExplorerError("export-too-large", "The export exceeds the configured output limit");
     }
     await write(bytes);

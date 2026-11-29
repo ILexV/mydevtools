@@ -198,6 +198,19 @@ export function parseSavedPatterns(raw: string | null): SavedPattern[] {
   });
 }
 
+/** Matches listed under the regex result. Exactly 50 are kept. One more is left out of the list. */
+export const REGEX_RENDER_LIMIT = 50;
+
+/** How many matches the result list shows. Exactly 50 are kept. One more is cut back to 50. */
+export function regexVisibleMatchCount(count: number): number {
+  return Math.min(count, REGEX_RENDER_LIMIT);
+}
+
+/** Matches left off the result list. Exactly 50 leaves none out. One more leaves one out. */
+export function regexHiddenMatchCount(count: number): number {
+  return count > REGEX_RENDER_LIMIT ? count - REGEX_RENDER_LIMIT : 0;
+}
+
 /** Code points kept in a match preview. Text of exactly this size is shown whole. */
 export const MATCH_PREVIEW_CODE_POINTS = 100;
 

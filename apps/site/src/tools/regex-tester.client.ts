@@ -25,6 +25,8 @@ import {
   captureState,
   escapeHtml,
   parseSavedPatterns,
+  regexHiddenMatchCount,
+  regexVisibleMatchCount,
   truncateText,
   type CaptureSpan,
   type SavedPattern,
@@ -69,7 +71,6 @@ interface RegexResult {
 
 const STORAGE_KEY = "mydevtools_regex_saved";
 const DEBOUNCE_MS = 150;
-const RENDER_LIMIT = 50;
 /** Matches whose capture groups are coloured in the backdrop (DOM budget for huge match counts). */
 const CAPTURE_HIGHLIGHT_LIMIT = 1000;
 /** Quiet period after the last result before the match count is announced. */
@@ -284,7 +285,7 @@ function init(): void {
       return;
     }
 
-    const visible = matches.slice(0, RENDER_LIMIT);
+    const visible = matches.slice(0, regexVisibleMatchCount(matches.length));
     let html = "";
     visible.forEach((m, idx) => {
       const head = `
@@ -314,8 +315,9 @@ function init(): void {
         </div>`;
     });
 
-    if (matches.length > RENDER_LIMIT) {
-      const more = `${matches.length - RENDER_LIMIT}${truncated ? "+" : ""}`;
+    const hidden = regexHiddenMatchCount(matches.length);
+    if (hidden > 0) {
+      const more = `${hidden}${truncated ? "+" : ""}`;
       html += `<div class="rx-more">${escapeHtml(strings.moreMatches.replace("{count}", more))}</div>`;
     }
     if (groupNames.length > 0 && matches.length > CAPTURE_HIGHLIGHT_LIMIT) {

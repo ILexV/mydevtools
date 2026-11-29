@@ -6,7 +6,7 @@ import duckdbMvpWasm from "@duckdb/duckdb-wasm/dist/duckdb-mvp.wasm?url";
 import type { ByteSink } from "@/scripts/stream-save";
 import { tableToIPC } from "apache-arrow";
 import { arrowIpcToParquet, parquetToArrowIpc } from "@/tools/parquet-codec";
-import { DATA_INPUT_MAX_BYTES, DATA_PARQUET_EXPORT_FALLBACK_BYTES, DATA_TEXT_EXPORT_FALLBACK_BYTES, DATA_TRANSCODE_MAX_BYTES, dataFileTooLarge } from "@/tools/data-limits";
+import { DATA_INPUT_MAX_BYTES, DATA_PAGE_ROWS, DATA_PARQUET_EXPORT_FALLBACK_BYTES, DATA_TEXT_EXPORT_FALLBACK_BYTES, DATA_TRANSCODE_MAX_BYTES, clampDataPageRows, dataFileTooLarge } from "@/tools/data-limits";
 import { jsonToTabular } from "@/tools/json-tabular-codec";
 
 export type DataFormat = "csv" | "json" | "jsonl" | "parquet";
@@ -151,7 +151,7 @@ export const DATA_ENGINE_LIMITS = Object.freeze({
   memoryLimitMiB: 512,
   defaultQueryRows: 100_000,
   maxQueryRows: 1_000_000,
-  maxPageRows: 500,
+  maxPageRows: DATA_PAGE_ROWS,
   maxTextExportBytes: DATA_TEXT_EXPORT_FALLBACK_BYTES,
   maxParquetExportBytes: DATA_PARQUET_EXPORT_FALLBACK_BYTES,
 });
@@ -592,7 +592,7 @@ class LocalDataEngineImpl implements LocalDataEngine {
     const result = this.activeResult;
     if (!result || result.id !== queryId) throw new Error("query-not-found");
     const offset = finiteInteger(options.offset, 0, 0, result.summary.rowCount);
-    const limit = finiteInteger(options.limit, 100, 1, DATA_ENGINE_LIMITS.maxPageRows);
+    const limit = clampDataPageRows(options.limit);
     const remaining = Math.max(0, result.summary.rowCount - offset);
     const count = Math.min(limit, remaining);
     if (!count) return { queryId, offset, rows: [] };

@@ -88,6 +88,11 @@ export const FILE_DIFF_MYERS_GAP_WORK = 50_000_000;
 export function myersGapBudget(totalWork: number): number {
   return Math.min(FILE_DIFF_MYERS_GAP_WORK, totalWork);
 }
+
+/** True when a Myers gap stopped before every edit distance. A cap equal to the distance limit stays exact. One smaller cap marks the gap approximate. */
+export function myersGapApproximate(cap: number, maxD: number): boolean {
+  return cap < maxD;
+}
 /** Myers steps for the whole comparison. */
 const MYERS_TOTAL_WORK = 2_000_000_000;
 /**
@@ -637,7 +642,7 @@ export function diffLineHashes(a: LineHashes, b: LineHashes, onProgress?: (done:
       }
     }
     // Over budget: one replace block. Exact when the budget covered every possible d.
-    if (cap < maxD) approximate = true;
+    if (myersGapApproximate(cap, maxD)) approximate = true;
     regions.add(aLo, aHi, bLo, bHi);
   };
 

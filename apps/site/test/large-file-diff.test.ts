@@ -21,6 +21,7 @@ import {
   fileDiffRangePreviewBytes,
   fileDiffSkipsAnchors,
   myersGapBudget,
+  myersGapApproximate,
   FILE_DIFF_CHECKPOINT_LINES,
   FILE_DIFF_PREVIEW_CHARS,
   LineCursor,
@@ -82,6 +83,12 @@ test("a Myers gap keeps a remaining budget of exactly 50000000 steps and cuts on
   assert.equal(myersGapBudget(0), 0);
   assert.equal(myersGapBudget(10.9), 10.9);
   assert.equal(myersGapBudget(-1), -1);
+});
+
+test("a Myers gap stays exact when the search cap equals the distance limit", () => {
+  assert.equal(myersGapApproximate(5, 5), false);
+  assert.equal(myersGapApproximate(4, 5), true);
+  assert.equal(myersGapApproximate(0, 0), false);
 });
 
 test("a file-diff export line of exactly 16 MiB stays whole and one extra byte is truncated", () => {

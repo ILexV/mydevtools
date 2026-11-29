@@ -13,6 +13,7 @@ import {
   ARCHIVE_MAX_ENTRIES,
   ARCHIVE_MAX_OUTPUT_BYTES,
   clampArchivePageRows,
+  clampArchivePageStart,
   ArchiveError,
   TarReader,
   ZIP64_THRESHOLD,
@@ -322,7 +323,7 @@ function filter(current: Session, query: string): number {
 function rows(current: Session, start: number, count: number): ArchiveRow[] {
   const out: ArchiveRow[] = [];
   const end = Math.min(viewLength(current), start + clampArchivePageRows(count));
-  for (let row = Math.max(0, start); row < end; row++) {
+  for (let row = clampArchivePageStart(start); row < end; row++) {
     const index = viewIndex(current, row);
     const item = current.entries[index];
     out.push({

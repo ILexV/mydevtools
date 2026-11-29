@@ -6,6 +6,7 @@ import {
   ARCHIVE_MAX_PAGE_ROWS,
   ARCHIVE_MAX_PATH_DEPTH,
   clampArchivePageRows,
+  clampArchivePageStart,
   ARCHIVE_MAX_SEGMENT_BYTES,
   TAR_MAX_META_BYTES,
   ArchiveError,
@@ -36,6 +37,15 @@ test("an archive table page of exactly 500 rows is kept and one more is clamped"
   assert.equal(clampArchivePageRows(0), 0);
   assert.equal(clampArchivePageRows(-1), 0);
   assert.equal(clampArchivePageRows(10.9), 10.9);
+});
+
+test("an archive table start keeps a positive fraction and raises a negative start to zero", () => {
+  assert.equal(clampArchivePageStart(0), 0);
+  assert.equal(clampArchivePageStart(-1), 0);
+  assert.equal(clampArchivePageStart(-1.9), 0);
+  assert.equal(clampArchivePageStart(10.9), 10.9);
+  assert.equal(clampArchivePageStart(500), 500);
+  assert.equal(clampArchivePageStart(1_000_000), 1_000_000);
 });
 
 test("an archive export whose bytes sum to exactly 512 MiB is kept and one extra byte is refused", () => {

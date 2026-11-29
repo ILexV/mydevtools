@@ -18,6 +18,15 @@ export const ARCHIVE_MAX_PAGE_ROWS = 500;
 export function clampArchivePageRows(count: number): number {
   return Math.max(0, Math.min(ARCHIVE_MAX_PAGE_ROWS, count));
 }
+
+/**
+ * Start row of one archive table page.
+ * A negative start becomes zero. A positive fraction is kept. There is no page cap on the start.
+ * The row count is clamped separately. The archive is not read here.
+ */
+export function clampArchivePageStart(start: number): number {
+  return Math.max(0, start);
+}
 export const ARCHIVE_MAX_DIRECTORY_BYTES = 256 * 1024 * 1024;
 export const ARCHIVE_MAX_PATH_DEPTH = 64;
 export const ARCHIVE_MAX_SEGMENT_BYTES = 255;

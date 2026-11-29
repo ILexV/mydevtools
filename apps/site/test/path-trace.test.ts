@@ -17,6 +17,7 @@ import {
   TRACE_INTERVAL_MS,
   TRACE_MAX_HOPS,
   TRACE_PAYLOAD_BYTES,
+  TRACE_TIMEOUT_MS,
   type PathTraceReportLabels,
 } from "../src/tools/path-trace.ts";
 
@@ -97,6 +98,15 @@ test("a path trace interval of exactly 60000 ms is kept and one more millisecond
   assert.equal(parsePathTraceSettings({ v: 1, intervalMs: TRACE_INTERVAL_MS.max + 1 }).intervalMs, TRACE_INTERVAL_MS.default);
   assert.equal(parsePathTraceSettings({ v: 1, intervalMs: TRACE_INTERVAL_MS.min }).intervalMs, TRACE_INTERVAL_MS.min);
   assert.equal(parsePathTraceSettings({ v: 1, intervalMs: TRACE_INTERVAL_MS.min - 1 }).intervalMs, TRACE_INTERVAL_MS.default);
+});
+
+test("a path trace timeout of exactly 30000 ms is kept and one more millisecond falls back", () => {
+  assert.equal(TRACE_TIMEOUT_MS.max, 30_000);
+  assert.equal(TRACE_TIMEOUT_MS.min, 100);
+  assert.equal(parsePathTraceSettings({ v: 1, timeoutMs: TRACE_TIMEOUT_MS.max }).timeoutMs, TRACE_TIMEOUT_MS.max);
+  assert.equal(parsePathTraceSettings({ v: 1, timeoutMs: TRACE_TIMEOUT_MS.max + 1 }).timeoutMs, TRACE_TIMEOUT_MS.default);
+  assert.equal(parsePathTraceSettings({ v: 1, timeoutMs: TRACE_TIMEOUT_MS.min }).timeoutMs, TRACE_TIMEOUT_MS.min);
+  assert.equal(parsePathTraceSettings({ v: 1, timeoutMs: TRACE_TIMEOUT_MS.min - 1 }).timeoutMs, TRACE_TIMEOUT_MS.default);
 });
 
 test("parsePathTraceSettings ignores hop results and repairs bad fields", () => {

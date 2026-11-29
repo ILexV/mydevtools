@@ -7,10 +7,12 @@ import {
   FILE_DIFF_CHUNK_BYTES,
   FILE_DIFF_EXPORT_FALLBACK_BYTES,
   FILE_DIFF_MAX_EXPORT_LINE_BYTES,
+  FILE_DIFF_MAX_LINES,
   FILE_DIFF_MAX_CONTEXT,
   FILE_DIFF_MAX_PAGE_ROWS,
   clampFileDiffPageRows,
   fileDiffLineRemainderTruncated,
+  fileDiffTooManyLines,
   FILE_DIFF_CHECKPOINT_LINES,
   FILE_DIFF_PREVIEW_CHARS,
   LineCursor,
@@ -33,6 +35,13 @@ test("a file diff page of exactly 500 rows is kept and one more is clamped", () 
   assert.equal(clampFileDiffPageRows(0), 0);
   assert.equal(clampFileDiffPageRows(-1), 0);
   assert.equal(clampFileDiffPageRows(10.9), 10.9);
+});
+
+test("a file diff keeps exactly 10000000 lines and refuses one more", () => {
+  assert.equal(FILE_DIFF_MAX_LINES, 10_000_000);
+  assert.equal(fileDiffTooManyLines(FILE_DIFF_MAX_LINES - 1), false);
+  assert.equal(fileDiffTooManyLines(FILE_DIFF_MAX_LINES), true);
+  assert.equal(fileDiffTooManyLines(0), false);
 });
 
 test("a file-diff export line of exactly 16 MiB stays whole and one extra byte is truncated", () => {

@@ -13,8 +13,16 @@
  */
 
 export const FILE_DIFF_CHUNK_BYTES = 1024 * 1024;
-/** Lines per file. Hashes take 8 bytes per line; the anchor table up to 9 bytes more while diffing. */
+/**
+ * Lines kept per file. Hashes take 8 bytes per line; the anchor table up to 9 bytes more while diffing.
+ * Exactly this many lines are stored. One more line is refused before it is stored.
+ */
 export const FILE_DIFF_MAX_LINES = 10_000_000;
+
+/** True when another line would pass the per-file line cap. Exactly 10 million lines are already stored. One more is refused. */
+export function fileDiffTooManyLines(lines: number): boolean {
+  return lines >= FILE_DIFF_MAX_LINES;
+}
 /** A byte offset is kept for every Nth line; reading line k scans at most N - 1 lines. */
 export const FILE_DIFF_CHECKPOINT_LINES = 256;
 /** Differing byte ranges kept for the table and the report. Later ranges are only counted. */
@@ -292,7 +300,7 @@ class LineHasher {
 
   /** `next` is the byte offset of the following line. */
   private finishLine(next: number, newline: boolean): void {
-    if (this.lines >= FILE_DIFF_MAX_LINES) throw new FileDiffError("too-many-lines", "Too many lines");
+    if (fileDiffTooManyLines(this.lines)) throw new FileDiffError("too-many-lines", "Too many lines");
     if (!newline && !this.options.ignoreEol) this.mix(MARK_NO_FINAL_NEWLINE);
     if (this.lines === this.h1.length) {
       const capacity = Math.min(FILE_DIFF_MAX_LINES, this.h1.length * 2);

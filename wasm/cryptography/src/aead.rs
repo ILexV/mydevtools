@@ -1326,4 +1326,20 @@ mod tests {
         legacy[5] = 9;
         assert_eq!(parse_stream_header_core(&legacy).expect("mdt2").format, 2);
     }
+
+    /// An MDT3 header may declare a 64 MiB chunk and must reject one byte more.
+    ///
+    /// The site writes 1 MiB. The cap is four bytes in the header, checked
+    /// before any plaintext is sealed. A 64 MiB buffer is not allocated.
+    #[test]
+    fn mdt3_chunk_size_accepts_64_mebibytes_and_rejects_one_more() {
+        assert_eq!(AEAD_STREAM3_MAX_CHUNK, 64 * 1024 * 1024);
+        let header = mdt3_header(AEAD_ALGO_AES256_GCM, 1024);
+        let mut at_cap = header.clone();
+        at_cap[11..15].copy_from_slice(&AEAD_STREAM3_MAX_CHUNK.to_le_bytes());
+        assert_eq!(parse_stream_header_core(&at_cap).expect("cap").chunk_size, AEAD_STREAM3_MAX_CHUNK);
+        let mut over = header;
+        over[11..15].copy_from_slice(&(AEAD_STREAM3_MAX_CHUNK + 1).to_le_bytes());
+        assert_eq!(parse_stream_header_core(&over), Err(StreamError::BadHeader));
+    }
 }

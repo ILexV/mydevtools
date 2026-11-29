@@ -64,6 +64,20 @@ export function csvSortedWindowBytesFit(used: number, next: number): boolean {
   return used + next <= CSV_SORTED_WINDOW_BYTES;
 }
 
+/**
+ * Leading bytes read to detect CSV encoding and delimiter.
+ * A file of exactly 256 KiB is read whole. One extra byte is left unread.
+ * A shorter file is kept, including a fraction. Zero is kept. A negative length stays negative.
+ * This is not the text-export part size and not the sorted-read gap.
+ * The sample is not allocated here.
+ */
+export const CSV_SAMPLE_BYTES = 256 * 1024;
+
+/** How many leading bytes the format sample reads. Exactly 256 KiB are read. One extra byte is left out. */
+export function csvSampleBytes(size: number): number {
+  return Math.min(size, CSV_SAMPLE_BYTES);
+}
+
 export type CsvEncoding = "utf-8" | "utf-16le" | "utf-16be" | "latin1";
 export type CsvDelimiter = "," | ";" | "\t" | "|";
 export type CsvFilterOperator = "contains" | "equals" | "gt" | "gte" | "lt" | "lte";

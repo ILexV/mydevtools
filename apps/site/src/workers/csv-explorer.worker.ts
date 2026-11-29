@@ -14,6 +14,7 @@ import {
   csvRecordLimitReached,
   csvRecordMatchesPrepared,
   csvTableCellPreview,
+  csvSampleBytes,
   csvSortedWindowAcceptsRow,
   csvSortedWindowBytesFit,
   decodeCsvSample,
@@ -55,7 +56,6 @@ import {
   type CsvTypedValue,
 } from "@/tools/csv-explorer-types";
 
-const SAMPLE_BYTES = 256 * 1024;
 const SORTED_READ_GAP_BYTES = 256 * 1024;
 const SORTED_READ_MAX_BYTES = 8 * 1024 * 1024;
 /** Plain Error messages the client maps to localized limit explanations. */
@@ -138,7 +138,7 @@ async function resolveFormat(file: File, options: CsvOpenOptions): Promise<{
   delimiter: CsvDelimiter;
   bomBytes: number;
 }> {
-  const sample = new Uint8Array(await file.slice(0, Math.min(file.size, SAMPLE_BYTES)).arrayBuffer());
+  const sample = new Uint8Array(await file.slice(0, csvSampleBytes(file.size)).arrayBuffer());
   const detected = detectCsvEncoding(sample);
   const encoding = options.encoding === "auto" ? detected.encoding : options.encoding;
   const bomBytes = options.encoding === "auto" ? detected.bomBytes : matchingBomLength(sample, encoding);

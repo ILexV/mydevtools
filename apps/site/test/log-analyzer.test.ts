@@ -10,6 +10,7 @@ import {
   logRecordMatches,
   parseLogRecord,
   prepareLogFilter,
+  previewLogValue,
   validateLogFilter,
   type LogFilter,
   type ParsedLogRecord,
@@ -212,6 +213,27 @@ test("preset parsers cover Nginx access/error, .NET plaintext, JSONL and generic
   assert.equal(parseLogRecord("\"scalar\"", 5, "jsonl").malformed, false);
   assert.equal(parseLogRecord("arbitrary valid UTF-8 text", 5, "text").malformed, false);
   assert.equal(parseLogRecord("arbitrary text", 6, "jsonl").malformed, true);
+});
+
+test("a log preview of exactly 2000 characters is shown and one more is cut", () => {
+  assert.equal(LOG_ANALYZER_LIMITS.maxPreviewChars, 2_000);
+  const atCap = `${"x".repeat(LOG_ANALYZER_LIMITS.maxPreviewChars - 1)}☃`;
+  assert.equal(atCap.length, LOG_ANALYZER_LIMITS.maxPreviewChars);
+  assert.equal(previewLogValue(atCap), atCap);
+  const emoji = `${"x".repeat(LOG_ANALYZER_LIMITS.maxPreviewChars - 2)}😀`;
+  assert.equal(emoji.length, LOG_ANALYZER_LIMITS.maxPreviewChars);
+  assert.equal([...emoji].length, LOG_ANALYZER_LIMITS.maxPreviewChars - 1);
+  assert.equal(previewLogValue(emoji), emoji);
+  const over = `${"x".repeat(LOG_ANALYZER_LIMITS.maxPreviewChars)}☃`;
+  const cut = previewLogValue(over);
+  assert.equal(cut.endsWith("…"), true);
+  assert.equal(cut.includes("☃"), false);
+  const split = `${"x".repeat(LOG_ANALYZER_LIMITS.maxPreviewChars - 1)}😀`;
+  assert.equal(split.length, LOG_ANALYZER_LIMITS.maxPreviewChars + 1);
+  const backed = previewLogValue(split);
+  assert.equal(backed.endsWith("…"), true);
+  assert.equal(backed.includes("😀"), false);
+  assert.equal(backed.includes("\uD83D"), false);
 });
 
 test("a log filter of exactly 512 characters is kept and one more is refused", () => {

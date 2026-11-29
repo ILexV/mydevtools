@@ -496,6 +496,11 @@ export function encodeOriginalLogLine(line: JsonlDecodedLine): Uint8Array {
   return result;
 }
 
+/**
+ * Preview of a log value. Text of exactly 2000 characters is shown whole.
+ * One more character is cut. When that cut lands on a high surrogate, it backs
+ * up so the pair is left out and not split. An emoji counts as two characters.
+ */
 export function previewLogValue(value: string, maximum: number = LOG_ANALYZER_LIMITS.maxPreviewChars): string {
   if (value.length <= maximum) return value;
   const last = value.charCodeAt(maximum - 1);

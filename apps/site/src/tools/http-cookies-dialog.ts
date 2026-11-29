@@ -1,6 +1,6 @@
 import { bindDialogClose } from "@/tools/http-scope-dialogs";
 import {
-  cookieError, cookieExpired, groupCookiesByDomain, normalizeCookieDomain, nowSeconds, removeCookie, removeCookieDomain, saveCookie,
+  cookieError, cookieExpired, cookieValuePreview, cookieValuePreviewTruncated, groupCookiesByDomain, normalizeCookieDomain, nowSeconds, removeCookie, removeCookieDomain, saveCookie,
   type CookieError, type HttpCookie,
 } from "@/tools/http-cookies";
 
@@ -41,8 +41,6 @@ export interface CookieJarView {
   agentState(): "ok" | "disconnected" | "outdated";
 }
 
-const VALUE_PREVIEW = 160;
-
 const pad = (value: number): string => String(value).padStart(2, "0");
 
 /** `datetime-local` text in the viewer's time zone. */
@@ -77,8 +75,8 @@ export function cookieItem(cookie: HttpCookie, strings: Pick<CookiesDialogString
   name.textContent = cookie.name;
   const value = document.createElement("span");
   value.className = "http-cookie-value mono";
-  value.textContent = cookie.value.length > VALUE_PREVIEW ? `${cookie.value.slice(0, VALUE_PREVIEW)}…` : cookie.value;
-  if (cookie.value.length > VALUE_PREVIEW) value.title = cookie.value;
+  value.textContent = cookieValuePreview(cookie.value);
+  if (cookieValuePreviewTruncated(cookie.value)) value.title = cookie.value;
   const meta = document.createElement("span");
   meta.className = "http-secret-hosts ds-hint mono";
   meta.textContent = options.removed ? `${strings.CookieRemoved} · ${cookie.domain}${cookie.path}` : cookieMeta(cookie, strings, options.withDomain);

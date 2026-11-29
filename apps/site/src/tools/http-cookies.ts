@@ -20,6 +20,26 @@ export const MAX_COOKIE_PATH_BYTES = 1024;
 export const MAX_COOKIE_DOMAIN_CHARS = 253;
 export const MAX_JAR_BYTES = 256 * 1024;
 
+/**
+ * Characters shown for one cookie value in the jar list.
+ * Exactly 160 stay whole. One more is cut and an ellipsis is added.
+ * A surrogate pair on the cut is split. The full value stays on the title.
+ * The count is JavaScript string length.
+ */
+export const COOKIE_VALUE_PREVIEW_CHARS = 160;
+
+/** Cookie value shown in the list. Exactly 160 characters stay whole. One more is cut. */
+export function cookieValuePreview(value: string): string {
+  return value.length > COOKIE_VALUE_PREVIEW_CHARS
+    ? `${value.slice(0, COOKIE_VALUE_PREVIEW_CHARS)}…`
+    : value;
+}
+
+/** True when the list hides the rest of a cookie value. Exactly 160 characters stay quiet. One more shows the full value as a title. */
+export function cookieValuePreviewTruncated(value: string): boolean {
+  return value.length > COOKIE_VALUE_PREVIEW_CHARS;
+}
+
 export type HttpCookie = LocalHttpCookie;
 
 export type CookieError = "name" | "value" | "domain" | "path" | "size";

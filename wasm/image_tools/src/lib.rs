@@ -490,4 +490,27 @@ mod tests {
         let src = rgba_png(4, 4, 255);
         assert!(convert_image(&src, "heic", 80).unwrap_err().contains("Unsupported target format"));
     }
+
+    /// PNG and JPEG of a few pixel sizes keep their dimensions.
+    ///
+    /// The image tools hold the decoded bitmap. 1×1, an odd 17×13, and 640×480
+    /// cover a tiny file, a size that is not a multiple of 8, and a bitmap of
+    /// a few hundred thousand pixels. Lossless PNG keeps the corner pixel.
+    /// A one-byte file and a cut PNG fail before a bitmap is returned.
+    #[test]
+    fn several_pixel_sizes_keep_dimensions_and_a_png_pixel() {
+        for (w, h) in [(1u32, 1u32), (17, 13), (640, 480)] {
+            let src = rgba_png(w, h, 255);
+            let png = convert_image(&src, "png", 100).unwrap();
+            let back = image::load_from_memory(&png).unwrap().to_rgba8();
+            assert_eq!(back.dimensions(), (w, h), "{w}x{h}");
+            assert_eq!(back.get_pixel(0, 0).0, [0, 0, 128, 255], "{w}x{h}");
+            let jpeg = convert_image(&src, "jpeg", 90).unwrap();
+            assert_eq!(image::load_from_memory(&jpeg).unwrap().dimensions(), (w, h), "{w}x{h} jpeg");
+        }
+        assert!(compress_image(&[0], "png", 80).unwrap_err().starts_with("Failed to load image"));
+        let mut cut = rgba_png(17, 13, 255);
+        cut.truncate(8);
+        assert!(compress_image(&cut, "png", 80).is_err());
+    }
 }

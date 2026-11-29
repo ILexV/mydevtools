@@ -82,8 +82,17 @@ export function clampDiffContext(value: number): number {
 const MYERS_GAP_WORK = 50_000_000;
 /** Myers steps for the whole comparison. */
 const MYERS_TOTAL_WORK = 2_000_000_000;
-/** Ranges with fewer lines skip the unique-line anchors and go straight to Myers. */
-const PATIENCE_MIN_LINES = 2048;
+/**
+ * Combined lines in a gap that still look for unique-line anchors.
+ * Exactly 2048 still search. One fewer line skips the anchors and goes straight to Myers.
+ * An empty side skips the anchors on its own.
+ */
+export const FILE_DIFF_PATIENCE_MIN_LINES = 2048;
+
+/** True when a gap is too small for unique-line anchors. Exactly 2048 lines still search. One fewer line skips them. */
+export function fileDiffSkipsAnchors(span: number): boolean {
+  return span < FILE_DIFF_PATIENCE_MIN_LINES;
+}
 
 export type FileDiffErrorCode = "too-many-lines" | "line-too-long" | "session-missing" | "invalid";
 
@@ -710,7 +719,7 @@ export function diffLineHashes(a: LineHashes, b: LineHashes, onProgress?: (done:
     let aEnd = aHi, bEnd = bHi;
     while (aLo < aEnd && bStart < bEnd && equal(aLo, bStart)) { aLo++; bStart++; }
     while (aEnd > aLo && bEnd > bStart && equal(aEnd - 1, bEnd - 1)) { aEnd--; bEnd--; }
-    if (aLo === aEnd || bStart === bEnd || aEnd - aLo + bEnd - bStart < PATIENCE_MIN_LINES) {
+    if (aLo === aEnd || bStart === bEnd || fileDiffSkipsAnchors(aEnd - aLo + bEnd - bStart)) {
       myers(aLo, aEnd, bStart, bEnd);
       report(aHi - aLo + bHi - bLo);
       continue;

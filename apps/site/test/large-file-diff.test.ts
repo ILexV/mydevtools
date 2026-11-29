@@ -10,6 +10,7 @@ import {
   FILE_DIFF_MAX_LINES,
   FILE_DIFF_MAX_RANGES,
   FILE_DIFF_RANGE_PREVIEW_BYTES,
+  FILE_DIFF_PATIENCE_MIN_LINES,
   FILE_DIFF_MAX_CONTEXT,
   FILE_DIFF_MAX_PAGE_ROWS,
   clampFileDiffPageRows,
@@ -17,6 +18,7 @@ import {
   fileDiffTooManyLines,
   fileDiffRangeStored,
   fileDiffRangePreviewBytes,
+  fileDiffSkipsAnchors,
   FILE_DIFF_CHECKPOINT_LINES,
   FILE_DIFF_PREVIEW_CHARS,
   LineCursor,
@@ -62,6 +64,13 @@ test("a binary range preview of exactly 16 bytes is kept and one more byte is cu
   assert.equal(fileDiffRangePreviewBytes(0), 0);
   assert.equal(fileDiffRangePreviewBytes(10.9), 10.9);
   assert.equal(fileDiffRangePreviewBytes(-1), -1);
+});
+
+test("a file-diff gap of exactly 2048 lines still searches for anchors", () => {
+  assert.equal(FILE_DIFF_PATIENCE_MIN_LINES, 2048);
+  assert.equal(fileDiffSkipsAnchors(2048), false);
+  assert.equal(fileDiffSkipsAnchors(2047), true);
+  assert.equal(fileDiffSkipsAnchors(0), true);
 });
 
 test("a file-diff export line of exactly 16 MiB stays whole and one extra byte is truncated", () => {

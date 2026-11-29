@@ -6,6 +6,8 @@ import {
   endsWithNewline,
   eolLabel,
   groupChangeBlocks,
+  INTRA_LINE_MAX,
+  INTRA_LINE_TOTAL_BUDGET,
   intraLineBudget,
   nearestBlock,
 } from "../src/tools/text-diff-core.ts";
@@ -33,6 +35,15 @@ test("intraLineBudget: long lines fall back per line, huge totals switch it off"
   assert.deepEqual(intraLineBudget(long), { highlightMax: 2000, longLines: true, overBudget: false });
   const huge = `${PATCH}\n-${"x".repeat(150)}\n+${"y".repeat(150)}`;
   assert.deepEqual(intraLineBudget(huge, 2000, 200), { highlightMax: 0, longLines: false, overBudget: true });
+});
+
+test("intra-line highlight stays on for exactly 200000 changed characters and switches off one past it", () => {
+  assert.equal(INTRA_LINE_MAX, 2000);
+  assert.equal(INTRA_LINE_TOTAL_BUDGET, 200_000);
+  const line = `+${"y".repeat(INTRA_LINE_MAX)}`;
+  const atCap = Array.from({ length: INTRA_LINE_TOTAL_BUDGET / INTRA_LINE_MAX }, () => line).join("\n");
+  assert.deepEqual(intraLineBudget(atCap), { highlightMax: INTRA_LINE_MAX, longLines: false, overBudget: false });
+  assert.deepEqual(intraLineBudget(`${atCap}\n+z`), { highlightMax: 0, longLines: false, overBudget: true });
 });
 
 test("detectEol / eolLabel / endsWithNewline", () => {

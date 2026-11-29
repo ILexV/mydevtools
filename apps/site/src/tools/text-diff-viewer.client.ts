@@ -25,6 +25,8 @@ import {
   endsWithNewline,
   eolLabel,
   groupChangeBlocks,
+  INTRA_LINE_MAX,
+  INTRA_LINE_TOTAL_BUDGET,
   intraLineBudget,
   nearestBlock,
   type ChangeBlock,
@@ -76,10 +78,6 @@ interface Strings {
   finalNewlineModified: string;
 }
 
-/** Changed lines longer than this get line-only highlighting (diff2html `maxLineLengthHighlight`). */
-const INTRA_LINE_MAX = 2000;
-/** Total changed characters above which intra-line highlighting is skipped entirely. */
-const INTRA_TOTAL_BUDGET = 200_000;
 /** Viewport width from which Side by side is the default view. */
 const WIDE_QUERY = "(min-width: 768px)";
 
@@ -537,7 +535,7 @@ function init(): void {
       operation?.fail("processing_error");
       return;
     }
-    const budget = intraLineBudget(patch, INTRA_LINE_MAX, INTRA_TOTAL_BUDGET);
+    const budget = intraLineBudget(patch, INTRA_LINE_MAX, INTRA_LINE_TOTAL_BUDGET);
     const notes = eolNotes();
     if (budget.longLines) notes.unshift(strings.longLineNote.replace("{max}", INTRA_LINE_MAX.toLocaleString(document.documentElement.lang || undefined)));
     if (budget.overBudget) notes.unshift(strings.budgetNote);

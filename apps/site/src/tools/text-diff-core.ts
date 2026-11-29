@@ -4,7 +4,8 @@
  * budget for pathological long lines, line-ending / final-newline detection
  * (reported to the user instead of silently normalized), and grouping of
  * rendered diff rows into navigable change blocks for the change rail and
- * Previous/Next navigation.
+ * Previous/Next navigation. Intra-line highlight stays on for exactly
+ * 200_000 changed characters and switches off one past that.
  */
 
 /** Added / removed line counts of a unified diff (file headers `+++`/`---` excluded). */
@@ -18,6 +19,11 @@ export function countPatchLines(patch: string): { added: number; removed: number
   }
   return { added, removed };
 }
+
+/** A changed line longer than this is highlighted as a whole line. One of exactly this length still gets word highlight. */
+export const INTRA_LINE_MAX = 2000;
+/** Changed characters kept for intra-line highlight. One more switches it off. */
+export const INTRA_LINE_TOTAL_BUDGET = 200_000;
 
 export interface IntraLineBudget {
   /** Value for diff2html `maxLineLengthHighlight`: longer changed lines get line-only highlighting. */
@@ -34,7 +40,7 @@ export interface IntraLineBudget {
  * and when all changed lines together exceed `totalBudget` chars, intra-line
  * highlighting is switched off entirely (`highlightMax` = 0).
  */
-export function intraLineBudget(patch: string, lineMax = 2000, totalBudget = 200_000): IntraLineBudget {
+export function intraLineBudget(patch: string, lineMax = INTRA_LINE_MAX, totalBudget = INTRA_LINE_TOTAL_BUDGET): IntraLineBudget {
   let total = 0;
   let longLines = false;
   for (const line of patch.split("\n")) {

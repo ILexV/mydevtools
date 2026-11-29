@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { alphabetSize, entropyBits, hasCharset, sanitizeSettings, strengthFill, strengthLevel, PW_MAX_LENGTH, PW_MIN_LENGTH } from "../src/tools/password-settings.ts";
 import { AEAD_KDF_DEFAULT, AEAD_KDF_PRESETS, aeadAlgorithmId, aeadProgressView, bytesToHex, decryptedName, encryptedName, formatDuration, isDefaultKdf, isWeakKdf, kdfLabel, parseKdfCustom } from "../src/tools/aead-file-helpers.ts";
 import { guessSshInput, MAX_KEY_FILE_BYTES, opensshKeyFileTooLarge, rsaBits, sshErrorKey } from "../src/tools/openssh-keys-helpers.ts";
-import { base64ToBytes, chainFindings, countPemCertificates, derBase64ToPem, isCsrPem, parseSanList, parseValidityDays, prettyJson, X509_MAX_VALIDITY_DAYS, type ChainEntry, type ChainReport } from "../src/tools/x509-helpers.ts";
+import { base64ToBytes, chainFindings, countPemCertificates, derBase64ToPem, DNS_NAME_MAX_CHARS, isCsrPem, parseSanList, parseValidityDays, prettyJson, X509_MAX_VALIDITY_DAYS, type ChainEntry, type ChainReport } from "../src/tools/x509-helpers.ts";
 import { hasEdgeWhitespace, passwordCandidates } from "../src/tools/crypto-password.ts";
 import { HASH_ALGORITHMS, DEFAULT_HASH_ALGORITHMS } from "../src/tools/hash-algorithms.ts";
 
@@ -229,6 +229,16 @@ test("x509: parseSanList accepts parser/OpenSSL prefixes, IDN and trailing dot",
   assert.deepEqual(r.ip, ["10.0.0.1", "::1"]);
   assert.deepEqual(r.email, ["ops@example.com", "a@b.example"]);
   assert.deepEqual(r.invalid, []);
+});
+
+test("a certificate DNS name of exactly 253 characters is accepted and one more is refused", () => {
+  assert.equal(DNS_NAME_MAX_CHARS, 253);
+  const atCap = `${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(61)}`;
+  assert.equal(atCap.length, DNS_NAME_MAX_CHARS);
+  assert.deepEqual(parseSanList(atCap), { dns: [atCap], ip: [], email: [], invalid: [] });
+  const over = `${atCap}d`;
+  assert.equal(over.length, DNS_NAME_MAX_CHARS + 1);
+  assert.deepEqual(parseSanList(over), { dns: [], ip: [], email: [], invalid: [over] });
 });
 
 test("x509: parseSanList rejects malformed entries", () => {

@@ -160,7 +160,11 @@ function isBlob(value: SqlValue): value is Uint8Array | Int8Array | ArrayBuffer 
   return value instanceof Uint8Array || value instanceof Int8Array || value instanceof ArrayBuffer;
 }
 
-/** Table-cell text: NULL marker, numbers as-is, BLOBs as a short x'…' hex prefix with size, long text cut. */
+/**
+ * Table-cell text: NULL marker, numbers as-is, BLOBs as a short x'…' hex prefix with size, long text cut.
+ * Text of exactly 512 characters is shown whole. One more character is cut.
+ * When the cut lands on a high surrogate, the pair stays whole.
+ */
 export function previewSqliteCell(value: SqlValue): string {
   if (value === null || value === undefined) return "NULL";
   if (typeof value === "number" || typeof value === "bigint") return String(value);

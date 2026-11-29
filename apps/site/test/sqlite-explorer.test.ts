@@ -53,6 +53,23 @@ test("header and WAL helpers", () => {
   assert.equal(sqliteHeaderEncoding(utf16), "UTF-16le");
 });
 
+test("a SQLite cell preview of exactly 512 characters is shown and one more is cut", () => {
+  assert.equal(SQLITE_LIMITS.cellPreviewChars, 512);
+  const atCap = `${"x".repeat(SQLITE_LIMITS.cellPreviewChars - 1)}☃`;
+  assert.equal(atCap.length, SQLITE_LIMITS.cellPreviewChars);
+  const shown = previewSqliteCell(atCap);
+  assert.equal(shown.length, SQLITE_LIMITS.cellPreviewChars);
+  assert.equal(shown.endsWith("☃"), true);
+  assert.equal(shown.includes("…"), false);
+
+  const over = `${"x".repeat(SQLITE_LIMITS.cellPreviewChars - 1)}😀`;
+  assert.equal(over.length, SQLITE_LIMITS.cellPreviewChars + 1);
+  const cut = previewSqliteCell(over);
+  assert.equal(cut.endsWith("…"), true);
+  assert.equal(cut.includes("😀"), false);
+  assert.equal(/[\uD800-\uDFFF]/.test(cut.slice(0, -1)), false);
+});
+
 test("cell formatting for preview, CSV, JSON and SQL", () => {
   const blob = new Uint8Array([0, 255]);
   assert.equal(previewSqliteCell(null), "NULL");

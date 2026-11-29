@@ -10,6 +10,7 @@ import {
   DiffRowKind,
   FILE_DIFF_MAX_EXPORT_LINE_BYTES,
   FILE_DIFF_ROW_LINE_BYTES,
+  fileDiffHeadBytes,
   fileDiffRangePreviewBytes,
   FileDiffError,
   LineCursor,
@@ -60,7 +61,6 @@ interface BinarySession {
 
 type Session = TextSession | BinarySession;
 
-const HEAD_BYTES = 8192;
 const EXPORT_CHUNK_BYTES = 1024 * 1024;
 const BLOCK_BYTES = 64 * 1024;
 const LIMIT_CODES = new Set(["too-many-lines", "line-too-long"]);
@@ -124,7 +124,7 @@ async function compare(id: number, request: Extract<FileDiffRequest, { type: "co
   const readB = reader(fileB);
   let mode = request.mode;
   if (mode === "auto") {
-    const [headA, headB] = await Promise.all([readA(0, Math.min(fileA.size, HEAD_BYTES)), readB(0, Math.min(fileB.size, HEAD_BYTES))]);
+    const [headA, headB] = await Promise.all([readA(0, fileDiffHeadBytes(fileA.size)), readB(0, fileDiffHeadBytes(fileB.size))]);
     mode = looksBinary(headA) || looksBinary(headB) ? "binary" : "text";
   }
   const sessionId = nextSessionId++;

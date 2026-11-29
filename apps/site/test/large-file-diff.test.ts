@@ -8,6 +8,8 @@ import {
   FILE_DIFF_EXPORT_FALLBACK_BYTES,
   FILE_DIFF_MAX_EXPORT_LINE_BYTES,
   FILE_DIFF_ROW_LINE_BYTES,
+  FILE_DIFF_HEAD_BYTES,
+  fileDiffHeadBytes,
   FILE_DIFF_MAX_LINES,
   FILE_DIFF_MAX_RANGES,
   FILE_DIFF_RANGE_PREVIEW_BYTES,
@@ -98,6 +100,15 @@ test("a file-diff table line of exactly 8192 bytes stays whole and one extra byt
   assert.equal(fileDiffLineRemainderTruncated(cap, cap), false);
   assert.equal(fileDiffLineRemainderTruncated(cap + 1, cap), true);
   assert.equal(fileDiffLineRemainderTruncated(0, cap), false);
+});
+
+test("a file-diff mode sniff reads exactly 8192 leading bytes and leaves one extra byte unread", () => {
+  assert.equal(FILE_DIFF_HEAD_BYTES, 8192);
+  assert.equal(fileDiffHeadBytes(8192), 8192);
+  assert.equal(fileDiffHeadBytes(8193), 8192);
+  assert.equal(fileDiffHeadBytes(0), 0);
+  assert.equal(fileDiffHeadBytes(10.9), 10.9);
+  assert.equal(fileDiffHeadBytes(-1), -1);
 });
 
 test("a file-diff export line of exactly 16 MiB stays whole and one extra byte is truncated", () => {

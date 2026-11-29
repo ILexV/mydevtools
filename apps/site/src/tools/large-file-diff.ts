@@ -59,6 +59,18 @@ export function fileDiffLineRemainderTruncated(remainder: number, budget: number
  * The newline is not part of the remainder.
  */
 export const FILE_DIFF_ROW_LINE_BYTES = 8192;
+
+/**
+ * Leading bytes sniffed to choose text or binary mode.
+ * Exactly 8192 bytes are read. One extra byte is left unread.
+ * This is not the table-line read.
+ */
+export const FILE_DIFF_HEAD_BYTES = 8192;
+
+/** Sniff length. Exactly 8192 bytes are read. One extra byte is left unread. A shorter file is kept, including a fraction. */
+export function fileDiffHeadBytes(size: number): number {
+  return Math.min(size, FILE_DIFF_HEAD_BYTES);
+}
 /**
  * In-memory fallback for a streamed file-diff export.
  * A sum equal to 512 MiB is kept. One extra byte is refused.

@@ -580,6 +580,40 @@ mod tests {
         }
     }
 
+    /// An unfinished gzip name may be exactly 1 MiB and must stop one byte later.
+    ///
+    /// The cap is the header, not the compressed body. A name with no trailing
+    /// NUL still waits for more input at 1 MiB. The same bytes at end of input,
+    /// or one byte past the cap, are truncated. A NUL on the last byte of that
+    /// 1 MiB header is a finished name.
+    #[test]
+    fn gzip_header_accepts_one_mebibyte_and_rejects_one_extra_byte() {
+        assert_eq!(MAX_GZIP_HEADER, 1024 * 1024);
+        let mut open = vec![b'A'; MAX_GZIP_HEADER];
+        open[0] = 0x1f;
+        open[1] = 0x8b;
+        open[2] = 8;
+        open[3] = 0x08;
+        for byte in &mut open[4..10] {
+            *byte = 0;
+        }
+        assert!(parse_gzip_header(&open, false).unwrap().is_none());
+        let err = parse_gzip_header(&open, true).unwrap_err();
+        assert!(err.starts_with("truncated:") && err.contains("incomplete"), "{err}");
+
+        let mut extra = open.clone();
+        extra.push(b'A');
+        let err = parse_gzip_header(&extra, false).unwrap_err();
+        assert!(err.starts_with("truncated:") && err.contains("incomplete"), "{err}");
+
+        let mut closed = open;
+        let last = closed.len() - 1;
+        closed[last] = 0;
+        let (size, name) = parse_gzip_header(&closed, false).unwrap().unwrap();
+        assert_eq!(size, MAX_GZIP_HEADER);
+        assert_eq!(name.unwrap().len(), MAX_GZIP_HEADER - 11);
+    }
+
     #[test]
     fn empty_input_round_trips() {
         for codec in ["gzip", "deflate", "zlib", "brotli", "zstd"] {

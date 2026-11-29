@@ -94,7 +94,10 @@ function parseCsv(text: string): [string, unknown][][] {
   return body.map((cells) => header.map((name, column) => [name.trim(), cells[column] ?? ""] as [string, unknown]).filter(([name]) => name));
 }
 
-/** Iteration data from a `.json` file (an array of objects) or a CSV file. */
+/**
+ * Iteration data from a `.json` file (an array of objects) or a CSV file.
+ * A file of exactly 10000 rows is kept. One more row is refused.
+ */
 export function parseRunnerData(text: string, fileName: string): [string, unknown][][] {
   let rows: [string, unknown][][];
   if (/\.json$/iu.test(fileName) || /^\s*[[{]/u.test(text)) {

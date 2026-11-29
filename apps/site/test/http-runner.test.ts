@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runHttpScripts } from "../src/tools/http-script-runtime.ts";
 import type { RunDeps } from "../src/tools/http-run.ts";
-import { parseRunnerData, runCollection, RunnerDataError, RUNNER_DATA_MAX_BYTES, runnerDataFileTooLarge, runnerRequests, type RunnerStep } from "../src/tools/http-runner.ts";
+import { parseRunnerData, runCollection, RunnerDataError, RUNNER_DATA_MAX_BYTES, RUNNER_MAX_ROWS, runnerDataFileTooLarge, runnerRequests, type RunnerStep } from "../src/tools/http-runner.ts";
 import type { HttpSavedRequest, HttpWorkspace } from "../src/tools/http-workspace.ts";
 
 test("a runner data file of exactly 5 MiB is parsed and one extra byte is refused", () => {
@@ -48,6 +48,19 @@ test("requests run in tree order: subfolders first, then the folder's own", () =
   const space = workspace([request("a", "api"), request("root", null), request("u", "users"), request("o", "other")]);
   assert.deepEqual(runnerRequests(space, "api").map((entry) => entry.id), ["u", "a"]);
   assert.deepEqual(runnerRequests(space, null).map((entry) => entry.id), ["u", "a", "o", "root"]);
+});
+
+test("runner data of exactly 10000 rows is kept and one more row is refused", () => {
+  assert.equal(RUNNER_MAX_ROWS, 10_000);
+  const json = (count: number) => `[${Array.from({ length: count }, () => "{}").join(",")}]`;
+  const kept = parseRunnerData(json(RUNNER_MAX_ROWS), "rows.json");
+  assert.equal(kept.length, RUNNER_MAX_ROWS);
+  assert.deepEqual(kept[0], []);
+  assert.deepEqual(kept[RUNNER_MAX_ROWS - 1], []);
+  assert.throws(
+    () => parseRunnerData(json(RUNNER_MAX_ROWS + 1), "rows.json"),
+    (error: unknown) => error instanceof RunnerDataError && error.code === "rows",
+  );
 });
 
 test("CSV and JSON data files", () => {

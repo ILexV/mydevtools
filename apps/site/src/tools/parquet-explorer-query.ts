@@ -61,6 +61,14 @@ export const PARQUET_PARSERS = {
 
 export const PARQUET_SCAN_WINDOW_ROWS = 65_536;
 export const PARQUET_MAX_CONDITIONS = 8;
+
+/**
+ * A Parquet filter needs between 1 and 8 conditions.
+ * Exactly 8 is accepted. One more is refused before the file is scanned. Zero is refused.
+ */
+export function parquetConditionCountInvalid(count: number): boolean {
+  return count === 0 || count > PARQUET_MAX_CONDITIONS;
+}
 const SELECTION_BLOCK_ROWS = 4096;
 const OPERATORS = new Set<ParquetFilterOperator>(["contains", "not-contains", "equals", "not-equals", "gt", "gte", "lt", "lte", "empty", "not-empty"]);
 const TRUE_WORDS = new Set(["true", "yes", "1"]);
@@ -329,7 +337,7 @@ export async function buildParquetSelection(
   filter: ParquetFilter,
   onProgress?: (processed: number, total: number) => void,
 ): Promise<ParquetRowSelection> {
-  if (filter.conditions.length === 0 || filter.conditions.length > PARQUET_MAX_CONDITIONS) {
+  if (parquetConditionCountInvalid(filter.conditions.length)) {
     throw new ParquetExplorerError("invalid", "Invalid number of conditions");
   }
   for (const condition of filter.conditions) {

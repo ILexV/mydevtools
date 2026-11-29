@@ -5,11 +5,13 @@ import { parquetMetadata } from "hyparquet";
 import { exportParquet, openParquetSource, readParquetRows, ParquetViewReader } from "../src/tools/parquet-explorer-io.ts";
 import { ParquetExplorerError } from "../src/tools/parquet-explorer.ts";
 import {
+  PARQUET_MAX_CONDITIONS,
   ParquetRowSelection,
   aggregateParquet,
   buildParquetSelection,
   compileParquetCondition,
   parquetColumnKind,
+  parquetConditionCountInvalid,
   type ParquetCondition,
 } from "../src/tools/parquet-explorer-query.ts";
 
@@ -44,6 +46,14 @@ function columns(summary: { columns: { name: string; label: string; kind: Return
 
 const match = (condition: Omit<ParquetCondition, "column">, kind: Parameters<typeof compileParquetCondition>[1], value: unknown, caseSensitive = false) =>
   compileParquetCondition({ column: 0, ...condition }, kind, caseSensitive)(value);
+
+test("a parquet filter of exactly 8 conditions is accepted and one more is refused", () => {
+  assert.equal(PARQUET_MAX_CONDITIONS, 8);
+  assert.equal(parquetConditionCountInvalid(PARQUET_MAX_CONDITIONS), false);
+  assert.equal(parquetConditionCountInvalid(PARQUET_MAX_CONDITIONS + 1), true);
+  assert.equal(parquetConditionCountInvalid(0), true);
+  assert.equal(parquetConditionCountInvalid(1), false);
+});
 
 test("conditions compare numbers exactly, nulls only match empty and text folds case", () => {
   assert.equal(match({ operator: "equals", value: "9007199254740993" }, "integer", 9007199254740993n), true);

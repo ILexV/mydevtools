@@ -16,6 +16,8 @@ export const MAX_COOKIES = 300;
 export const MAX_COOKIE_BYTES = 4096;
 /** UTF-8 bytes of a cookie path. A path of exactly this size is kept. */
 export const MAX_COOKIE_PATH_BYTES = 1024;
+/** Characters in a cookie domain. A domain of exactly this length is kept. The count is JavaScript string length. */
+export const MAX_COOKIE_DOMAIN_CHARS = 253;
 export const MAX_JAR_BYTES = 256 * 1024;
 
 export type HttpCookie = LocalHttpCookie;
@@ -31,13 +33,15 @@ const cookieBytes = (cookie: HttpCookie): number => bytes(cookie.name) + bytes(c
  * What the agent would refuse, so the dialog says it before sending.
  * A path of exactly 1024 UTF-8 bytes is kept. One extra byte is refused.
  * That count is the path alone: the name and the value are not included.
+ * A domain of exactly 253 characters is kept. One extra character is refused.
+ * That count is JavaScript string length.
  */
 export function cookieError(cookie: HttpCookie): CookieError | null {
   if (!cookie.name || [...cookie.name].some((ch) => ch <= " " || ch > "~" || NAME_SEPARATORS.has(ch))) return "name";
   // The agent's rule: no control characters (C0, DEL, C1) and no `;`.
   const unsafe = /[\u0000-\u001f\u007f-\u009f;]/u;
   if (unsafe.test(cookie.value)) return "value";
-  if (!cookie.domain || cookie.domain.length > 253 || cookie.domain !== cookie.domain.toLowerCase()
+  if (!cookie.domain || cookie.domain.length > MAX_COOKIE_DOMAIN_CHARS || cookie.domain !== cookie.domain.toLowerCase()
     || cookie.domain.startsWith(".") || /[\s/;[\]]/u.test(cookie.domain)) return "domain";
   if (!cookie.path.startsWith("/") || bytes(cookie.path) > MAX_COOKIE_PATH_BYTES || unsafe.test(cookie.path)) return "path";
   if (bytes(cookie.name) + bytes(cookie.value) > MAX_COOKIE_BYTES) return "size";

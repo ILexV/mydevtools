@@ -21,7 +21,7 @@ import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol
 import { HASH_ALGORITHMS, DEFAULT_HASH_ALGORITHMS } from "@/tools/hash-algorithms";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
 import { matchingDigests, parseExpectedHash } from "@/tools/hash-compare";
-import { algorithmsToSelect, parseManifest, verifyManifest, type Manifest, type ManifestRow } from "@/tools/hash-manifest";
+import { algorithmsToSelect, hashManifestTooLarge, parseManifest, verifyManifest, type Manifest, type ManifestRow } from "@/tools/hash-manifest";
 import { formatDuration } from "@/tools/aead-file-helpers";
 import { exportHashResults, HASH_EXPORT_TYPES, type HashExportFormat, type HashResultGroup } from "@/tools/hash-results";
 import { appendMeta, badge, buildFileRow, iconButton, PDF_ICONS, spinner } from "@/tools/pdf-file-ui";
@@ -88,8 +88,6 @@ interface Strings {
   manifestBadgeUnlisted: string;
 }
 
-/** Checksum files are small text lists; refuse anything larger than this. */
-const MANIFEST_MAX_BYTES = 16 * 1024 * 1024;
 /** Problem lines shown under the checksum-file summary. */
 const MANIFEST_MAX_ISSUES = 50;
 
@@ -538,7 +536,7 @@ function init() {
 
   async function loadManifest(file: File) {
     let parsed: Manifest | null = null;
-    if (file.size <= MANIFEST_MAX_BYTES) {
+    if (!hashManifestTooLarge(file.size)) {
       try {
         parsed = parseManifest(await file.text(), file.name);
       } catch {

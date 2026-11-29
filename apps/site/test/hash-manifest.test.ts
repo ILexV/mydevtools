@@ -1,10 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { algoFromManifestName, algorithmsToSelect, baseName, parseManifest, verifyManifest, type ManifestGroup } from "../src/tools/hash-manifest.ts";
+import { algoFromManifestName, algorithmsToSelect, baseName, hashManifestTooLarge, MANIFEST_MAX_BYTES, parseManifest, verifyManifest, type ManifestGroup } from "../src/tools/hash-manifest.ts";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
 const M = "c".repeat(32);
+
+test("hash-manifest: a checksum file of exactly 16 MiB is parsed and one extra byte is left unread", () => {
+  assert.equal(MANIFEST_MAX_BYTES, 16 * 1024 * 1024);
+  assert.equal(hashManifestTooLarge(0), false);
+  assert.equal(hashManifestTooLarge(MANIFEST_MAX_BYTES), false);
+  assert.equal(hashManifestTooLarge(MANIFEST_MAX_BYTES + 1), true);
+});
 
 test("hash-manifest: parses GNU, binary-mode, escaped and BSD lines", () => {
   const text = [

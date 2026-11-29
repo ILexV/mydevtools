@@ -7,6 +7,7 @@
  * The algorithm comes from the BSD tag or the manifest file name
  * (`SHA512SUMS`, `app.sha256`); otherwise any selected algorithm whose digest
  * has the same length may match, and the matching one is reported.
+ * A checksum file of exactly 16 MiB is still parsed; one extra byte is left unread.
  */
 
 export interface ManifestEntry {
@@ -24,6 +25,17 @@ export interface Manifest {
   entries: ManifestEntry[];
   /** Line numbers that are neither checksum lines, comments nor blank. */
   invalidLines: number[];
+}
+
+/** Checksum lists stay at or under 16 MiB. A larger drop is not a manifest. */
+export const MANIFEST_MAX_BYTES = 16 * 1024 * 1024;
+
+/**
+ * A checksum file one byte over 16 MiB is left unread.
+ * A file of exactly the cap is still parsed. Zero bytes are not this error.
+ */
+export function hashManifestTooLarge(fileSize: number): boolean {
+  return fileSize > MANIFEST_MAX_BYTES;
 }
 
 /** BSD tag (upper-cased, without `-`) → algorithm id. */

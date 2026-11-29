@@ -10,8 +10,13 @@ import {
  */
 export const SSE_CAPABILITY = "sse.stream";
 export const WEBSOCKET_CAPABILITY = "websocket.connect";
-/** Log entries kept per connection; older ones are dropped. */
+/** Log entries kept per connection. Exactly 1000 stay. One more drops the oldest. */
 export const MAX_STREAM_ENTRIES = 1000;
+
+/** True when a live log has grown past the kept lines. Exactly 1000 stay. One more drops the oldest. */
+export function streamLogOverflow(count: number): boolean {
+  return count > MAX_STREAM_ENTRIES;
+}
 /** The agent's limit for one message either way. */
 export const MAX_MESSAGE_BYTES = 1024 * 1024;
 
@@ -118,7 +123,7 @@ function streamLog(list: HTMLOListElement, count: HTMLElement, truncated: HTMLEl
       }
       list.append(item);
       if (direction !== "system") count.textContent = String(++total);
-      while (list.childElementCount > MAX_STREAM_ENTRIES) {
+      while (streamLogOverflow(list.childElementCount)) {
         list.firstElementChild?.remove();
         truncated.hidden = false;
       }

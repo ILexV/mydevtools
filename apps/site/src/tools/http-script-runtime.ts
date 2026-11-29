@@ -88,6 +88,7 @@ export async function runHttpScripts(job: ScriptJob): Promise<ScriptOutcome> {
   const response = job.response;
   let nextRequest: string | null | undefined;
   let skipRequest = false;
+  // Exactly 500 log lines are kept. One more line is dropped.
   const LOG_LIMIT = 500;
 
   const inspect = (value: unknown, depth = 0): string => {

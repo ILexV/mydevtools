@@ -49,6 +49,16 @@ test("a script log of exactly 400 characters is shown and one more is cut", asyn
   assert.equal(cut.logs[0]?.text.length, inspectMax + 1);
 });
 
+test("a script keeps exactly 500 log lines and drops one more", async () => {
+  const limit = 500;
+  const lines = Array.from({ length: limit + 1 }, (_, index) => `console.log(${JSON.stringify(String(index))});`).join("\n");
+  const outcome = await runHttpScripts(job(lines));
+  assert.equal(outcome.logs.length, limit);
+  assert.equal(outcome.logs[0]?.text, "0");
+  assert.equal(outcome.logs[limit - 1]?.text, String(limit - 1));
+  assert.equal(outcome.logs.some((entry) => entry.text === String(limit)), false);
+});
+
 test("pm.test with pm.expect and pm.response.to records pass and fail with chai-like messages", async () => {
   const outcome = await runHttpScripts(job(`
     pm.test("status", () => pm.response.to.have.status(200));

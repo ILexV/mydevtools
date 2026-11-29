@@ -105,9 +105,14 @@ export function charEnd(text: string, i: number): number {
   return Math.min(text.length, i + (isHighSurrogatePair(text, i) ? 2 : 1));
 }
 
+/** Code points kept in a diagnostic token. A token of exactly this size is shown whole. */
+export const TOKEN_PREVIEW_CODE_POINTS = 24;
+
 /**
  * Source token for a message, unchanged except that invisible characters are
  * spelled as U+XXXX and long runs are cut to 24 code points with "…".
+ * A token of exactly 24 code points is shown whole. One more code point is cut.
+ * An emoji counts as one code point.
  */
 export function displayToken(token: string): string {
   const chars = Array.from(token);
@@ -117,7 +122,7 @@ export function displayToken(token: string): string {
       return "U+" + cp.toString(16).toUpperCase().padStart(4, "0");
     }
   }
-  return chars.length > 24 ? chars.slice(0, 24).join("") + "…" : token;
+  return chars.length > TOKEN_PREVIEW_CODE_POINTS ? chars.slice(0, TOKEN_PREVIEW_CODE_POINTS).join("") + "…" : token;
 }
 
 /** `{name}` interpolation (unknown placeholders stay visible). */

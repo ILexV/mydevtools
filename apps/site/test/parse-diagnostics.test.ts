@@ -4,6 +4,7 @@ import {
   diagnosticMessage,
   displayToken,
   formatTemplate,
+  TOKEN_PREVIEW_CODE_POINTS,
   offsetAt,
   positionAt,
   presentDiagnostic,
@@ -55,6 +56,24 @@ test("formatTemplate / displayToken / shiftDiagnostic", () => {
   assert.deepEqual(shiftDiagnostic({ messageKey: "A", from: 1, to: 2 }, 3), { messageKey: "A", from: 4, to: 5 });
   const unknown = { messageKey: "A", from: null, to: null };
   assert.equal(shiftDiagnostic(unknown, 3), unknown);
+});
+
+test("a diagnostic token of exactly 24 code points is shown and one more is cut", () => {
+  assert.equal(TOKEN_PREVIEW_CODE_POINTS, 24);
+  const atCap = `${"x".repeat(TOKEN_PREVIEW_CODE_POINTS - 1)}☃`;
+  assert.equal([...atCap].length, TOKEN_PREVIEW_CODE_POINTS);
+  const shown = displayToken(atCap);
+  assert.equal(shown.endsWith("☃"), true);
+  assert.equal(shown.includes("…"), false);
+  const emoji = `${"x".repeat(TOKEN_PREVIEW_CODE_POINTS - 1)}😀`;
+  assert.equal(emoji.length, TOKEN_PREVIEW_CODE_POINTS + 1);
+  assert.equal([...emoji].length, TOKEN_PREVIEW_CODE_POINTS);
+  assert.equal(displayToken(emoji).includes("😀"), true);
+  assert.equal(displayToken(emoji).includes("…"), false);
+  const over = `${"x".repeat(TOKEN_PREVIEW_CODE_POINTS)}☃`;
+  const cut = displayToken(over);
+  assert.equal(cut.endsWith("…"), true);
+  assert.equal(cut.includes("☃"), false);
 });
 
 test("diagnosticMessage: localized line/column, unknown location, fallbacks", () => {

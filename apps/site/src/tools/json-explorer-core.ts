@@ -450,6 +450,11 @@ export interface ColumnDiscoveryState {
   retainedChars: number;
 }
 
+/**
+ * Collect JSON Pointer columns from one object.
+ * A name of exactly 255 characters is kept: the pointer adds one slash and the cap is 256.
+ * One extra character is left out. The count is JavaScript string length.
+ */
 export function addDiscoveredColumns(node: JsonNode, found: Set<string>, state: ColumnDiscoveryState): void {
   if (node.kind !== "object") {
     if (!found.has("")) found.add("");

@@ -190,6 +190,25 @@ test("JSON Pointer input preserves member-name whitespace", () => {
   assert.equal(resolveJsonPointer(root, "/ name ")?.kind, "number");
 });
 
+test("a discovered JSON column name of exactly 255 characters is kept and one more is left out", () => {
+  assert.equal(JSON_EXPLORER_LIMITS.detectedColumnNameChars, 256);
+  const atCap = `${"x".repeat(JSON_EXPLORER_LIMITS.detectedColumnNameChars - 2)}☃`;
+  assert.equal(atCap.length, JSON_EXPLORER_LIMITS.detectedColumnNameChars - 1);
+  const found = new Set<string>();
+  const state = { truncated: false, retainedChars: 0 };
+  addDiscoveredColumns(parseJsonLossless(JSON.stringify({ [atCap]: 1 })), found, state);
+  assert.equal(state.truncated, false);
+  assert.equal(found.has(`/${atCap}`), true);
+  assert.equal(state.retainedChars, JSON_EXPLORER_LIMITS.detectedColumnNameChars);
+
+  const over = `${atCap}y`;
+  const overFound = new Set<string>();
+  const overState = { truncated: false, retainedChars: 0 };
+  addDiscoveredColumns(parseJsonLossless(JSON.stringify({ [over]: 1 })), overFound, overState);
+  assert.equal(overFound.size, 0);
+  assert.equal(overState.truncated, true);
+});
+
 test("automatic column metadata bounds names and total retained characters", () => {
   const longKey = "x".repeat(JSON_EXPLORER_LIMITS.detectedColumnNameChars + 1);
   const longSource = JSON.stringify({ [longKey]: 1 });

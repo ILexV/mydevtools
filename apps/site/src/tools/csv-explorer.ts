@@ -48,6 +48,22 @@ export function csvSortedWindowAcceptsRow(rowsInWindow: number): boolean {
   return rowsInWindow < CSV_SORTED_WINDOW_ROWS;
 }
 
+/**
+ * Record bytes kept in one sorted read window.
+ * A sum equal to 32 MiB still accepts the next record. One extra byte waits.
+ * This is not the 32 million character sort-key cap.
+ */
+export const CSV_SORTED_WINDOW_BYTES = 32 * 1024 * 1024;
+
+/**
+ * True when the next record still fits in the window byte budget.
+ * A sum equal to 32 MiB is kept. One extra byte waits for the next window.
+ * The first record of a window is accepted even when it is larger. That exception stays at the call site.
+ */
+export function csvSortedWindowBytesFit(used: number, next: number): boolean {
+  return used + next <= CSV_SORTED_WINDOW_BYTES;
+}
+
 export type CsvEncoding = "utf-8" | "utf-16le" | "utf-16be" | "latin1";
 export type CsvDelimiter = "," | ";" | "\t" | "|";
 export type CsvFilterOperator = "contains" | "equals" | "gt" | "gte" | "lt" | "lte";

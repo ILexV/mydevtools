@@ -14,6 +14,7 @@ import {
   csvRecordMatchesPrepared,
   csvTableCellPreview,
   csvSortedWindowAcceptsRow,
+  csvSortedWindowBytesFit,
   decodeCsvSample,
   detectCsvDelimiter,
   detectCsvEncoding,
@@ -55,7 +56,6 @@ import {
 
 const SAMPLE_BYTES = 256 * 1024;
 const EXPORT_PART_CHARS = 256 * 1024;
-const SORTED_WINDOW_BYTES = 32 * 1024 * 1024;
 const SORTED_READ_GAP_BYTES = 256 * 1024;
 const SORTED_READ_MAX_BYTES = 8 * 1024 * 1024;
 /** Plain Error messages the client maps to localized limit explanations. */
@@ -269,7 +269,7 @@ async function forEachSorted(
     let windowEnd = windowStart;
     let bytes = 0;
     while (windowEnd < to && csvSortedWindowAcceptsRow(windowEnd - windowStart)
-      && (windowEnd === windowStart || bytes + view.lengths[view.order[windowEnd]] <= SORTED_WINDOW_BYTES)) {
+      && (windowEnd === windowStart || csvSortedWindowBytesFit(bytes, view.lengths[view.order[windowEnd]]))) {
       bytes += view.lengths[view.order[windowEnd]];
       windowEnd++;
     }

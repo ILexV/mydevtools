@@ -30,6 +30,15 @@ export function sqliteCapturedLimitReached(count: number): boolean {
 }
 
 /**
+ * A materialized SQLite query returned one more row than one million.
+ * Exactly one million rows are kept. One more row marks the result truncated.
+ * The query is not run here.
+ */
+export function sqliteResultTruncated(count: number): boolean {
+  return count > SQLITE_LIMITS.maxResultRows;
+}
+
+/**
  * In-memory fallback for a streamed SQLite query export.
  * A sum equal to 256 MiB is kept. One extra byte is refused.
  * A database download uses the file size instead of this cap.
@@ -517,7 +526,7 @@ export class SqliteExplorerEngine {
     const body = text.trim().replace(/;\s*$/u, "");
     db.exec(`CREATE TEMP TABLE ${RESULT_TABLE} AS SELECT * FROM (\n${body}\n) LIMIT ${SQLITE_LIMITS.maxResultRows + 1}`);
     let rows = Number(db.selectValue(`SELECT count(*) FROM ${RESULT_TABLE}`) ?? 0);
-    const truncated = rows > SQLITE_LIMITS.maxResultRows;
+    const truncated = sqliteResultTruncated(rows);
     if (truncated) {
       db.exec(`DELETE FROM ${RESULT_TABLE} WHERE rowid > ${SQLITE_LIMITS.maxResultRows}`);
       rows = SQLITE_LIMITS.maxResultRows;

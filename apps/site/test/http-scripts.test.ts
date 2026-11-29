@@ -1,8 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runHttpScripts, type ScriptJob, type ScriptOutcome } from "../src/tools/http-script-runtime.ts";
-import { applyVariableOps, runHttpRequest, scriptAssignedNames, scriptChain, type RunDeps } from "../src/tools/http-run.ts";
+import { applyVariableOps, runHttpRequest, SCRIPT_BODY_LIMIT, scriptAssignedNames, scriptBodyBytes, scriptChain, type RunDeps } from "../src/tools/http-run.ts";
 import { parseHttpWorkspace, type HttpSavedRequest, type HttpWorkspace } from "../src/tools/http-workspace.ts";
+
+test("a script sees a response body of exactly 8 MiB and one extra byte is left out", () => {
+  assert.equal(SCRIPT_BODY_LIMIT, 8 * 1024 * 1024);
+  assert.equal(scriptBodyBytes(0), 0);
+  assert.equal(scriptBodyBytes(SCRIPT_BODY_LIMIT), SCRIPT_BODY_LIMIT);
+  assert.equal(scriptBodyBytes(SCRIPT_BODY_LIMIT + 1), SCRIPT_BODY_LIMIT);
+});
 
 function job(code: string, extra: Partial<ScriptJob> = {}): ScriptJob {
   return {

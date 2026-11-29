@@ -13,8 +13,17 @@ import type { HttpSavedRequest, HttpSavedRow, HttpWorkspace } from "./http-works
  * changes written back to the workspace, build, send, then test scripts.
  */
 export const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
-/** Larger text bodies reach scripts cut to this many characters. */
+/** Response bytes a test script may read. A body of exactly 8 MiB is passed whole. */
 export const SCRIPT_BODY_LIMIT = 8 * 1024 * 1024;
+
+/**
+ * Bytes of a response body handed to a test script.
+ * A body of exactly 8 MiB is passed whole. One extra byte is left out.
+ * The cut is made before the text decoder runs.
+ */
+export function scriptBodyBytes(byteLength: number): number {
+  return byteLength < SCRIPT_BODY_LIMIT ? byteLength : SCRIPT_BODY_LIMIT;
+}
 
 const enabledRows = (rows: readonly HttpSavedRow[] | undefined): [string, string][] =>
   (rows ?? []).filter((row) => row.enabled && row.name.trim()).map((row) => [row.name.trim(), row.value]);
@@ -244,7 +253,7 @@ export async function runHttpRequest(
     const response = run.response;
     const bytes = base64Bytes(response.bodyBase64);
     const type = response.headers.find((header) => header.name.toLowerCase() === "content-type")?.value ?? "";
-    const text = isTextContentType(type) || !type ? textDecoderFor(type).decode(bytes.subarray(0, SCRIPT_BODY_LIMIT)) : "";
+    const text = isTextContentType(type) || !type ? textDecoderFor(type).decode(bytes.subarray(0, scriptBodyBytes(bytes.byteLength))) : "";
     absorb("test", await deps.runScripts({
       ...job("test", tests, run.request),
       response: { code: response.status, status: response.statusText, headers: response.headers, body: text,

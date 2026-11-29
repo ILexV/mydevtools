@@ -7,6 +7,18 @@
 
 export type TransferMediaType = "text/plain" | "text/html" | "application/json" | "application/xml" | "application/yaml" | "application/jwt" | "application/cron";
 
+/**
+ * Live window link payload, counted in JavaScript string length.
+ * A result of exactly 8000000 characters is still sent. One more character is left unsent.
+ * An emoji counts as two. An empty result is a separate skip.
+ */
+export const LINK_MAX_PAYLOAD = 8_000_000;
+
+/** True when a live link result is one character over 8000000. Equal to the cap is still sent. */
+export function linkPayloadTooLarge(length: number): boolean {
+  return length > LINK_MAX_PAYLOAD;
+}
+
 export interface SourceSpec {
   panel: string;
   actions?: string;

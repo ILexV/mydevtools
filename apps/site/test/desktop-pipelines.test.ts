@@ -7,9 +7,16 @@ import { addLink, dropWindows, incoming, linkProblem, outgoing, type WindowLink 
 import { defaultPrefs, parsePrefs, serializePrefs } from "../src/desktop/persistence.ts";
 import { BUILTIN_WORKSPACES, scenarioWindows } from "../src/desktop/workspaces.ts";
 import { TOOLS } from "../src/registry/tools.ts";
-import { canReceive, resultTargets } from "../src/scripts/transfer-specs.ts";
+import { canReceive, LINK_MAX_PAYLOAD, linkPayloadTooLarge, resultTargets } from "../src/scripts/transfer-specs.ts";
 
 const slugs = new Set(TOOLS.map((tool) => tool.slug));
+
+test("a live window link of exactly 8000000 characters is still sent and one more is left unsent", () => {
+  assert.equal(LINK_MAX_PAYLOAD, 8_000_000);
+  assert.equal(linkPayloadTooLarge(LINK_MAX_PAYLOAD), false);
+  assert.equal(linkPayloadTooLarge(LINK_MAX_PAYLOAD + 1), true);
+  assert.equal(linkPayloadTooLarge(0), false);
+});
 
 test("built-in scenarios name real tools and tile the stage without overlap", () => {
   for (const scenario of BUILTIN_WORKSPACES) {

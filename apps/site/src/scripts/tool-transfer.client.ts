@@ -1,4 +1,4 @@
-import { SOURCES, STRUCTURED_TARGETS, TARGETS, type SourceSpec, type TargetSpec, type TransferMediaType } from "@/scripts/transfer-specs";
+import { linkPayloadTooLarge, SOURCES, STRUCTURED_TARGETS, TARGETS, type SourceSpec, type TargetSpec, type TransferMediaType } from "@/scripts/transfer-specs";
 
 interface TransferTarget {
   slug: string;
@@ -34,8 +34,6 @@ interface TransferDelivery {
   live?: boolean;
 }
 
-/** Live links push a result again only when it changes, and never above this size. */
-const LINK_MAX_PAYLOAD = 8_000_000;
 const LINK_DEBOUNCE_MS = 250;
 /** Tools set result fields through `.value`, which no DOM event reports: a followed result is also re-read this often. */
 const LINK_POLL_MS = 400;
@@ -218,7 +216,7 @@ function init(strings: TransferStrings): void {
         if (!watching) return;
         // An empty result (cleared or not computed yet) never wipes the follower's input.
         const payload = hasSourceValue(spec, valueNode) ? readSource(spec, valueNode) : "";
-        if (!payload || payload === lastSent || payload.length > LINK_MAX_PAYLOAD) return;
+        if (!payload || payload === lastSent || linkPayloadTooLarge(payload.length)) return;
         lastSent = payload;
         shell.postMessage({ type: "mdt:link-update", slug: strings.slug, mediaType: spec.mediaType, payload }, exactOrigin);
       };

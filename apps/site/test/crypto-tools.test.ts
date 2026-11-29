@@ -14,6 +14,15 @@ import { HASH_ALGORITHMS, DEFAULT_HASH_ALGORITHMS } from "../src/tools/hash-algo
 
 /* ── password-generator ─────────────────────────────────────────────────── */
 
+test("a password length of exactly 128 is kept and one step outside is clamped", () => {
+  assert.equal(PW_MAX_LENGTH, 128);
+  assert.equal(PW_MIN_LENGTH, 4);
+  assert.equal(sanitizeSettings({ length: PW_MAX_LENGTH }).length, PW_MAX_LENGTH);
+  assert.equal(sanitizeSettings({ length: PW_MAX_LENGTH + 1 }).length, PW_MAX_LENGTH);
+  assert.equal(sanitizeSettings({ length: PW_MIN_LENGTH }).length, PW_MIN_LENGTH);
+  assert.equal(sanitizeSettings({ length: PW_MIN_LENGTH - 1 }).length, PW_MIN_LENGTH);
+});
+
 test("password: sanitizeSettings clamps length and drops wrong types", () => {
   assert.deepEqual(sanitizeSettings({ length: 1000, uppercase: true, numbers: "yes", specialChars: "#" }), {
     length: PW_MAX_LENGTH,

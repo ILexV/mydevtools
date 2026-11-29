@@ -16,7 +16,10 @@ export interface PwSettings {
 export const PW_MIN_LENGTH = 4;
 export const PW_MAX_LENGTH = 128;
 
-/** Keep only well-typed fields of a stored settings object; clamp the length. */
+/**
+ * Keep only well-typed fields of a stored settings object; clamp the length.
+ * A length of exactly 4 or exactly 128 is kept. One step outside is clamped back.
+ */
 export function sanitizeSettings(raw: unknown): Partial<PwSettings> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   const src = raw as Record<string, unknown>;

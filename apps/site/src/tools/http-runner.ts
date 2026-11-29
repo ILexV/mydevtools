@@ -9,6 +9,17 @@ import type { HttpSavedRequest, HttpWorkspace } from "./http-workspace.ts";
  * `pm.execution.setNextRequest`, with a delay between requests and a stop.
  */
 export const RUNNER_MAX_ITERATIONS = 1000;
+
+/**
+ * Caps a collection-runner iteration count.
+ * Exactly 1000 iterations are kept. One more is clamped back to 1000. Zero becomes one.
+ * A fractional count below the cap is kept. Callers still floor a blank dialog field,
+ * and still pass a data-row count through, before this clamp.
+ */
+export function clampRunnerIterations(value: number): number {
+  return Math.max(1, Math.min(RUNNER_MAX_ITERATIONS, value));
+}
+
 export const RUNNER_MAX_ROWS = 10_000;
 
 /** A collection-runner data file stays at or under 5 MiB. A larger file is not a row list. */
@@ -170,7 +181,7 @@ const count = (tests: ScriptTestResult[], status: ScriptTestResult["status"]): n
 /** Runs the collection; the deps carry the abort signal into scripts and the agent. */
 export async function runCollection(workspace: HttpWorkspace, options: RunnerOptions, deps: RunDeps): Promise<RunnerSummary> {
   const summary: RunnerSummary = { steps: 0, tests: { passed: 0, failed: 0, skipped: 0 }, errors: 0, totalMs: 0, stopped: null };
-  const iterations = Math.max(1, Math.min(RUNNER_MAX_ITERATIONS, options.data.length || options.iterations));
+  const iterations = clampRunnerIterations(options.data.length || options.iterations);
   const list = options.requests;
   let first = true;
   outer: for (let iteration = 0; iteration < iterations; iteration++) {

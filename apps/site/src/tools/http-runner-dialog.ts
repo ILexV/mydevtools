@@ -2,7 +2,7 @@ import { formatBytes } from "@/lib/format";
 import { bindDialogClose } from "@/tools/http-scope-dialogs";
 import type { RunDeps } from "@/tools/http-run";
 import {
-  parseRunnerData, runCollection, RunnerDataError, runnerDataFileTooLarge, runnerRequests, RUNNER_MAX_ITERATIONS, type RunnerStep, type RunnerSummary,
+  parseRunnerData, runCollection, RunnerDataError, runnerDataFileTooLarge, runnerRequests, clampRunnerIterations, RUNNER_MAX_ITERATIONS, type RunnerStep, type RunnerSummary,
 } from "@/tools/http-runner";
 import { folderChain } from "@/tools/http-variables";
 import type { HttpSavedRequest, HttpWorkspace } from "@/tools/http-workspace";
@@ -225,9 +225,9 @@ export function bindRunnerDialog(dialog: HTMLDialogElement, options: {
       showError(s.RunnerNoRequests);
       return;
     }
-    const iterations = Math.max(1, Math.min(RUNNER_MAX_ITERATIONS, Math.floor(Number(iterationsField.value)) || 1));
+    const iterations = clampRunnerIterations(Math.floor(Number(iterationsField.value)) || 1);
     const delayMs = Math.max(0, Math.min(60_000, Math.floor(Number(delayField.value)) || 0));
-    const total = Math.min(RUNNER_MAX_ITERATIONS, data.length || iterations);
+    const total = clampRunnerIterations(data.length || iterations);
     const current = new AbortController();
     controller = current;
     const deps = options.deps(current.signal);

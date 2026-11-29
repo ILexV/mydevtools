@@ -2,8 +2,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runHttpScripts } from "../src/tools/http-script-runtime.ts";
 import type { RunDeps } from "../src/tools/http-run.ts";
-import { parseRunnerData, runCollection, RunnerDataError, RUNNER_DATA_MAX_BYTES, RUNNER_MAX_ROWS, runnerDataFileTooLarge, runnerRequests, type RunnerStep } from "../src/tools/http-runner.ts";
+import { clampRunnerIterations, parseRunnerData, runCollection, RunnerDataError, RUNNER_DATA_MAX_BYTES, RUNNER_MAX_ITERATIONS, RUNNER_MAX_ROWS, runnerDataFileTooLarge, runnerRequests, type RunnerStep } from "../src/tools/http-runner.ts";
 import type { HttpSavedRequest, HttpWorkspace } from "../src/tools/http-workspace.ts";
+
+test("a collection runner of exactly 1000 iterations is kept and one more is clamped", () => {
+  assert.equal(RUNNER_MAX_ITERATIONS, 1000);
+  assert.equal(clampRunnerIterations(RUNNER_MAX_ITERATIONS), RUNNER_MAX_ITERATIONS);
+  assert.equal(clampRunnerIterations(RUNNER_MAX_ITERATIONS + 1), RUNNER_MAX_ITERATIONS);
+  assert.equal(clampRunnerIterations(0), 1);
+  assert.equal(clampRunnerIterations(1), 1);
+  assert.equal(clampRunnerIterations(10.9), 10.9);
+});
 
 test("a runner data file of exactly 5 MiB is parsed and one extra byte is refused", () => {
   assert.equal(RUNNER_DATA_MAX_BYTES, 5 * 1024 * 1024);

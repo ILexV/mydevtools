@@ -352,6 +352,11 @@ class Parser {
   }
 }
 
+/**
+ * Parse one JSON value without rounding numbers.
+ * A value inside exactly 256 arrays is kept. One more array is refused.
+ * The root call is depth 0, so that value sits at depth 256.
+ */
 export function parseJsonLossless(source: string, maxDepth: number = JSON_EXPLORER_LIMITS.maxDepth): JsonNode {
   return new Parser(source, maxDepth).parse();
 }

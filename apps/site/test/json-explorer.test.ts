@@ -239,6 +239,26 @@ test("key/value scopes and field filters inspect nested values", () => {
   assert.equal(recordMatches(root, source, { query: "event", scope: "values", fieldPath: "", fieldValue: "", caseSensitive: false }), false);
 });
 
+test("JSON nested exactly 256 levels is kept and one more level is refused", () => {
+  assert.equal(JSON_EXPLORER_LIMITS.maxDepth, 256);
+  const depth = JSON_EXPLORER_LIMITS.maxDepth;
+  const atCap = `${"[".repeat(depth)}0${"]".repeat(depth)}`;
+  let node = parseJsonLossless(atCap);
+  let levels = 0;
+  while (node.kind === "array") {
+    levels++;
+    node = node.elements[0];
+  }
+  assert.equal(levels, depth);
+  assert.equal(node.kind, "number");
+
+  const over = `${"[".repeat(depth + 1)}0${"]".repeat(depth + 1)}`;
+  assert.throws(
+    () => parseJsonLossless(over),
+    (error) => error instanceof JsonExplorerError && error.code === "depth-limit",
+  );
+});
+
 test("depth limit and malformed JSON are deterministic", () => {
   assert.throws(() => parseJsonLossless("[[[0]]]", 1), (error) => error instanceof JsonExplorerError && error.code === "depth-limit");
   for (const invalid of ["", "{", "[1,]", '{"a":01}', '"bad\\x"', "true false"]) {

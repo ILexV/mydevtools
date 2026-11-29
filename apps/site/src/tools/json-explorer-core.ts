@@ -527,6 +527,12 @@ export interface TreeChild {
   childCount: number;
 }
 
+/**
+ * One page of children under a JSON value.
+ * A label or preview of exactly 160 characters is shown whole.
+ * One more character is cut to 159 plus an ellipsis.
+ * The cut does not back up when it lands on a surrogate pair.
+ */
 export function treeChildren(root: JsonNode, source: string, pointer: string, start: number, count: number): { total: number; children: TreeChild[] } {
   const parent = resolveJsonPointer(root, pointer);
   if (!parent || (parent.kind !== "array" && parent.kind !== "object")) return { total: 0, children: [] };

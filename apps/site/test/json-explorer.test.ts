@@ -259,6 +259,36 @@ test("a JSON cell preview of exactly 512 characters is shown and one more is cut
   assert.equal(/[\uD800-\uDBFF]/.test(split), true);
 });
 
+test("a JSON tree label of exactly 160 characters is shown and one more is cut", () => {
+  assert.equal(JSON_EXPLORER_LIMITS.treePreviewChars, 160);
+  const atCap = `${"x".repeat(JSON_EXPLORER_LIMITS.treePreviewChars - 1)}☃`;
+  assert.equal(atCap.length, JSON_EXPLORER_LIMITS.treePreviewChars);
+  const source = JSON.stringify({ [atCap]: atCap });
+  const page = treeChildren(parseJsonLossless(source), source, "", 0, 1);
+  assert.equal(page.children.length, 1);
+  assert.equal(page.children[0].label.length, JSON_EXPLORER_LIMITS.treePreviewChars);
+  assert.equal(page.children[0].label.endsWith("☃"), true);
+  assert.equal(page.children[0].label.includes("…"), false);
+  assert.equal(page.children[0].preview.length, JSON_EXPLORER_LIMITS.treePreviewChars);
+  assert.equal(page.children[0].preview.endsWith("☃"), true);
+  assert.equal(page.children[0].preview.includes("…"), false);
+
+  const over = `${atCap}y`;
+  const overSource = JSON.stringify({ [over]: over });
+  const cut = treeChildren(parseJsonLossless(overSource), overSource, "", 0, 1).children[0];
+  assert.equal(cut.label.endsWith("…"), true);
+  assert.equal(cut.label.includes("☃"), false);
+  assert.equal(cut.preview.endsWith("…"), true);
+  assert.equal(cut.preview.includes("☃"), false);
+
+  const splitKey = `${"x".repeat(JSON_EXPLORER_LIMITS.treePreviewChars - 2)}😀y`;
+  const splitSource = JSON.stringify({ [splitKey]: 1 });
+  const split = treeChildren(parseJsonLossless(splitSource), splitSource, "", 0, 1).children[0];
+  assert.equal(split.label.endsWith("…"), true);
+  assert.equal(split.label.includes("😀"), false);
+  assert.equal(/[\uD800-\uDBFF]/.test(split.label), true);
+});
+
 test("tree pages and previews stay bounded", () => {
   const longKey = "k".repeat(1_000);
   const source = JSON.stringify({ [longKey]: "v".repeat(1_000) });

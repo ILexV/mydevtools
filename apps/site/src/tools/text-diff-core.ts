@@ -5,7 +5,8 @@
  * (reported to the user instead of silently normalized), and grouping of
  * rendered diff rows into navigable change blocks for the change rail and
  * Previous/Next navigation. Intra-line highlight stays on for exactly
- * 200_000 changed characters and switches off one past that.
+ * 200_000 changed characters and switches off one past that. The viewer
+ * passes TEXT_DIFF_MAX_LINE_EDITS to jsdiff and diff2html.
  */
 
 /** Added / removed line counts of a unified diff (file headers `+++`/`---` excluded). */
@@ -24,6 +25,15 @@ export function countPatchLines(patch: string): { added: number; removed: number
 export const INTRA_LINE_MAX = 2000;
 /** Changed characters kept for intra-line highlight. One more switches it off. */
 export const INTRA_LINE_TOTAL_BUDGET = 200_000;
+
+/**
+ * Line-edit budget the viewer passes to jsdiff `maxEditLength` and diff2html
+ * `diffMaxChanges`. Vendored jsdiff still runs the Myers iteration at this
+ * distance (`for (; editLength <= max;)`) and stops one past it. Vendored
+ * diff2html still draws a file whose added and deleted lines sum to this
+ * value and marks one more as too big (`added + deleted > max`).
+ */
+export const TEXT_DIFF_MAX_LINE_EDITS = 1000;
 
 export interface IntraLineBudget {
   /** Value for diff2html `maxLineLengthHighlight`: longer changed lines get line-only highlighting. */

@@ -9,6 +9,7 @@ import {
   INTRA_LINE_MAX,
   INTRA_LINE_TOTAL_BUDGET,
   intraLineBudget,
+  TEXT_DIFF_MAX_LINE_EDITS,
   nearestBlock,
 } from "../src/tools/text-diff-core.ts";
 
@@ -44,6 +45,10 @@ test("intra-line highlight stays on for exactly 200000 changed characters and sw
   const atCap = Array.from({ length: INTRA_LINE_TOTAL_BUDGET / INTRA_LINE_MAX }, () => line).join("\n");
   assert.deepEqual(intraLineBudget(atCap), { highlightMax: INTRA_LINE_MAX, longLines: false, overBudget: false });
   assert.deepEqual(intraLineBudget(`${atCap}\n+z`), { highlightMax: 0, longLines: false, overBudget: true });
+});
+
+test("text diff passes a line-edit budget of exactly 1000", () => {
+  assert.equal(TEXT_DIFF_MAX_LINE_EDITS, 1000);
 });
 
 test("detectEol / eolLabel / endsWithNewline", () => {

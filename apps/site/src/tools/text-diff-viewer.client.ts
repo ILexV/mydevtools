@@ -29,6 +29,7 @@ import {
   INTRA_LINE_TOTAL_BUDGET,
   intraLineBudget,
   nearestBlock,
+  TEXT_DIFF_MAX_LINE_EDITS,
   type ChangeBlock,
   type RowKind,
 } from "@/tools/text-diff-core";
@@ -80,13 +81,6 @@ interface Strings {
 
 /** Viewport width from which Side by side is the default view. */
 const WIDE_QUERY = "(min-width: 768px)";
-
-/**
- * Line-edit budget for jsdiff (Myers is O(N·D) on the main thread: 5k lines
- * with 1.7k edits froze the tab for ~13 s). Equal to diff2html's
- * `diffMaxChanges`, which would refuse to draw a bigger diff anyway.
- */
-const MAX_LINE_EDITS = 1000;
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const CSS_HREF = `${BASE}/lib/diff2html.min.css`;
@@ -524,14 +518,14 @@ function init(): void {
     try {
       // Over budget, jsdiff 5.1 yields no structured patch and createTwoFilesPatch throws.
       patch = DiffNs.createTwoFilesPatch("Original", "Modified", currentOriginal, currentModified, "", "", {
-        maxEditLength: MAX_LINE_EDITS,
+        maxEditLength: TEXT_DIFF_MAX_LINE_EDITS,
       });
     } catch {
       patch = undefined;
     }
     if (!patch) {
       hideOutput();
-      showAlert(strings.diffTooBig.replace("{max}", String(MAX_LINE_EDITS)), "error");
+      showAlert(strings.diffTooBig.replace("{max}", String(TEXT_DIFF_MAX_LINE_EDITS)), "error");
       operation?.fail("processing_error");
       return;
     }
@@ -548,7 +542,7 @@ function init(): void {
       outputFormat: toolRoot.querySelector<HTMLInputElement>("[data-diff-mode]:checked")?.value ?? "side-by-side",
       highlight: true,
       renderNothingWhenEmpty: false,
-      diffMaxChanges: MAX_LINE_EDITS,
+      diffMaxChanges: TEXT_DIFF_MAX_LINE_EDITS,
       maxLineLengthHighlight: budget.highlightMax,
     };
     showAlert(null);

@@ -145,10 +145,18 @@ export function serializeWindowBounds(bounds: Readonly<Record<string, Bounds>>):
   return JSON.stringify({ v: 1, bounds: saved });
 }
 
+/** Shortcut grid coordinate. Exactly 0 and exactly 255 are kept. One step outside is dropped. */
+export const DESK_CELL_MAX = 255;
+
+/** True when a shortcut column or row sits outside 0..255. A fraction is still inside this check. */
+export function deskCellOutOfRange(column: number, row: number): boolean {
+  return column < 0 || column > DESK_CELL_MAX || row < 0 || row > DESK_CELL_MAX;
+}
+
 function readCell(value: unknown): { column: number; row: number } | null {
   if (!isRecord(value) || typeof value.column !== "number" || typeof value.row !== "number") return null;
   if (!Number.isInteger(value.column) || !Number.isInteger(value.row)) return null;
-  if (value.column < 0 || value.column > 255 || value.row < 0 || value.row > 255) return null;
+  if (deskCellOutOfRange(value.column, value.row)) return null;
   return { column: value.column, row: value.row };
 }
 

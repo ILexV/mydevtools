@@ -273,6 +273,17 @@ export function deskFolderListFull(count: number): boolean {
   return count >= DESK_FOLDER_LIMIT;
 }
 
+/**
+ * Folder id length. Exactly 1 and exactly 64 characters are kept.
+ * The characters are letters, digits, "_" and "-". One more character is refused.
+ */
+export const DESK_FOLDER_ID_MAX = 64;
+
+/** True when a folder id is empty, longer than 64, or outside letters, digits, "_" and "-". */
+export function deskFolderIdRejected(id: string): boolean {
+  return id.length < 1 || id.length > DESK_FOLDER_ID_MAX || /[^A-Za-z0-9_-]/.test(id);
+}
+
 /** Tools inside one desk folder. Exactly 64 are kept. The next tool is left out. */
 export const DESK_FOLDER_ITEM_LIMIT = 64;
 
@@ -288,7 +299,7 @@ function readFolders(value: unknown, slugs: ReadonlySet<string>): CustomFolder[]
   for (const candidate of value) {
     if (deskFolderListFull(folders.length)) break;
     if (!isRecord(candidate)) continue;
-    if (typeof candidate.id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(candidate.id) || ids.has(candidate.id)) continue;
+    if (typeof candidate.id !== "string" || deskFolderIdRejected(candidate.id) || ids.has(candidate.id)) continue;
     if (typeof candidate.name !== "string") continue;
     const name = candidate.name.trim();
     if (!isWorkspaceName(name)) continue;

@@ -360,3 +360,12 @@ test("custom KDF passes of exactly 1 or exactly 64 are kept", () => {
   assert.equal(parseKdfCustom("64", "65", "1"), "iterations");
   assert.equal(parseKdfCustom("64", "2.5", "1"), "iterations");
 });
+
+test("custom KDF lanes of exactly 1 or exactly 16 are kept", () => {
+  assert.deepEqual(AEAD_KDF_LIMITS.parallelism, [1, 16]);
+  assert.deepEqual(parseKdfCustom("64", "3", "1"), { memKib: 64 * 1024, iterations: 3, parallelism: 1 });
+  assert.deepEqual(parseKdfCustom("64", "3", "16"), { memKib: 64 * 1024, iterations: 3, parallelism: 16 });
+  assert.equal(parseKdfCustom("64", "3", "0"), "parallelism");
+  assert.equal(parseKdfCustom("64", "3", "17"), "parallelism");
+  assert.equal(parseKdfCustom("64", "3", "1.5"), "parallelism");
+});

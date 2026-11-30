@@ -4,9 +4,12 @@ import {
   COMMON_PORTS,
   formatPortReport,
   MAX_PORT_RANGES,
+  isPortParallel,
   isPortTimeout,
   parsePortList,
   PORT_CUSTOM_MAX_CHARS,
+  PORT_PARALLEL_MAX,
+  PORT_PARALLEL_MIN,
   PORT_TIMEOUT_MAX,
   PORT_TIMEOUT_MIN,
   parsePortScannerSettings,
@@ -72,6 +75,28 @@ test("a port scan timeout of exactly 200 ms or exactly 5000 ms is kept", () => {
   assert.equal(parsePortScannerSettings({ timeoutMs: 5_000, parallel: 8 }).timeoutMs, 5_000);
   assert.equal(parsePortScannerSettings({ timeoutMs: 5_001, parallel: 8 }).timeoutMs, 1_000);
   assert.equal(parsePortScannerSettings({ timeoutMs: 199, parallel: 8 }).timeoutMs, 1_000);
+});
+
+test("a port scan of exactly 1 lane or exactly 64 lanes is kept", () => {
+  assert.equal(PORT_PARALLEL_MIN, 1);
+  assert.equal(PORT_PARALLEL_MAX, 64);
+  assert.equal(isPortParallel(1), true);
+  assert.equal(isPortParallel(0), false);
+  assert.equal(isPortParallel(64), true);
+  assert.equal(isPortParallel(65), false);
+  assert.equal(isPortParallel(8.5), false);
+  const one = parsePortScannerSettings({ timeoutMs: 300, parallel: 1 });
+  assert.equal(one.parallel, 1);
+  assert.equal(one.timeoutMs, 300);
+  const full = parsePortScannerSettings({ timeoutMs: 300, parallel: 64 });
+  assert.equal(full.parallel, 64);
+  assert.equal(full.timeoutMs, 300);
+  const over = parsePortScannerSettings({ timeoutMs: 300, parallel: 65 });
+  assert.equal(over.parallel, 64);
+  assert.equal(over.timeoutMs, 300);
+  const zero = parsePortScannerSettings({ timeoutMs: 300, parallel: 0 });
+  assert.equal(zero.parallel, 64);
+  assert.equal(zero.timeoutMs, 300);
 });
 
 test("a saved custom port list of exactly 4096 characters is kept and one more is dropped", () => {

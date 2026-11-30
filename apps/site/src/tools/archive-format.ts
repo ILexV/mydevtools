@@ -69,6 +69,16 @@ export function clampArchivePageStart(start: number): number {
   return Math.max(0, start);
 }
 export const ARCHIVE_MAX_DIRECTORY_BYTES = 256 * 1024 * 1024;
+
+/**
+ * ZIP central-directory size from the end record.
+ * Exactly 256 MiB stays. One extra byte is too large. A fraction past the cap is too large.
+ * Zero and a negative size are not too large. This is the declared directory size, not the 64 GiB extraction cap.
+ */
+export function archiveDirectoryTooLarge(bytes: number): boolean {
+  return bytes > ARCHIVE_MAX_DIRECTORY_BYTES;
+}
+
 export const ARCHIVE_MAX_PATH_DEPTH = 64;
 export const ARCHIVE_MAX_SEGMENT_BYTES = 255;
 /** Output/input ratio that counts as a compression bomb once the output passes BOMB_MIN_BYTES. */
@@ -370,7 +380,7 @@ export async function readZipDirectory(size: number, read: ReadRange): Promise<Z
     recordEnd = recordOffset;
   }
   if (archiveDeclaredEntryCountTooLarge(count)) throw new ArchiveError("too-many-entries", "Too many entries");
-  if (dirSize > ARCHIVE_MAX_DIRECTORY_BYTES) throw new ArchiveError("too-many-entries", "The central directory is too large");
+  if (archiveDirectoryTooLarge(dirSize)) throw new ArchiveError("too-many-entries", "The central directory is too large");
   // A self-extracting stub shifts every offset by its own length.
   const base = recordEnd - dirSize - dirOffset;
   if (base < 0) throw new ArchiveError("corrupt", "The central directory lies outside the file");

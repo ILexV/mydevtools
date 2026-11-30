@@ -28,6 +28,16 @@ export function archiveParsedEntryListFull(count: number): boolean {
 }
 
 /**
+ * TAR entries already emitted before the next real header is stored.
+ * Exactly 1_000_000 is already full, so that next header is refused.
+ * One fewer still accepts another entry. Zero is not full.
+ * This is not the parsed ZIP list and not the declared ZIP end-record count.
+ */
+export function archiveTarEntryListFull(count: number): boolean {
+  return count >= ARCHIVE_MAX_ENTRIES;
+}
+
+/**
  * Rows asked from one archive table page.
  * Exactly 500 rows are kept. One more is clamped to 500.
  * A fractional count below the cap is kept. Zero is kept. A negative count becomes zero.
@@ -609,7 +619,7 @@ export class TarReader {
     this.longName = null;
     this.longLink = null;
     this.pax = new Map();
-    if (this.count >= ARCHIVE_MAX_ENTRIES) throw new ArchiveError("too-many-entries", "Too many entries");
+    if (archiveTarEntryListFull(this.count)) throw new ArchiveError("too-many-entries", "Too many entries");
     this.index = this.count++;
     const item = entry(kind === "dir" && !name.endsWith("/") ? `${name}/` : name, kind, {
       size: kind === "file" ? dataSize : 0,

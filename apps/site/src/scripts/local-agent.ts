@@ -654,7 +654,7 @@ export class LocalAgentClient {
       typeof paired.token !== "string"
       || agentPairTokenRejected(paired.token)
       || agentPairExpiryNonFinite(expiresAt)
-      || expiresAt <= Date.now()
+      || agentSessionExpired(expiresAt, Date.now())
     ) {
       throw new LocalAgentError("invalid_response");
     }

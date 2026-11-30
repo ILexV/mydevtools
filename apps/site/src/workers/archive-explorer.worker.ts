@@ -10,7 +10,7 @@ import { classifyWorkerError, createWorkerByteWriter } from "@/scripts/wasm/work
 import {
   ARCHIVE_BOMB_MIN_BYTES,
   ARCHIVE_BOMB_RATIO,
-  ARCHIVE_MAX_ENTRIES,
+  archiveCreateFileListTooLarge,
   ARCHIVE_MAX_OUTPUT_BYTES,
   clampArchivePageRows,
   clampArchivePageStart,
@@ -676,7 +676,7 @@ async function extract(id: number, current: Session, target: ExtractTarget, stre
 
 async function create(id: number, files: File[], paths: string[], format: ArchiveCreateFormat, level: number, port: MessagePort): Promise<{ entries: number; inputBytes: number; outputBytes: number }> {
   if (files.length === 0) throw new ArchiveError("need-selection", "Nothing to add");
-  if (files.length > ARCHIVE_MAX_ENTRIES) throw new ArchiveError("too-many-entries", "Too many files");
+  if (archiveCreateFileListTooLarge(files.length)) throw new ArchiveError("too-many-entries", "Too many files");
   await codecReady();
   const writer = createWorkerByteWriter(port);
   const out = chunkedOutput((bytes) => writer.write(bytes));

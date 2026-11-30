@@ -38,6 +38,16 @@ export function archiveTarEntryListFull(count: number): boolean {
 }
 
 /**
+ * Files handed to a new ZIP or TAR archive.
+ * Exactly 1_000_000 stays. One more is too many. A fraction past the cap is too many.
+ * Zero and a negative count are not too many. An empty list is refused earlier, as nothing to add.
+ * This is not a ZIP end-record count, a parsed ZIP list, or a TAR listing.
+ */
+export function archiveCreateFileListTooLarge(count: number): boolean {
+  return count > ARCHIVE_MAX_ENTRIES;
+}
+
+/**
  * Rows asked from one archive table page.
  * Exactly 500 rows are kept. One more is clamped to 500.
  * A fractional count below the cap is kept. Zero is kept. A negative count becomes zero.

@@ -790,6 +790,16 @@ export function zip32FieldOverflows(value: number): boolean {
 }
 
 /**
+ * Size or offset stored in the classic ZIP end record.
+ * Exactly 0xffffffff stays. One more is clamped to that sentinel.
+ * A fraction under the sentinel stays. Zero stays zero. A negative value stays negative.
+ * Whether the value also starts a ZIP64 record is a separate check.
+ */
+export function zipClassicField(value: number): number {
+  return Math.min(value, ZIP32_FIELD_SENTINEL);
+}
+
+/**
  * Classic ZIP end-record entry count that means the real count is in ZIP64.
  * Exactly 65535 overflows. One less stays in the 16-bit field.
  * Zero and a negative count stay in the field. A 32-bit size or offset is a separate check.
@@ -870,7 +880,7 @@ export function zipEnd(count: number, dirOffset: number, dirSize: number): Uint8
     out.u32(0x07064b50).u32(0).u64(recordOffset).u32(1);
   }
   out.u32(0x06054b50).u16(0).u16(0).u16(zipClassicEntryCount(count)).u16(zipClassicEntryCount(count));
-  out.u32(Math.min(dirSize, 0xffffffff)).u32(Math.min(dirOffset, 0xffffffff)).u16(0);
+  out.u32(zipClassicField(dirSize)).u32(zipClassicField(dirOffset)).u16(0);
   return out.bytes;
 }
 

@@ -18,7 +18,10 @@ import {
 import {
   compareAddresses,
   formatNetworkReport,
+  isNetworkTimeout,
   MAX_PROBE_PORTS,
+  NETWORK_TIMEOUT_MAX,
+  NETWORK_TIMEOUT_MIN,
   parseNetwork,
   parseNetworkScannerSettings,
   parseProbePorts,
@@ -152,6 +155,24 @@ test("a probe list of exactly 16 ports is kept and one more is refused", () => {
   assert.deepEqual(parseProbePorts(ports.join(",")), ports);
   assert.equal(parseProbePorts([...ports, MAX_PROBE_PORTS + 1].join(",")), null);
   assert.deepEqual(parseProbePorts(Array.from({ length: MAX_PROBE_PORTS + 1 }, () => "80").join(",")), [80]);
+});
+
+test("a network scan timeout of exactly 200 ms or exactly 5000 ms is kept", () => {
+  assert.equal(NETWORK_TIMEOUT_MIN, 200);
+  assert.equal(NETWORK_TIMEOUT_MAX, 5_000);
+  assert.equal(isNetworkTimeout(200), true);
+  assert.equal(isNetworkTimeout(199), false);
+  assert.equal(isNetworkTimeout(5_000), true);
+  assert.equal(isNetworkTimeout(5_001), false);
+  assert.equal(isNetworkTimeout(1000.5), false);
+  assert.equal(parseNetworkScannerSettings({ timeoutMs: 200, resolveNames: false }).timeoutMs, 200);
+  assert.equal(parseNetworkScannerSettings({ timeoutMs: 5_000, resolveNames: false }).timeoutMs, 5_000);
+  const under = parseNetworkScannerSettings({ timeoutMs: 199, resolveNames: false });
+  assert.equal(under.timeoutMs, 1_000);
+  assert.equal(under.resolveNames, false);
+  const over = parseNetworkScannerSettings({ timeoutMs: 5_001, resolveNames: false });
+  assert.equal(over.timeoutMs, 1_000);
+  assert.equal(over.resolveNames, false);
 });
 
 test("formatNetworkReport sorts addresses numerically", () => {

@@ -25,6 +25,7 @@ export function defaultNetworkScannerSettings(): NetworkScannerSettings {
   return { v: 1, timeoutMs: NETWORK_TIMEOUT_DEFAULT, ports: DEFAULT_PROBE_PORTS, resolveNames: true };
 }
 
+/** True for an integer timeout from 200 ms through 5000 ms. Exactly those ends are kept. One millisecond outside is not. */
 export const isNetworkTimeout = (value: unknown): value is number => typeof value === "number"
   && Number.isInteger(value) && value >= NETWORK_TIMEOUT_MIN && value <= NETWORK_TIMEOUT_MAX;
 

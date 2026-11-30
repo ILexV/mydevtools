@@ -426,6 +426,18 @@ export function serializePrefs(prefs: DeskPrefs): string {
   return JSON.stringify({ v: 1, ...prefs, knownWidgets: [...WIDGET_IDS] });
 }
 
+/**
+ * Group id of an open desk window in the saved layout.
+ * Exactly 1 and exactly 128 allowed characters are kept.
+ * A longer id drops the group and leaves the window. This is not the 64-character group id inside a saved layout scenario.
+ */
+export const OPEN_WINDOW_GROUP_ID_MAX = 128;
+
+/** True when an open-window group id is 1 to 128 letters, digits, "_" or "-". */
+export function openWindowGroupIdKept(id: string): boolean {
+  return id.length >= 1 && id.length <= OPEN_WINDOW_GROUP_ID_MAX && !/[^A-Za-z0-9_-]/.test(id);
+}
+
 function readWindow(value: unknown, slugs: ReadonlySet<string>, categories: ReadonlySet<string>): DeskWindow | null {
   if (!isRecord(value) || typeof value.id !== "string" || !value.id) return null;
   if (value.kind !== "tool" && value.kind !== "folder") return null;
@@ -445,7 +457,7 @@ function readWindow(value: unknown, slugs: ReadonlySet<string>, categories: Read
     kind: value.kind,
     slug: value.slug,
     tabActive: value.tabActive === true ? true : undefined,
-    groupId: typeof value.groupId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value.groupId) ? value.groupId : undefined,
+    groupId: typeof value.groupId === "string" && openWindowGroupIdKept(value.groupId) ? value.groupId : undefined,
     instance: value.kind === "folder" ? 1 : instance,
     bounds,
     previousBounds: previous,

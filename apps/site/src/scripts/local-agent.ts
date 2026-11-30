@@ -1484,6 +1484,19 @@ export function tlsInspectPortTooLarge(port: number): boolean {
   return port > TLS_PORT_MAX;
 }
 
+/**
+ * TLS inspect elapsed time the page will render.
+ * Exactly 0 stays. A negative time is too small.
+ * A positive fraction stays. Infinity is not negative; a non-finite time is refused separately.
+ * WHOIS and TCP elapsed times are separate checks.
+ */
+export const TLS_ELAPSED_MIN_MS = 0;
+
+/** True when a TLS inspect elapsed time is below 0. Exactly 0 still fits. */
+export function tlsElapsedNegative(elapsedMs: number): boolean {
+  return elapsedMs < TLS_ELAPSED_MIN_MS;
+}
+
 /** Rejects a TLS result the page cannot render. A chain is present only after a handshake. Exactly 16 certificates stay. */
 export function parseTlsInspect(value: unknown): TlsInspectResult {
   if (!isObject(value) || typeof value.host !== "string" || typeof value.address !== "string") {
@@ -1495,7 +1508,7 @@ export function parseTlsInspect(value: unknown): TlsInspectResult {
   if (typeof value.status !== "string" || !TLS_STATUSES.has(value.status)) {
     throw new LocalAgentError("invalid_response");
   }
-  if (typeof value.elapsedMs !== "number" || !Number.isFinite(value.elapsedMs) || value.elapsedMs < 0) {
+  if (typeof value.elapsedMs !== "number" || !Number.isFinite(value.elapsedMs) || tlsElapsedNegative(value.elapsedMs)) {
     throw new LocalAgentError("invalid_response");
   }
   if (!Array.isArray(value.certificates) || tlsCertificateListTooLong(value.certificates.length)) {

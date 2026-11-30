@@ -1172,8 +1172,22 @@ export function agentPairTokenRejected(token: string): boolean {
 }
 
 /**
+ * Saved agent session expiry.
+ * The largest and smallest instants JavaScript can represent stay.
+ * One millisecond outside either end is refused. A value that is not a date is refused.
+ * A pairing response uses the same clock limit and stays a separate check.
+ */
+export const AGENT_SESSION_TIME_MAX_MS = 8.64e15;
+
+/** True when a saved session expiry is not a finite instant. Both extreme instants still fit. */
+export function agentSessionExpiryNonFinite(expiresAt: string): boolean {
+  return !Number.isFinite(Date.parse(expiresAt));
+}
+
+/**
  * Saved agent session record. A token of exactly 43 letters, digits, "_" or "-" stays.
- * One shorter and one longer are dropped. The vault and the network are not used.
+ * One shorter and one longer are dropped. A finite expiry stays, including both extreme instants.
+ * One millisecond outside that range is dropped. The vault and the network are not used.
  */
 export function parseStoredAgentSession(value: unknown): StoredSession | null {
   if (
@@ -1183,7 +1197,7 @@ export function parseStoredAgentSession(value: unknown): StoredSession | null {
     || agentSessionTokenWrongLength(value.token.length)
     || !/^[A-Za-z0-9_-]+$/.test(value.token)
     || typeof value.expiresAt !== "string"
-    || !Number.isFinite(Date.parse(value.expiresAt))
+    || agentSessionExpiryNonFinite(value.expiresAt)
   ) {
     return null;
   }

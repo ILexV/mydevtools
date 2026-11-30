@@ -139,6 +139,18 @@ export function tarSizeLeavesOctal(size: number): boolean {
   return size >= TAR_OCTAL_SIZE_LIMIT;
 }
 
+/**
+ * Ustar name field in bytes.
+ * Exactly 100 UTF-8 bytes stay in the field. One extra byte leaves it.
+ * A snowman counts as three bytes. The prefix split uses its own checks.
+ */
+export const TAR_NAME_FIELD_BYTES = 100;
+
+/** True when a TAR name is past the 100-byte ustar field. Exactly 100 bytes stay in the field. */
+export function tarNameFieldTooLong(bytes: number): boolean {
+  return bytes > TAR_NAME_FIELD_BYTES;
+}
+
 export type ArchiveErrorCode =
   | "unsupported-format"
   | "corrupt"
@@ -893,7 +905,7 @@ export function tarHeader(path: string, size: number, mtimeMs: number, type: "0"
   let name = bytes;
   let prefix = new Uint8Array(0);
   let needsPax = tarSizeLeavesOctal(size) || /[^\x20-\x7e]/u.test(path);
-  if (bytes.length > 100) {
+  if (tarNameFieldTooLong(bytes.length)) {
     const split = path.lastIndexOf("/", path.length - 2);
     const head = split > 0 ? encoder.encode(path.slice(0, split)) : null;
     const tail = split > 0 ? encoder.encode(path.slice(split + 1)) : null;

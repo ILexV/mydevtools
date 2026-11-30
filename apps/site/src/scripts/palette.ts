@@ -10,6 +10,8 @@
  *        popular is a fixed editorial list carried over from the legacy site).
  * SSR-safe: binds after DOM readiness, no storage access of its own.
  */
+import { paletteVisibleCount } from "./palette-results";
+
 export {};
 
 interface PaletteEntry {
@@ -23,8 +25,6 @@ interface PaletteItem {
   slug: string;
   e: PaletteEntry;
 }
-
-const MAX_RESULTS = 12;
 
 /** Editorial popular set for the empty-query view (legacy commandPalette.js). */
 const POPULAR_SLUGS = [
@@ -175,9 +175,8 @@ function boot(): void {
         renderGroup("recent", labels.recent, recent, favs.length) +
         renderGroup("popular", labels.popular, popular, favs.length + recent.length);
     } else {
-      current = all
-        .filter(({ e }) => `${e.t} ${e.c} ${e.k}`.toLowerCase().includes(q))
-        .slice(0, MAX_RESULTS);
+      const matches = all.filter(({ e }) => `${e.t} ${e.c} ${e.k}`.toLowerCase().includes(q));
+      current = matches.slice(0, paletteVisibleCount(matches.length));
       if (current.length === 0) {
         results.innerHTML = `<div class="palette-empty">${escapeHtml(labels.noResults)}</div>`;
         return;

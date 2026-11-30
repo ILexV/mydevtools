@@ -284,6 +284,17 @@ export function deskFolderIdRejected(id: string): boolean {
   return id.length < 1 || id.length > DESK_FOLDER_ID_MAX || /[^A-Za-z0-9_-]/.test(id);
 }
 
+/**
+ * Group id on a saved window. Exactly 1 and exactly 64 allowed characters are kept.
+ * A longer id drops the group and leaves the window. This is not a folder id or a layout id.
+ */
+export const DESK_GROUP_ID_MAX = 64;
+
+/** True when a group id is 1 to 64 letters, digits, "_" or "-". Empty and one character past 64 are not kept. */
+export function deskGroupIdKept(id: string): boolean {
+  return id.length >= 1 && id.length <= DESK_GROUP_ID_MAX && !/[^A-Za-z0-9_-]/.test(id);
+}
+
 /** Tools inside one desk folder. Exactly 64 are kept. The next tool is left out. */
 export const DESK_FOLDER_ITEM_LIMIT = 64;
 
@@ -352,7 +363,7 @@ function readWorkspaces(value: unknown, slugs: ReadonlySet<string>): SavedWorksp
       if (!bounds) continue;
       if (item.mode !== "normal" && item.mode !== "maximized") continue;
       seen.add(item.slug);
-      const groupId = typeof item.groupId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(item.groupId) ? item.groupId : undefined;
+      const groupId = typeof item.groupId === "string" && deskGroupIdKept(item.groupId) ? item.groupId : undefined;
       windows.push({ slug: item.slug, bounds, mode: item.mode, ...(groupId ? { groupId } : {}) });
     }
     if (windows.length === 0) continue;

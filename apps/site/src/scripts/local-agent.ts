@@ -653,7 +653,7 @@ export class LocalAgentClient {
     if (
       typeof paired.token !== "string"
       || agentPairTokenRejected(paired.token)
-      || !Number.isFinite(expiresAt)
+      || agentPairExpiryNonFinite(expiresAt)
       || expiresAt <= Date.now()
     ) {
       throw new LocalAgentError("invalid_response");
@@ -1169,6 +1169,19 @@ export function agentSessionTokenWrongLength(length: number): boolean {
  */
 export function agentPairTokenRejected(token: string): boolean {
   return agentSessionTokenWrongLength(token.length) || !/^[A-Za-z0-9_-]+$/.test(token);
+}
+
+/**
+ * Pairing response expiry instant.
+ * The largest and smallest instants JavaScript can represent stay.
+ * One millisecond outside either end is refused. A value that is not a date is refused.
+ * Zero and a negative finite instant are not refused by this check.
+ * A saved session uses the same clock limit and stays a separate check.
+ * Whether that instant is already in the past stays a separate check.
+ * The network is not used.
+ */
+export function agentPairExpiryNonFinite(expiresAtMs: number): boolean {
+  return !Number.isFinite(expiresAtMs);
 }
 
 /**

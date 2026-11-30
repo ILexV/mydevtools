@@ -921,7 +921,7 @@ export function tarHeader(path: string, size: number, mtimeMs: number, type: "0"
     const split = path.lastIndexOf("/", path.length - 2);
     const head = split > 0 ? encoder.encode(path.slice(0, split)) : null;
     const tail = split > 0 ? encoder.encode(path.slice(split + 1)) : null;
-    if (head && tail && !tarPrefixFieldTooLong(head.length) && tail.length <= 100) {
+    if (head && tail && !tarPrefixFieldTooLong(head.length) && !tarNameFieldTooLong(tail.length)) {
       prefix = head;
       name = tail;
     } else {

@@ -57,6 +57,7 @@ export function defaultPortScannerSettings(): PortScannerSettings {
 const inRange = (value: unknown, min: number, max: number): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 
+/** True for an integer timeout from 200 ms through 5000 ms. Exactly those ends are kept. One millisecond outside is not. */
 export const isPortTimeout = (value: unknown): value is number => inRange(value, PORT_TIMEOUT_MIN, PORT_TIMEOUT_MAX);
 export const isPortParallel = (value: unknown): value is number => inRange(value, PORT_PARALLEL_MIN, PORT_PARALLEL_MAX);
 

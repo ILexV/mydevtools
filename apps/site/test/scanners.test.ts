@@ -4,8 +4,11 @@ import {
   COMMON_PORTS,
   formatPortReport,
   MAX_PORT_RANGES,
+  isPortTimeout,
   parsePortList,
   PORT_CUSTOM_MAX_CHARS,
+  PORT_TIMEOUT_MAX,
+  PORT_TIMEOUT_MIN,
   parsePortScannerSettings,
   presetPorts,
 } from "../src/tools/port-scanner.ts";
@@ -55,6 +58,20 @@ test("port scanner settings keep known values and never a host", () => {
   );
   assert.deepEqual(parsePortScannerSettings({ preset: "everything", timeoutMs: 10_000, parallel: 65 }),
     { v: 1, preset: "common", custom: "", timeoutMs: 1000, parallel: 64 });
+});
+
+test("a port scan timeout of exactly 200 ms or exactly 5000 ms is kept", () => {
+  assert.equal(PORT_TIMEOUT_MIN, 200);
+  assert.equal(PORT_TIMEOUT_MAX, 5_000);
+  assert.equal(isPortTimeout(200), true);
+  assert.equal(isPortTimeout(199), false);
+  assert.equal(isPortTimeout(5_000), true);
+  assert.equal(isPortTimeout(5_001), false);
+  assert.equal(isPortTimeout(1000.5), false);
+  assert.equal(parsePortScannerSettings({ timeoutMs: 200, parallel: 8 }).timeoutMs, 200);
+  assert.equal(parsePortScannerSettings({ timeoutMs: 5_000, parallel: 8 }).timeoutMs, 5_000);
+  assert.equal(parsePortScannerSettings({ timeoutMs: 5_001, parallel: 8 }).timeoutMs, 1_000);
+  assert.equal(parsePortScannerSettings({ timeoutMs: 199, parallel: 8 }).timeoutMs, 1_000);
 });
 
 test("a saved custom port list of exactly 4096 characters is kept and one more is dropped", () => {

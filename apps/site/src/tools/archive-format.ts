@@ -777,6 +777,18 @@ export function zip64SizeRequired(size: number): boolean {
   return size >= ZIP64_THRESHOLD;
 }
 
+/**
+ * Classic ZIP field value that means the real number is in the ZIP64 extra.
+ * Exactly 0xffffffff overflows. One less stays in the 32-bit field.
+ * Zero and a negative value stay in the field. This is not the 0xffff0000 ZIP64 size threshold.
+ */
+export const ZIP32_FIELD_SENTINEL = 0xffffffff;
+
+/** True when a ZIP size, packed size, or offset no longer fits in 32 bits. Exactly 0xffffffff overflows. */
+export function zip32FieldOverflows(value: number): boolean {
+  return value >= ZIP32_FIELD_SENTINEL;
+}
+
 const UNIX_FILE_ATTRIBUTES = (0o100644 << 16) >>> 0;
 
 export interface ZipWriteEntry {
@@ -810,7 +822,7 @@ export function zipDataDescriptor(item: Pick<ZipWriteEntry, "crc" | "packed" | "
 
 export function zipCentralHeader(item: ZipWriteEntry): Uint8Array {
   const { time, date } = dosStamp(item.mtime);
-  const big = [item.size >= 0xffffffff || item.zip64, item.packed >= 0xffffffff || item.zip64, item.offset >= 0xffffffff];
+  const big = [zip32FieldOverflows(item.size) || item.zip64, zip32FieldOverflows(item.packed) || item.zip64, zip32FieldOverflows(item.offset)];
   const extra = big.filter(Boolean).length * 8;
   const out = new ByteWriter(46 + item.name.length + (extra ? 4 + extra : 0));
   out.u32(0x02014b50).u16(0x031e).u16(extra ? 45 : 20).u16(0x0808).u16(item.method).u16(time).u16(date).u32(item.crc);
@@ -828,7 +840,7 @@ export function zipCentralHeader(item: ZipWriteEntry): Uint8Array {
 
 /** End records; adds the ZIP64 end record and locator when counts or offsets overflow. */
 export function zipEnd(count: number, dirOffset: number, dirSize: number): Uint8Array {
-  const zip64 = count >= 0xffff || dirOffset >= 0xffffffff || dirSize >= 0xffffffff;
+  const zip64 = count >= 0xffff || zip32FieldOverflows(dirOffset) || zip32FieldOverflows(dirSize);
   const out = new ByteWriter((zip64 ? 56 + 20 : 0) + 22);
   if (zip64) {
     const recordOffset = dirOffset + dirSize;

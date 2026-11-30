@@ -6,6 +6,17 @@
  */
 
 export const ARCHIVE_MAX_ENTRIES = 1_000_000;
+
+/**
+ * ZIP end-record entry count.
+ * Exactly 1_000_000 stays. One more is too many. A fraction past the cap is too many.
+ * Zero and a negative count are not too many. This is the declared header count.
+ * A parsed central directory and a new archive use their own checks. The archive body is not read here.
+ */
+export function archiveDeclaredEntryCountTooLarge(count: number): boolean {
+  return count > ARCHIVE_MAX_ENTRIES;
+}
+
 /**
  * Rows asked from one archive table page.
  * Exactly 500 rows are kept. One more is clamped to 500.
@@ -299,7 +310,7 @@ export async function readZipDirectory(size: number, read: ReadRange): Promise<Z
     zip64 = true;
     recordEnd = recordOffset;
   }
-  if (count > ARCHIVE_MAX_ENTRIES) throw new ArchiveError("too-many-entries", "Too many entries");
+  if (archiveDeclaredEntryCountTooLarge(count)) throw new ArchiveError("too-many-entries", "Too many entries");
   if (dirSize > ARCHIVE_MAX_DIRECTORY_BYTES) throw new ArchiveError("too-many-entries", "The central directory is too large");
   // A self-extracting stub shifts every offset by its own length.
   const base = recordEnd - dirSize - dirOffset;

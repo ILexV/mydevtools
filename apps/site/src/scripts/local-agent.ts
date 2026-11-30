@@ -1626,6 +1626,15 @@ export function tcpElapsedNegative(elapsedMs: number): boolean {
   return elapsedMs < TCP_ELAPSED_MIN_MS;
 }
 
+/**
+ * TCP connect elapsed time that is not a finite number.
+ * The largest finite value stays. Infinity and NaN are refused.
+ * A negative finite time is not refused here. WHOIS and TLS elapsed times are separate checks.
+ */
+export function tcpElapsedNonFinite(elapsedMs: number): boolean {
+  return !Number.isFinite(elapsedMs);
+}
+
 /** Rejects a TCP result the page cannot render. Exactly port 1 stays. */
 export function parseTcpConnect(value: unknown): TcpConnectResult {
   if (!isObject(value) || typeof value.host !== "string" || typeof value.address !== "string") {
@@ -1637,7 +1646,7 @@ export function parseTcpConnect(value: unknown): TcpConnectResult {
   if (typeof value.status !== "string" || !TCP_STATUSES.has(value.status)) {
     throw new LocalAgentError("invalid_response");
   }
-  if (typeof value.elapsedMs !== "number" || !Number.isFinite(value.elapsedMs) || tcpElapsedNegative(value.elapsedMs)) {
+  if (typeof value.elapsedMs !== "number" || tcpElapsedNonFinite(value.elapsedMs) || tcpElapsedNegative(value.elapsedMs)) {
     throw new LocalAgentError("invalid_response");
   }
   return {

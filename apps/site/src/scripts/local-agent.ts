@@ -610,7 +610,7 @@ export class LocalAgentClient {
 
     const stored = this.#readStoredSession();
     if (!stored) return null;
-    if (Date.parse(stored.expiresAt) <= Date.now()) {
+    if (agentSessionExpired(Date.parse(stored.expiresAt), Date.now())) {
       this.clear();
       return null;
     }
@@ -1195,6 +1195,18 @@ export const AGENT_SESSION_TIME_MAX_MS = 8.64e15;
 /** True when a saved session expiry is not a finite instant. Both extreme instants still fit. */
 export function agentSessionExpiryNonFinite(expiresAt: string): boolean {
   return !Number.isFinite(Date.parse(expiresAt));
+}
+
+/**
+ * Agent session already expired.
+ * The instant equal to now is expired. A clock one millisecond earlier still fits.
+ * An expiry one millisecond earlier is already expired.
+ * NaN is not expired, and positive infinity is not expired.
+ * Negative infinity is expired. Each call site passes its own clock.
+ * The network is not used.
+ */
+export function agentSessionExpired(expiresAtMs: number, nowMs: number): boolean {
+  return expiresAtMs <= nowMs;
 }
 
 /**

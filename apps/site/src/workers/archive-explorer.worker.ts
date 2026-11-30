@@ -9,7 +9,7 @@ import init, { Crc32, Decoder, Encoder } from "@/generated/wasm/compression/comp
 import { classifyWorkerError, createWorkerByteWriter } from "@/scripts/wasm/worker-protocol";
 import {
   archiveBombOutputPastFloor,
-  ARCHIVE_BOMB_RATIO,
+  archiveBombRatioExceeded,
   archiveCreateFileListTooLarge,
   archiveOutputTooLarge,
   clampArchivePageRows,
@@ -225,7 +225,7 @@ function summarize(current: Session, zip64: boolean, comment: string, streamSize
     if (item.encrypted) summary.encrypted++;
     if (isUnsupported(current, item)) summary.unsupported++;
     if (item.overlap) summary.overlap++;
-    if (current.container === "zip" && archiveBombOutputPastFloor(item.size) && item.size > Math.max(1, item.packed) * ARCHIVE_BOMB_RATIO) summary.suspicious++;
+    if (current.container === "zip" && archiveBombOutputPastFloor(item.size) && archiveBombRatioExceeded(item.size, item.packed)) summary.suspicious++;
   }
   return summary;
 }

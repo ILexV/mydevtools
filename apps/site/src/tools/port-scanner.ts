@@ -17,6 +17,18 @@ export const PORT_PARALLEL_DEFAULT = 64;
  * A custom list of exactly this many ranges is kept. One more range is refused.
  */
 export const MAX_PORT_RANGES = 1024;
+/**
+ * Port count that still draws every scan result.
+ * Exactly 1024 ports stay listed. One more port shows open ports only.
+ * Zero and a negative count still list every port. This is the port count, not the 1024-range cap.
+ */
+export const PORT_LIST_EVERY_MAX = 1024;
+
+/** True when the result table still draws every port. Exactly 1024 stay listed. One more shows open ports only. */
+export function portScanListsEveryPort(count: number): boolean {
+  return count <= PORT_LIST_EVERY_MAX;
+}
+
 /** Characters kept in a saved custom port list. Text of exactly this length is kept. The count is JavaScript string length. */
 export const PORT_CUSTOM_MAX_CHARS = 4096;
 

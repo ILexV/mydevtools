@@ -22,6 +22,7 @@ import {
   isPortParallel,
   isPortTimeout,
   parsePortScannerSettings,
+  portScanListsEveryPort,
   presetPorts,
   type PortPreset,
   type PortResult,
@@ -324,7 +325,7 @@ function init(): void {
     results = new Map();
     counts = { done: 0, open: 0, closed: 0, filtered: 0, other: 0 };
     total = ports.count;
-    listsEveryPort = ports.count <= 1024;
+    listsEveryPort = portScanListsEveryPort(ports.count);
     openOnly.closest("label")!.hidden = !listsEveryPort;
     if (!listsEveryPort) openOnly.checked = true;
     resolved.hidden = true;

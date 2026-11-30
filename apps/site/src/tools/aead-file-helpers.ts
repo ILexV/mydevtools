@@ -76,6 +76,7 @@ export const AEAD_KDF_PRESETS: Readonly<Record<string, AeadKdfParams>> = {
 /**
  * Custom field bounds (match the WASM header limits, memory capped lower for browsers).
  * Memory of exactly 8 MiB or exactly 2048 MiB is kept. One MiB outside either end is refused.
+ * Passes of exactly 1 or exactly 64 are kept. One pass outside either end is refused.
  */
 export const AEAD_KDF_LIMITS = { memMib: [8, 2048], iterations: [1, 64], parallelism: [1, 16] } as const;
 

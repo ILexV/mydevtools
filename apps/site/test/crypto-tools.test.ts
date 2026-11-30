@@ -351,3 +351,12 @@ test("custom KDF memory of exactly 8 MiB or exactly 2048 MiB is kept", () => {
   assert.equal(parseKdfCustom("7", "3", "1"), "memory");
   assert.equal(parseKdfCustom("2049", "3", "1"), "memory");
 });
+
+test("custom KDF passes of exactly 1 or exactly 64 are kept", () => {
+  assert.deepEqual(AEAD_KDF_LIMITS.iterations, [1, 64]);
+  assert.deepEqual(parseKdfCustom("64", "1", "1"), { memKib: 64 * 1024, iterations: 1, parallelism: 1 });
+  assert.deepEqual(parseKdfCustom("64", "64", "1"), { memKib: 64 * 1024, iterations: 64, parallelism: 1 });
+  assert.equal(parseKdfCustom("64", "0", "1"), "iterations");
+  assert.equal(parseKdfCustom("64", "65", "1"), "iterations");
+  assert.equal(parseKdfCustom("64", "2.5", "1"), "iterations");
+});

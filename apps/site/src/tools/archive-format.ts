@@ -405,7 +405,7 @@ export async function readZipDirectory(size: number, read: ReadRange): Promise<Z
   const comment = decodeZipName(tail.subarray(at + 22, at + 22 + u16(tail, at + 20)), false);
   let zip64 = false;
   let recordEnd = eocdOffset;
-  if ((zipReadCountSentinel(count) || dirSize === 0xffffffff || dirOffset === 0xffffffff) && at >= 20 && u32(tail, at - 20) === 0x07064b50) {
+  if ((zipReadCountSentinel(count) || zipReadDirectorySizeSentinel(dirSize) || dirOffset === 0xffffffff) && at >= 20 && u32(tail, at - 20) === 0x07064b50) {
     const recordOffset = u64(tail, at - 12);
     const record = await read(recordOffset, 56);
     if (record.length < 56 || u32(record, 0) !== 0x06064b50) throw new ArchiveError("corrupt", "Bad ZIP64 end record");
@@ -818,6 +818,15 @@ export function zipEntryCountOverflows(count: number): boolean {
  */
 export function zipReadCountSentinel(count: number): boolean {
   return count === ZIP_ENTRY_COUNT_SENTINEL;
+}
+
+/**
+ * Classic end-record directory size that points at a ZIP64 record.
+ * Exactly 0xffffffff is the sentinel. One less is a real size.
+ * A fraction is not the sentinel. The directory offset and the entry count are separate checks.
+ */
+export function zipReadDirectorySizeSentinel(size: number): boolean {
+  return size === ZIP32_FIELD_SENTINEL;
 }
 
 /**

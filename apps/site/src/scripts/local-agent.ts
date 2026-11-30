@@ -1525,12 +1525,25 @@ export function tcpConnectPortTooSmall(port: number): boolean {
   return port < TCP_PORT_MIN;
 }
 
+/**
+ * Largest TCP connect port the page will render.
+ * Exactly 65535 stays. One more is too large.
+ * Zero and a negative port are not too large for this check. A port below 1 is refused separately.
+ * A fraction past the cap is too large. A TLS inspect port is a separate check.
+ */
+export const TCP_PORT_MAX = 65535;
+
+/** True when a TCP connect port is past 65535. Exactly 65535 still fits. */
+export function tcpConnectPortTooLarge(port: number): boolean {
+  return port > TCP_PORT_MAX;
+}
+
 /** Rejects a TCP result the page cannot render. Exactly port 1 stays. */
 export function parseTcpConnect(value: unknown): TcpConnectResult {
   if (!isObject(value) || typeof value.host !== "string" || typeof value.address !== "string") {
     throw new LocalAgentError("invalid_response");
   }
-  if (typeof value.port !== "number" || !Number.isInteger(value.port) || tcpConnectPortTooSmall(value.port) || value.port > 65535) {
+  if (typeof value.port !== "number" || !Number.isInteger(value.port) || tcpConnectPortTooSmall(value.port) || tcpConnectPortTooLarge(value.port)) {
     throw new LocalAgentError("invalid_response");
   }
   if (typeof value.status !== "string" || !TCP_STATUSES.has(value.status)) {

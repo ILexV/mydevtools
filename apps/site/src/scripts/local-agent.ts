@@ -652,7 +652,7 @@ export class LocalAgentClient {
     const expiresAt = Date.parse(paired.expiresAt);
     if (
       typeof paired.token !== "string"
-      || !/^[A-Za-z0-9_-]{43}$/.test(paired.token)
+      || agentPairTokenRejected(paired.token)
       || !Number.isFinite(expiresAt)
       || expiresAt <= Date.now()
     ) {
@@ -1158,6 +1158,17 @@ export const AGENT_SESSION_TOKEN_LENGTH = 43;
 /** True when a saved session token is not exactly 43 characters. Exactly 43 still fits. */
 export function agentSessionTokenWrongLength(length: number): boolean {
   return length !== AGENT_SESSION_TOKEN_LENGTH;
+}
+
+/**
+ * Pairing response session token.
+ * Exactly 43 letters, digits, "_" or "-" stay. One shorter and one longer are refused.
+ * A character outside that alphabet is refused even when the length is 43.
+ * A saved session uses the same length and stays a separate check.
+ * The network is not used.
+ */
+export function agentPairTokenRejected(token: string): boolean {
+  return agentSessionTokenWrongLength(token.length) || !/^[A-Za-z0-9_-]+$/.test(token);
 }
 
 /**

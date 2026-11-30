@@ -33,12 +33,20 @@ const DB_NAME = "mdt.desktop";
 const STORE = "files";
 const KEY = "wallpaper";
 
+/** Longer wallpaper side. Exactly 2560 stays. One pixel more is scaled down. */
+export const WALLPAPER_MAX_LONG = 2560;
+
+/** True when the longer wallpaper side is past 2560. Exactly 2560 still fits. The short side is a separate check. */
+export function wallpaperLongSideTooLarge(side: number, maxLong = WALLPAPER_MAX_LONG): boolean {
+  return side > maxLong;
+}
+
 /** Long side 2560, short side 1920. Smaller images stay at their own size. */
-export function fittedSize(width: number, height: number, maxLong = 2560, maxShort = 1920): { width: number; height: number } {
+export function fittedSize(width: number, height: number, maxLong = WALLPAPER_MAX_LONG, maxShort = 1920): { width: number; height: number } {
   const long = Math.max(width, height);
   const short = Math.min(width, height);
   let scale = 1;
-  if (long > maxLong) scale = Math.min(scale, maxLong / long);
+  if (wallpaperLongSideTooLarge(long, maxLong)) scale = Math.min(scale, maxLong / long);
   if (short > maxShort) scale = Math.min(scale, maxShort / short);
   return {
     width: Math.max(1, Math.round(width * scale)),

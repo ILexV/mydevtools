@@ -789,6 +789,18 @@ export function zip32FieldOverflows(value: number): boolean {
   return value >= ZIP32_FIELD_SENTINEL;
 }
 
+/**
+ * Classic ZIP end-record entry count that means the real count is in ZIP64.
+ * Exactly 65535 overflows. One less stays in the 16-bit field.
+ * Zero and a negative count stay in the field. A 32-bit size or offset is a separate check.
+ */
+export const ZIP_ENTRY_COUNT_SENTINEL = 0xffff;
+
+/** True when an entry count no longer fits in the classic end record. Exactly 65535 overflows. */
+export function zipEntryCountOverflows(count: number): boolean {
+  return count >= ZIP_ENTRY_COUNT_SENTINEL;
+}
+
 const UNIX_FILE_ATTRIBUTES = (0o100644 << 16) >>> 0;
 
 export interface ZipWriteEntry {
@@ -840,7 +852,7 @@ export function zipCentralHeader(item: ZipWriteEntry): Uint8Array {
 
 /** End records; adds the ZIP64 end record and locator when counts or offsets overflow. */
 export function zipEnd(count: number, dirOffset: number, dirSize: number): Uint8Array {
-  const zip64 = count >= 0xffff || zip32FieldOverflows(dirOffset) || zip32FieldOverflows(dirSize);
+  const zip64 = zipEntryCountOverflows(count) || zip32FieldOverflows(dirOffset) || zip32FieldOverflows(dirSize);
   const out = new ByteWriter((zip64 ? 56 + 20 : 0) + 22);
   if (zip64) {
     const recordOffset = dirOffset + dirSize;

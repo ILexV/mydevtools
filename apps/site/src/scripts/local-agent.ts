@@ -1292,12 +1292,26 @@ export function asnQueryTooLong(length: number): boolean {
   return length > ASN_QUERY_MAX_CHARS;
 }
 
+/**
+ * ASN answer address the page will render.
+ * Exactly 128 characters stay. One extra character is too long.
+ * The count is JavaScript string length. A snowman counts as one. An emoji counts as two.
+ * Zero and a negative length are not too long. An empty address is refused by a separate check.
+ * The query uses the same character count and stays a separate check.
+ */
+export const ASN_ADDRESS_MAX_CHARS = 128;
+
+/** True when an ASN address is past 128 characters. Exactly 128 still fit. */
+export function asnAddressTooLong(length: number): boolean {
+  return length > ASN_ADDRESS_MAX_CHARS;
+}
+
 /** Rejects an ASN body the page cannot render. A miss has no prefix and no ASN. Exactly 128 query characters stay. */
 export function parseAsnLookup(value: unknown): AsnLookupResult {
   if (!isObject(value) || typeof value.query !== "string" || value.query.length === 0 || asnQueryTooLong(value.query.length)) {
     throw new LocalAgentError("invalid_response");
   }
-  if (typeof value.address !== "string" || value.address.length === 0 || value.address.length > 128) {
+  if (typeof value.address !== "string" || value.address.length === 0 || asnAddressTooLong(value.address.length)) {
     throw new LocalAgentError("invalid_response");
   }
   if (typeof value.status !== "string" || !ASN_STATUSES.has(value.status)) {

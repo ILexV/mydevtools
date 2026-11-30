@@ -18,6 +18,16 @@ export function archiveDeclaredEntryCountTooLarge(count: number): boolean {
 }
 
 /**
+ * Parsed ZIP central-directory length before the next header is stored.
+ * Exactly 1_000_000 is already full, so that next header is refused.
+ * One fewer still accepts another header. Zero is not full.
+ * This is not the declared end-record count and not a TAR listing.
+ */
+export function archiveParsedEntryListFull(count: number): boolean {
+  return count >= ARCHIVE_MAX_ENTRIES;
+}
+
+/**
  * Rows asked from one archive table page.
  * Exactly 500 rows are kept. One more is clamped to 500.
  * A fractional count below the cap is kept. Zero is kept. A negative count becomes zero.
@@ -322,7 +332,7 @@ export async function readZipDirectory(size: number, read: ReadRange): Promise<Z
   const entries: ArchiveEntry[] = [];
   let pos = 0;
   while (pos + 46 <= dir.length && u32(dir, pos) === 0x02014b50) {
-    if (entries.length >= ARCHIVE_MAX_ENTRIES) throw new ArchiveError("too-many-entries", "Too many entries");
+    if (archiveParsedEntryListFull(entries.length)) throw new ArchiveError("too-many-entries", "Too many entries");
     const madeBy = u16(dir, pos + 4);
     const flags = u16(dir, pos + 8);
     const method = u16(dir, pos + 10);

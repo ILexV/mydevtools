@@ -454,6 +454,11 @@ export function openWindowInstance(value: unknown): number {
   return typeof value === "number" && Number.isInteger(value) && value >= OPEN_WINDOW_INSTANCE_MIN ? value : OPEN_WINDOW_INSTANCE_MIN;
 }
 
+/** A folder window stores instance 1. A tool window keeps the instance it already resolved. */
+export function openWindowKindInstance(kind: string, instance: number): number {
+  return kind === "folder" ? OPEN_WINDOW_INSTANCE_MIN : instance;
+}
+
 function readWindow(value: unknown, slugs: ReadonlySet<string>, categories: ReadonlySet<string>): DeskWindow | null {
   if (!isRecord(value) || typeof value.id !== "string" || !value.id) return null;
   if (value.kind !== "tool" && value.kind !== "folder") return null;
@@ -474,7 +479,7 @@ function readWindow(value: unknown, slugs: ReadonlySet<string>, categories: Read
     slug: value.slug,
     tabActive: value.tabActive === true ? true : undefined,
     groupId: typeof value.groupId === "string" && openWindowGroupIdKept(value.groupId) ? value.groupId : undefined,
-    instance: value.kind === "folder" ? 1 : instance,
+    instance: openWindowKindInstance(value.kind, instance),
     bounds,
     previousBounds: previous,
     mode,

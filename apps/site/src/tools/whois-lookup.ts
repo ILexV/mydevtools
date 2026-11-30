@@ -8,6 +8,16 @@ export const WHOIS_LOOKUP_STORAGE_KEY = "mdt.whois-lookup.v1";
 export const WHOIS_TIMEOUT_MIN = 200;
 export const WHOIS_TIMEOUT_MAX = 10_000;
 export const WHOIS_TIMEOUT_DEFAULT = 5_000;
+/**
+ * Code points in one WHOIS query line.
+ * Exactly 255 are kept. One more is refused. An empty query is a separate check.
+ */
+export const WHOIS_QUERY_MAX_CODE_POINTS = 255;
+
+/** True when a WHOIS query is longer than 255 code points. An empty query is not too long. */
+export function whoisQueryTooLong(codePoints: number): boolean {
+  return codePoints > WHOIS_QUERY_MAX_CODE_POINTS;
+}
 
 export interface WhoisLookupSettings {
   v: 1;

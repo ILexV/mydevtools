@@ -18,6 +18,7 @@ import {
   whoisReferral,
   isWhoisTimeout,
   parseWhoisLookupSettings,
+  whoisQueryTooLong,
   type WhoisLookupSettings,
 } from "@/tools/whois-lookup";
 
@@ -75,7 +76,7 @@ function hostLooksValid(host: string): boolean {
 /** One WHOIS line. A control character, a URL or `80-443` is not a query. */
 function queryLooksValid(query: string): boolean {
   const chars = [...query];
-  if (chars.length < 1 || chars.length > 255) return false;
+  if (chars.length < 1 || whoisQueryTooLong(chars.length)) return false;
   if (query.includes("://")) return false;
   if (chars.some((ch) => {
     const code = ch.codePointAt(0) ?? 0;

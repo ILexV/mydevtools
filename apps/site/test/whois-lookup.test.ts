@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatWhoisText, isWhoisTimeout, parseWhoisLookupSettings, WHOIS_TIMEOUT_MAX, WHOIS_TIMEOUT_MIN, whoisReferral } from "../src/tools/whois-lookup.ts";
+import { formatWhoisText, isWhoisTimeout, parseWhoisLookupSettings, WHOIS_QUERY_MAX_CODE_POINTS, WHOIS_TIMEOUT_MAX, WHOIS_TIMEOUT_MIN, whoisQueryTooLong, whoisReferral } from "../src/tools/whois-lookup.ts";
 import type { WhoisLookupResult } from "../src/scripts/local-agent.ts";
 
 test("parseWhoisLookupSettings keeps only an in-range timeout", () => {
@@ -27,6 +27,23 @@ test("a WHOIS timeout of exactly 200 ms or exactly 10000 ms is kept", () => {
   assert.equal(isWhoisTimeout(5000.5), false);
   assert.deepEqual(parseWhoisLookupSettings({ timeoutMs: 200 }), { v: 1, timeoutMs: 200 });
   assert.deepEqual(parseWhoisLookupSettings({ timeoutMs: 10_000 }), { v: 1, timeoutMs: 10_000 });
+});
+
+test("a WHOIS query of exactly 255 code points is kept and one more is refused", () => {
+  assert.equal(WHOIS_QUERY_MAX_CODE_POINTS, 255);
+  assert.equal(whoisQueryTooLong(255), false);
+  assert.equal(whoisQueryTooLong(256), true);
+  assert.equal(whoisQueryTooLong(0), false);
+  const snowman = `${"a".repeat(254)}☃`;
+  assert.equal([...snowman].length, 255);
+  assert.equal(whoisQueryTooLong([...snowman].length), false);
+  const emoji = `${"a".repeat(254)}😀`;
+  assert.equal(emoji.length, 256);
+  assert.equal([...emoji].length, 255);
+  assert.equal(whoisQueryTooLong([...emoji].length), false);
+  const over = `${"a".repeat(255)}😀`;
+  assert.equal([...over].length, 256);
+  assert.equal(whoisQueryTooLong([...over].length), true);
 });
 
 test("formatWhoisText is the query line and then the reply", () => {

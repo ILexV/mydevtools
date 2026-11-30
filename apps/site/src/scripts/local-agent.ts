@@ -842,7 +842,7 @@ export class LocalAgentClient {
    * The agent does not call a geo-IP API and does not resolve a hostname.
    */
   async lookupAsn(request: AsnLookupRequest, signal?: AbortSignal): Promise<AsnLookupResult> {
-    return asAsnLookup(await this.#authorized<unknown>("/v1/asn/lookup", {
+    return parseAsnLookup(await this.#authorized<unknown>("/v1/asn/lookup", {
       method: "POST",
       signal,
       headers: { "Content-Type": "application/json" },
@@ -1279,9 +1279,22 @@ export function parseWhoisLookup(value: unknown): WhoisLookupResult {
 
 const ASN_STATUSES = new Set(["found", "reserved", "not_found"]);
 
-/** Rejects an ASN body the page cannot render. A miss has no prefix and no ASN. */
-function asAsnLookup(value: unknown): AsnLookupResult {
-  if (!isObject(value) || typeof value.query !== "string" || value.query.length === 0 || value.query.length > 128) {
+/**
+ * ASN lookup query the page will render.
+ * Exactly 128 characters stay. One extra character is too long.
+ * The count is JavaScript string length. A snowman counts as one. An emoji counts as two.
+ * Zero and a negative length are not too long. An empty query is refused by a separate check.
+ */
+export const ASN_QUERY_MAX_CHARS = 128;
+
+/** True when an ASN query is past 128 characters. Exactly 128 still fit. */
+export function asnQueryTooLong(length: number): boolean {
+  return length > ASN_QUERY_MAX_CHARS;
+}
+
+/** Rejects an ASN body the page cannot render. A miss has no prefix and no ASN. Exactly 128 query characters stay. */
+export function parseAsnLookup(value: unknown): AsnLookupResult {
+  if (!isObject(value) || typeof value.query !== "string" || value.query.length === 0 || asnQueryTooLong(value.query.length)) {
     throw new LocalAgentError("invalid_response");
   }
   if (typeof value.address !== "string" || value.address.length === 0 || value.address.length > 128) {

@@ -801,6 +801,16 @@ export function zipEntryCountOverflows(count: number): boolean {
   return count >= ZIP_ENTRY_COUNT_SENTINEL;
 }
 
+/**
+ * Entry count stored in the classic ZIP end record.
+ * Exactly 65535 stays. One more is clamped to 65535.
+ * A fraction under the sentinel stays. Zero stays zero. A negative count stays negative.
+ * Whether the count also starts a ZIP64 record is a separate check.
+ */
+export function zipClassicEntryCount(count: number): number {
+  return Math.min(count, ZIP_ENTRY_COUNT_SENTINEL);
+}
+
 const UNIX_FILE_ATTRIBUTES = (0o100644 << 16) >>> 0;
 
 export interface ZipWriteEntry {
@@ -859,7 +869,7 @@ export function zipEnd(count: number, dirOffset: number, dirSize: number): Uint8
     out.u32(0x06064b50).u64(44).u16(45).u16(45).u32(0).u32(0).u64(count).u64(count).u64(dirSize).u64(dirOffset);
     out.u32(0x07064b50).u32(0).u64(recordOffset).u32(1);
   }
-  out.u32(0x06054b50).u16(0).u16(0).u16(Math.min(count, 0xffff)).u16(Math.min(count, 0xffff));
+  out.u32(0x06054b50).u16(0).u16(0).u16(zipClassicEntryCount(count)).u16(zipClassicEntryCount(count));
   out.u32(Math.min(dirSize, 0xffffffff)).u32(Math.min(dirOffset, 0xffffffff)).u16(0);
   return out.bytes;
 }

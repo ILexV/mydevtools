@@ -1320,6 +1320,20 @@ export function asnNameTooLong(length: number): boolean {
   return length > ASN_NAME_MAX_CHARS;
 }
 
+/**
+ * ASN prefix the page will render.
+ * Exactly 128 characters stay. One extra character is too long.
+ * The count is JavaScript string length. A snowman counts as one. An emoji counts as two.
+ * Zero and a negative length are not too long. An empty prefix is refused by a separate check.
+ * The query and the address use the same character count and stay separate checks.
+ */
+export const ASN_PREFIX_MAX_CHARS = 128;
+
+/** True when an ASN prefix is past 128 characters. Exactly 128 still fit. */
+export function asnPrefixTooLong(length: number): boolean {
+  return length > ASN_PREFIX_MAX_CHARS;
+}
+
 /** Rejects an ASN body the page cannot render. A miss has no prefix and no ASN. Exactly 128 query characters stay. */
 export function parseAsnLookup(value: unknown): AsnLookupResult {
   if (!isObject(value) || typeof value.query !== "string" || value.query.length === 0 || asnQueryTooLong(value.query.length)) {
@@ -1334,7 +1348,7 @@ export function parseAsnLookup(value: unknown): AsnLookupResult {
   if (typeof value.name !== "string" || asnNameTooLong(value.name.length) || typeof value.covers !== "boolean") {
     throw new LocalAgentError("invalid_response");
   }
-  const prefix = value.prefix === null ? null : typeof value.prefix === "string" && value.prefix.length > 0 && value.prefix.length <= 128
+  const prefix = value.prefix === null ? null : typeof value.prefix === "string" && value.prefix.length > 0 && !asnPrefixTooLong(value.prefix.length)
     ? value.prefix
     : undefined;
   if (prefix === undefined) throw new LocalAgentError("invalid_response");

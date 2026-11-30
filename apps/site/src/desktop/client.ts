@@ -24,6 +24,7 @@ import {
   type DeskPrefs,
 } from "./persistence.ts";
 import { desktopReducer } from "./reducer.ts";
+import { deskUndoOverflow } from "./shortcut-history.ts";
 import { arrangeShortcuts, cellSize, moveShortcut, packedPositions, stripColumns } from "./shortcuts.ts";
 import { cycleWindow, isEditableTarget, isMacPlatform, shellCommand, type ShellCommand } from "./shell-keys.ts";
 import { linkDelivery, parseFrameMessage, transferDelivery, type FrameMessage, type TransferDelivery } from "./frame-bridge.ts";
@@ -1478,7 +1479,7 @@ export function bootDesktop(): void {
     if (JSON.stringify(before) === JSON.stringify(next)) return;
     shortcutHistory.push(before);
     layoutNoticeDismissed = false;
-    if (shortcutHistory.length > 20) shortcutHistory.shift();
+    if (deskUndoOverflow(shortcutHistory.length)) shortcutHistory.shift();
     prefs = { ...prefs, ...next };
     scheduleSave();
     render();

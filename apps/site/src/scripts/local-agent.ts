@@ -771,7 +771,7 @@ export class LocalAgentClient {
    * The name is not sent to a MyDevTools server and not looked up over DoH.
    */
   async lookupDns(request: DnsLookupRequest, signal?: AbortSignal): Promise<DnsLookupResult> {
-    return asDnsLookup(await this.#authorized<unknown>("/v1/dns/lookup", {
+    return parseDnsLookup(await this.#authorized<unknown>("/v1/dns/lookup", {
       method: "POST",
       signal,
       headers: { "Content-Type": "application/json" },
@@ -1190,15 +1190,23 @@ function asInterfaceList(value: unknown): LocalInterface[] {
 
 const DNS_TYPES = new Set(["A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "PTR"]);
 
-/** Rejects a DNS body the answer table cannot render. */
-function asDnsLookup(value: unknown): DnsLookupResult {
+/** DNS answers the table will render. Exactly 64 records are accepted. One more is refused. */
+export const DNS_RECORD_LIMIT = 64;
+
+/** True when a DNS answer has more than 64 records. Exactly 64 are still accepted. */
+export function dnsRecordListTooLong(count: number): boolean {
+  return count > DNS_RECORD_LIMIT;
+}
+
+/** Rejects a DNS body the answer table cannot render. Exactly 64 records are accepted. One more is refused. */
+export function parseDnsLookup(value: unknown): DnsLookupResult {
   if (!isObject(value) || typeof value.name !== "string" || typeof value.type !== "string" || !Array.isArray(value.records)) {
     throw new LocalAgentError("invalid_response");
   }
   if (value.status !== "noerror" && value.status !== "nodata" && value.status !== "nxdomain") {
     throw new LocalAgentError("invalid_response");
   }
-  if (!DNS_TYPES.has(value.type) || value.records.length > 64) {
+  if (!DNS_TYPES.has(value.type) || dnsRecordListTooLong(value.records.length)) {
     throw new LocalAgentError("invalid_response");
   }
   const records = value.records.map((item): DnsRecord => {

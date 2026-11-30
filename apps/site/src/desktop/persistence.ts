@@ -446,6 +446,14 @@ export function openWindowGroupIdKept(id: string): boolean {
   return id.length >= 1 && id.length <= OPEN_WINDOW_GROUP_ID_MAX && !/[^A-Za-z0-9_-]/.test(id);
 }
 
+/** Smallest tool instance kept on an open window. Exactly 1 stays. Zero falls back to 1. */
+export const OPEN_WINDOW_INSTANCE_MIN = 1;
+
+/** A positive integer instance stays. Zero, a negative, a fraction, and a missing value become 1. */
+export function openWindowInstance(value: unknown): number {
+  return typeof value === "number" && Number.isInteger(value) && value >= OPEN_WINDOW_INSTANCE_MIN ? value : OPEN_WINDOW_INSTANCE_MIN;
+}
+
 function readWindow(value: unknown, slugs: ReadonlySet<string>, categories: ReadonlySet<string>): DeskWindow | null {
   if (!isRecord(value) || typeof value.id !== "string" || !value.id) return null;
   if (value.kind !== "tool" && value.kind !== "folder") return null;
@@ -458,7 +466,7 @@ function readWindow(value: unknown, slugs: ReadonlySet<string>, categories: Read
   const dockValues: readonly string[] = ["left", "right", "top-left", "top-right", "bottom-left", "bottom-right"];
   const dock = typeof value.dock === "string" && dockValues.includes(value.dock) ? (value.dock as DeskWindow["dock"]) : undefined;
   const previous = readBounds(value.previousBounds) ?? undefined;
-  const instance = Number.isInteger(value.instance) && (value.instance as number) > 0 ? (value.instance as number) : 1;
+  const instance = openWindowInstance(value.instance);
   const modeBefore = value.modeBeforeMinimize === "maximized" ? "maximized" : value.modeBeforeMinimize === "normal" ? "normal" : undefined;
   return {
     id: value.id,

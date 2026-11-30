@@ -405,7 +405,7 @@ export async function readZipDirectory(size: number, read: ReadRange): Promise<Z
   const comment = decodeZipName(tail.subarray(at + 22, at + 22 + u16(tail, at + 20)), false);
   let zip64 = false;
   let recordEnd = eocdOffset;
-  if ((count === 0xffff || dirSize === 0xffffffff || dirOffset === 0xffffffff) && at >= 20 && u32(tail, at - 20) === 0x07064b50) {
+  if ((zipReadCountSentinel(count) || dirSize === 0xffffffff || dirOffset === 0xffffffff) && at >= 20 && u32(tail, at - 20) === 0x07064b50) {
     const recordOffset = u64(tail, at - 12);
     const record = await read(recordOffset, 56);
     if (record.length < 56 || u32(record, 0) !== 0x06064b50) throw new ArchiveError("corrupt", "Bad ZIP64 end record");
@@ -477,7 +477,7 @@ export async function readZipDirectory(size: number, read: ReadRange): Promise<Z
     }));
     pos = end;
   }
-  if (entries.length !== count && count !== 0xffff) {
+  if (entries.length !== count && !zipReadCountSentinel(count)) {
     throw new ArchiveError("corrupt", `The central directory lists ${entries.length} of ${count} entries`);
   }
   markZipOverlaps(entries, dirStart);
@@ -809,6 +809,15 @@ export const ZIP_ENTRY_COUNT_SENTINEL = 0xffff;
 /** True when an entry count no longer fits in the classic end record. Exactly 65535 overflows. */
 export function zipEntryCountOverflows(count: number): boolean {
   return count >= ZIP_ENTRY_COUNT_SENTINEL;
+}
+
+/**
+ * Classic end-record count that points at a ZIP64 record when one is read back.
+ * Exactly 65535 is the sentinel. One less is a real count. A fraction is not the sentinel.
+ * This is the value read from the end record, not the writer rule that starts ZIP64 at 65535.
+ */
+export function zipReadCountSentinel(count: number): boolean {
+  return count === ZIP_ENTRY_COUNT_SENTINEL;
 }
 
 /**

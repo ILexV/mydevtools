@@ -1427,12 +1427,25 @@ export function tlsInspectPortTooSmall(port: number): boolean {
   return port < TLS_PORT_MIN;
 }
 
+/**
+ * Largest TLS inspect port the page will render.
+ * Exactly 65535 stays. One more is too large.
+ * Zero and a negative port are not too large for this check. A port below 1 is refused separately.
+ * A fraction past the cap is too large. A TCP connect port is a separate check.
+ */
+export const TLS_PORT_MAX = 65535;
+
+/** True when a TLS inspect port is past 65535. Exactly 65535 still fits. */
+export function tlsInspectPortTooLarge(port: number): boolean {
+  return port > TLS_PORT_MAX;
+}
+
 /** Rejects a TLS result the page cannot render. A chain is present only after a handshake. Exactly 16 certificates stay. */
 export function parseTlsInspect(value: unknown): TlsInspectResult {
   if (!isObject(value) || typeof value.host !== "string" || typeof value.address !== "string") {
     throw new LocalAgentError("invalid_response");
   }
-  if (typeof value.port !== "number" || !Number.isInteger(value.port) || tlsInspectPortTooSmall(value.port) || value.port > 65535) {
+  if (typeof value.port !== "number" || !Number.isInteger(value.port) || tlsInspectPortTooSmall(value.port) || tlsInspectPortTooLarge(value.port)) {
     throw new LocalAgentError("invalid_response");
   }
   if (typeof value.status !== "string" || !TLS_STATUSES.has(value.status)) {

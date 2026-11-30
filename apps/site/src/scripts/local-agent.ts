@@ -1134,7 +1134,7 @@ export class LocalAgentClient {
     this.#persisted = false;
     const stored = this.#readStoredSession();
     if (!stored) return false;
-    if (stored.token === rejected || Date.parse(stored.expiresAt) <= Date.now()) {
+    if (stored.token === rejected || agentSessionExpired(Date.parse(stored.expiresAt), Date.now())) {
       this.#removeStoredSession();
       this.#info = null;
       return false;

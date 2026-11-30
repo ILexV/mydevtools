@@ -310,7 +310,7 @@ export function initEncodingTool(config: EncodingToolConfig): void {
 
   /** Pre-check an optional size cap; shows the localized limit error. */
   function tooLarge(limit: number | undefined, template: string | undefined, size: number): boolean {
-    if (!encodingInputTooLarge(size, limit) || !template) return false;
+    if (!limit || !encodingInputTooLarge(size, limit) || !template) return false;
     setOutput("");
     setStats(null);
     setLastDownload(null);

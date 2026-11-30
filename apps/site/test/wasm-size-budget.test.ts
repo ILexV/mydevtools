@@ -18,6 +18,7 @@ test("built wasm payloads stay under the release size ceilings", (t) => {
     const wasm = readdirSync(path.join(root, domain)).find((name) => name.endsWith("_bg.wasm"));
     assert.ok(wasm, domain);
     const bytes = statSync(path.join(root, domain, wasm)).size;
-    assert.ok(bytes > 0 && bytes <= WASM_MODULE_BYTES[domain], `${domain} is ${bytes} bytes, ceiling ${WASM_MODULE_BYTES[domain]}`);
+    const ceiling = WASM_MODULE_BYTES[domain as keyof typeof WASM_MODULE_BYTES];
+    assert.ok(bytes > 0 && bytes <= ceiling, `${domain} is ${bytes} bytes, ceiling ${ceiling}`);
   }
 });

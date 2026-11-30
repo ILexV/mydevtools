@@ -297,7 +297,7 @@ test("discovered JSON column names of exactly 16 KiB are kept and one more name 
   const columns: Record<string, number> = {};
   for (let index = 0; index < names; index++) {
     const prefix = String(index).padStart(2, "0");
-    const key = index === names - 1
+    const key: string = index === names - 1
       ? `${prefix}${"x".repeat(JSON_EXPLORER_LIMITS.detectedColumnNameChars - 4)}☃`
       : `${prefix}${"x".repeat(JSON_EXPLORER_LIMITS.detectedColumnNameChars - 3)}`;
     assert.equal(key.length, JSON_EXPLORER_LIMITS.detectedColumnNameChars - 1);

@@ -188,9 +188,12 @@ export function parsePrefs(
   const preset = typeof parsed.preset === "string" && PRESET_IDS.has(parsed.preset) ? (parsed.preset as WallpaperPresetId) : fallback.preset;
   const fit = parsed.fit === "contain" ? "contain" : "cover";
   const dim = finite(parsed.dim) ? Math.max(0, Math.min(60, Math.round(parsed.dim))) : 0;
-  const shortcuts = Array.isArray(parsed.shortcuts)
-    ? parsed.shortcuts.filter((id): id is string => typeof id === "string" && knownShortcut(id, slugs, categories, folderIds)).slice(0, 256)
-    : fallback.shortcuts;
+  const shortcutIds = Array.isArray(parsed.shortcuts)
+    ? parsed.shortcuts.filter((id): id is string => typeof id === "string" && knownShortcut(id, slugs, categories, folderIds))
+    : null;
+  const shortcuts = shortcutIds === null
+    ? fallback.shortcuts
+    : shortcutIds.slice(0, deskShortcutCount(shortcutIds.length));
   const addedCategoryShortcuts = [...categories].filter((id) => !seenCategories.has(id)).map((id) => `cat:${id}`);
   const uniqueShortcuts = [...new Set([...shortcuts, ...addedCategoryShortcuts])];
   const positions: ShortcutPositions = {};
@@ -225,6 +228,17 @@ export function parsePrefs(
     focusMode: parsed.focusMode === true,
     startersDismissed: parsed.startersDismissed === true,
   };
+}
+
+/**
+ * Saved desk shortcuts, before duplicates collapse and before new categories are appended.
+ * Exactly 256 are kept. One more is left out. Repeated copies count toward this cap.
+ */
+export const DESK_SHORTCUT_LIMIT = 256;
+
+/** How many saved shortcuts are kept before duplicates collapse. Exactly 256 stay. One more is cut back to 256. */
+export function deskShortcutCount(count: number): number {
+  return Math.min(count, DESK_SHORTCUT_LIMIT);
 }
 
 /** Pinned desk shortcuts. Exactly 64 are kept. The next shortcut is left out. */

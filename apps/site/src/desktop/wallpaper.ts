@@ -55,7 +55,7 @@ export const WALLPAPER_FITTED_MIN = 1;
 /**
  * Fitted wallpaper side after scaling.
  * Exactly 1 stays. A value that rounds below 1 becomes 1. 1.5 rounds to 2.
- * Width uses this check. Height stays a separate check.
+ * Width and height each use this check.
  */
 export function wallpaperFittedSide(side: number): number {
   return Math.max(WALLPAPER_FITTED_MIN, Math.round(side));
@@ -70,7 +70,7 @@ export function fittedSize(width: number, height: number, maxLong = WALLPAPER_MA
   if (wallpaperShortSideTooLarge(short, maxShort)) scale = Math.min(scale, maxShort / short);
   return {
     width: wallpaperFittedSide(width * scale),
-    height: Math.max(1, Math.round(height * scale)),
+    height: wallpaperFittedSide(height * scale),
   };
 }
 

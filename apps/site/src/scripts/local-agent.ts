@@ -1075,24 +1075,12 @@ export class LocalAgentClient {
     if (raw === null) return null;
 
     try {
-      const value: unknown = JSON.parse(raw);
-      if (
-        !isObject(value)
-        || value.v !== SESSION_STORAGE_VERSION
-        || typeof value.token !== "string"
-        || !/^[A-Za-z0-9_-]{43}$/.test(value.token)
-        || typeof value.expiresAt !== "string"
-        || !Number.isFinite(Date.parse(value.expiresAt))
-      ) {
+      const session = parseStoredAgentSession(JSON.parse(raw));
+      if (!session) {
         this.#removeStoredSession();
         return null;
       }
-      return {
-        v: SESSION_STORAGE_VERSION,
-        token: value.token,
-        expiresAt: value.expiresAt,
-        capabilities: normalizeCapabilities(value.capabilities, !Object.hasOwn(value, "capabilities")),
-      };
+      return session;
     } catch {
       this.#removeStoredSession();
       return null;
@@ -1157,6 +1145,43 @@ export class LocalAgentClient {
     this.#persisted = true;
     return true;
   }
+}
+
+/**
+ * Saved agent session token length.
+ * Exactly 43 characters stay. One shorter and one longer are refused.
+ * A fraction is refused. Zero is refused. The allowed alphabet is a separate check.
+ * A pairing response uses the same length and stays a separate check.
+ */
+export const AGENT_SESSION_TOKEN_LENGTH = 43;
+
+/** True when a saved session token is not exactly 43 characters. Exactly 43 still fits. */
+export function agentSessionTokenWrongLength(length: number): boolean {
+  return length !== AGENT_SESSION_TOKEN_LENGTH;
+}
+
+/**
+ * Saved agent session record. A token of exactly 43 letters, digits, "_" or "-" stays.
+ * One shorter and one longer are dropped. The vault and the network are not used.
+ */
+export function parseStoredAgentSession(value: unknown): StoredSession | null {
+  if (
+    !isObject(value)
+    || value.v !== SESSION_STORAGE_VERSION
+    || typeof value.token !== "string"
+    || agentSessionTokenWrongLength(value.token.length)
+    || !/^[A-Za-z0-9_-]+$/.test(value.token)
+    || typeof value.expiresAt !== "string"
+    || !Number.isFinite(Date.parse(value.expiresAt))
+  ) {
+    return null;
+  }
+  return {
+    v: SESSION_STORAGE_VERSION,
+    token: value.token,
+    expiresAt: value.expiresAt,
+    capabilities: normalizeCapabilities(value.capabilities, !Object.hasOwn(value, "capabilities")),
+  };
 }
 
 /**

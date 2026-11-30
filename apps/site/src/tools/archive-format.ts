@@ -452,7 +452,7 @@ export async function readZipDirectory(size: number, read: ReadRange): Promise<Z
         let f = 0;
         if (zipReadExtraUncompressedSentinel(usize) && f + 8 <= data.length) { usize = u64(data, f); f += 8; }
         if (zipReadExtraCompressedSentinel(csize) && f + 8 <= data.length) { csize = u64(data, f); f += 8; }
-        if (offset === 0xffffffff && f + 8 <= data.length) { offset = u64(data, f); f += 8; }
+        if (zipReadExtraLocalOffsetSentinel(offset) && f + 8 <= data.length) { offset = u64(data, f); f += 8; }
       } else if (id === 0x5455 && data.length >= 5 && (data[0] & 1)) {
         mtime = u32(data, 1) * 1000;
       } else if (id === 0x7075 && data.length >= 5 && data[0] === 1) {
@@ -856,6 +856,16 @@ export function zipReadExtraUncompressedSentinel(size: number): boolean {
  */
 export function zipReadExtraCompressedSentinel(size: number): boolean {
   return size === ZIP32_FIELD_SENTINEL;
+}
+
+/**
+ * Local-header offset in a ZIP central-directory entry that continues in the ZIP64 extra field.
+ * Exactly 0xffffffff is the sentinel. One less is a real 32-bit offset.
+ * A fraction is not the sentinel. Eight following extra bytes are required at the call site.
+ * Uncompressed size and compressed size are separate checks. The end-record directory offset is a separate check.
+ */
+export function zipReadExtraLocalOffsetSentinel(offset: number): boolean {
+  return offset === ZIP32_FIELD_SENTINEL;
 }
 
 /**

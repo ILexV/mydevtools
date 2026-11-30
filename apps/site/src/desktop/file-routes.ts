@@ -45,6 +45,17 @@ export const FILE_ROUTES: readonly FileRoute[] = [
 /** Tools that take any file: checksums, signatures, raw bytes, encryption. */
 export const ANY_FILE_SLUGS: readonly string[] = ["hash-calculator", "file-signature", "hex-viewer", "aead-file", "base64-encoder"];
 
+/**
+ * Tools listed in the desk Open with menu.
+ * Exactly 8 are kept. One more is left off the menu.
+ */
+export const OPEN_WITH_LIMIT = 8;
+
+/** How many tools the Open with menu shows. Exactly 8 are kept. One more is cut back to 8. */
+export function openWithVisibleCount(count: number): number {
+  return Math.min(count, OPEN_WITH_LIMIT);
+}
+
 export function fileExtension(name: string): string {
   const dot = name.lastIndexOf(".");
   return dot > 0 ? name.slice(dot).toLowerCase() : "";

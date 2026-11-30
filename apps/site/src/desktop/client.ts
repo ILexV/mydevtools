@@ -28,7 +28,7 @@ import { arrangeShortcuts, cellSize, moveShortcut, packedPositions, stripColumns
 import { cycleWindow, isEditableTarget, isMacPlatform, shellCommand, type ShellCommand } from "./shell-keys.ts";
 import { linkDelivery, parseFrameMessage, transferDelivery, type FrameMessage, type TransferDelivery } from "./frame-bridge.ts";
 import { deliverFiles } from "./file-delivery.ts";
-import { toolsForFiles } from "./file-routes.ts";
+import { openWithVisibleCount, toolsForFiles } from "./file-routes.ts";
 import { takeLaunchFiles } from "./launch-store.ts";
 import { addLink, dropWindows, incoming, linkProblem, outgoing, type WindowLink } from "./links.ts";
 import { STRUCTURED_TARGETS, TARGETS, TEXT_TARGETS, canReceive, isTransferMediaType, resultTargets } from "@/scripts/transfer-specs";
@@ -100,9 +100,6 @@ const WIDGET_META: Record<WidgetId, { label: string; icon: string; empty: string
   recent: { label: "Recent", icon: "history", empty: "NoRecent" },
   clipboard: { label: "Clipboard", icon: "clipboard", empty: "ClipboardEmpty" },
 };
-
-/** "Open with" lists at most this many tools. */
-const OPEN_WITH_LIMIT = 8;
 
 interface Clip {
   text: string;
@@ -3474,7 +3471,8 @@ export function bootDesktop(): void {
   }
 
   function showOpenWith(files: File[], x: number, y: number): void {
-    const choices = toolsForFiles(files, slugs).slice(0, OPEN_WITH_LIMIT);
+    const matches = toolsForFiles(files, slugs);
+    const choices = matches.slice(0, openWithVisibleCount(matches.length));
     const heading = files.length === 1 ? fill("OpenFileWith", { name: files[0]!.name }) : fill("OpenFilesWith", { count: files.length });
     const items: MenuEntry[] = [{ kind: "label", label: heading }];
     for (const slug of choices) items.push({ kind: "item", label: toolInfo(slug).label, run: () => openFilesIn(slug, files) });

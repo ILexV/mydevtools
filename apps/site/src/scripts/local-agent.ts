@@ -829,7 +829,7 @@ export class LocalAgentClient {
    * The agent does not follow a referral to another server.
    */
   async lookupWhois(request: WhoisLookupRequest, signal?: AbortSignal): Promise<WhoisLookupResult> {
-    return asWhoisLookup(await this.#authorized<unknown>("/v1/whois/lookup", {
+    return parseWhoisLookup(await this.#authorized<unknown>("/v1/whois/lookup", {
       method: "POST",
       signal,
       headers: { "Content-Type": "application/json" },
@@ -1231,8 +1231,21 @@ export function parseDnsLookup(value: unknown): DnsLookupResult {
 
 const WHOIS_STATUSES = new Set(["ok", "refused", "timeout", "unreachable"]);
 
-/** Rejects a WHOIS body the page cannot render. The port is always 43. */
-function asWhoisLookup(value: unknown): WhoisLookupResult {
+/**
+ * WHOIS answer text the page will render.
+ * Exactly 64 KiB stays. One extra character is too long.
+ * The count is JavaScript string length. A snowman counts as one. An emoji counts as two.
+ * Zero and a negative length are not too long. A fraction past the cap is too long.
+ */
+export const WHOIS_TEXT_MAX_CHARS = 64 * 1024;
+
+/** True when WHOIS answer text is past 64 KiB. Exactly 64 KiB still fits. */
+export function whoisTextTooLong(length: number): boolean {
+  return length > WHOIS_TEXT_MAX_CHARS;
+}
+
+/** Rejects a WHOIS body the page cannot render. The port is always 43. Exactly 64 KiB of text stays. */
+export function parseWhoisLookup(value: unknown): WhoisLookupResult {
   if (!isObject(value) || typeof value.query !== "string" || value.query.length === 0) {
     throw new LocalAgentError("invalid_response");
   }
@@ -1251,7 +1264,7 @@ function asWhoisLookup(value: unknown): WhoisLookupResult {
   if (value.status !== "ok" && (value.text !== "" || value.truncated)) {
     throw new LocalAgentError("invalid_response");
   }
-  if (value.text.length > 64 * 1024) throw new LocalAgentError("invalid_response");
+  if (whoisTextTooLong(value.text.length)) throw new LocalAgentError("invalid_response");
   return {
     query: value.query,
     server: value.server,

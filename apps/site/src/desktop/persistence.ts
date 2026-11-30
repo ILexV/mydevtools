@@ -145,6 +145,14 @@ export function serializeWindowBounds(bounds: Readonly<Record<string, Bounds>>):
   return JSON.stringify({ v: 1, bounds: saved });
 }
 
+/** Wallpaper dim percent. Exactly 0 and exactly 60 stay. One step outside is clamped back. */
+export const DESK_DIM_MAX = 60;
+
+/** Wallpaper dim after rounding. Exactly 0 and 60 stay. 61 becomes 60. A negative becomes 0. A fraction is rounded first. */
+export function clampDeskDim(value: number): number {
+  return Math.max(0, Math.min(DESK_DIM_MAX, Math.round(value)));
+}
+
 /** Shortcut grid coordinate. Exactly 0 and exactly 255 are kept. One step outside is dropped. */
 export const DESK_CELL_MAX = 255;
 
@@ -195,7 +203,7 @@ export function parsePrefs(
   const folderIds = new Set(folders.map((folder) => folder.id));
   const preset = typeof parsed.preset === "string" && PRESET_IDS.has(parsed.preset) ? (parsed.preset as WallpaperPresetId) : fallback.preset;
   const fit = parsed.fit === "contain" ? "contain" : "cover";
-  const dim = finite(parsed.dim) ? Math.max(0, Math.min(60, Math.round(parsed.dim))) : 0;
+  const dim = finite(parsed.dim) ? clampDeskDim(parsed.dim) : 0;
   const shortcutIds = Array.isArray(parsed.shortcuts)
     ? parsed.shortcuts.filter((id): id is string => typeof id === "string" && knownShortcut(id, slugs, categories, folderIds))
     : null;

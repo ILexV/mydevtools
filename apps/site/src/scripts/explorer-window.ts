@@ -19,6 +19,16 @@ export function explorerTrackCompressed(rowCount: number): boolean {
   return rowCount * EXPLORER_ROW_HEIGHT > EXPLORER_MAX_TRACK_HEIGHT;
 }
 
+/**
+ * CSS track height for a virtual table.
+ * Exactly 8_000_000 px stays. One more row stays clamped at that cap.
+ * A shorter table keeps its own height, including a fraction. Zero stays zero. A negative count stays negative.
+ * Compressed scrolling is a separate check.
+ */
+export function explorerTrackHeight(rowCount: number): number {
+  return Math.min(rowCount * EXPLORER_ROW_HEIGHT, EXPLORER_MAX_TRACK_HEIGHT);
+}
+
 const OVERSCAN = 5;
 
 export function explorerWindow(
@@ -30,7 +40,7 @@ export function explorerWindow(
   const height = Math.max(EXPLORER_ROW_HEIGHT, viewportHeight);
   const visible = Math.ceil(height / EXPLORER_ROW_HEIGHT);
   const count = Math.min(rowCount, visible + OVERSCAN * 2);
-  const trackHeight = Math.min(rowCount * EXPLORER_ROW_HEIGHT, EXPLORER_MAX_TRACK_HEIGHT);
+  const trackHeight = explorerTrackHeight(rowCount);
   const maxScroll = Math.max(0, trackHeight - height);
   const top = Math.max(0, Math.min(scrollTop, maxScroll));
   const maxAnchor = Math.max(0, rowCount - visible);
@@ -49,7 +59,7 @@ export function explorerWindow(
 export function explorerScrollTop(rowCount: number, viewportHeight: number, row: number): number {
   const height = Math.max(EXPLORER_ROW_HEIGHT, viewportHeight);
   const visible = Math.ceil(height / EXPLORER_ROW_HEIGHT);
-  const trackHeight = Math.min(rowCount * EXPLORER_ROW_HEIGHT, EXPLORER_MAX_TRACK_HEIGHT);
+  const trackHeight = explorerTrackHeight(rowCount);
   const maxScroll = Math.max(0, trackHeight - height);
   const maxAnchor = Math.max(0, rowCount - visible);
   const anchor = Math.max(0, Math.min(row, maxAnchor));

@@ -1114,7 +1114,7 @@ export class LocalAgentClient {
   }
 
   #clearIfExpired(): void {
-    if (this.#token !== null && this.#expiresAt !== null && Date.parse(this.#expiresAt) <= Date.now()) {
+    if (this.#token !== null && this.#expiresAt !== null && agentSessionExpired(Date.parse(this.#expiresAt), Date.now())) {
       this.#replaceRejected(this.#token);
     }
   }

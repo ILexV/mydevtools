@@ -46,6 +46,7 @@ import {
   moveWidget,
   shiftWidget,
   clipboardTextRejected,
+  deskClipCount,
   isWidgetId,
   workspaceListFull,
   type SavedWorkspace,
@@ -100,8 +101,6 @@ const WIDGET_META: Record<WidgetId, { label: string; icon: string; empty: string
   clipboard: { label: "Clipboard", icon: "clipboard", empty: "ClipboardEmpty" },
 };
 
-/** Desk clipboard: newest first, kept only in this tab's memory. */
-const CLIP_LIMIT = 20;
 /** "Open with" lists at most this many tools. */
 const OPEN_WITH_LIMIT = 8;
 
@@ -3314,7 +3313,7 @@ export function bootDesktop(): void {
     if (existing === 0) return;
     if (existing > 0) clips.splice(existing, 1);
     clips.unshift({ text: value, slug });
-    clips.length = Math.min(clips.length, CLIP_LIMIT);
+    clips.length = deskClipCount(clips.length);
     if (prefs.widgets.includes("clipboard")) renderWidgets();
   }
 

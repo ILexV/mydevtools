@@ -41,6 +41,18 @@ export function clipboardTextRejected(text: string): boolean {
   return !text.trim() || text.length > CLIP_MAX_CHARS;
 }
 
+/**
+ * Copies kept on the desk clipboard, newest first.
+ * Exactly 20 stay. One more is clamped back to 20.
+ * This is not the 1_000_000 character cap on one copy.
+ */
+export const DESK_CLIP_LIMIT = 20;
+
+/** How many clipboard copies stay. Exactly 20 stay. One more is clamped back to 20. A fraction is kept. A negative count stays negative. */
+export function deskClipCount(count: number): number {
+  return Math.min(count, DESK_CLIP_LIMIT);
+}
+
 export interface WorkspaceWindow {
   slug: string;
   /** Shares of the stage: x and y from the top-left, each edge inside 0–1. */

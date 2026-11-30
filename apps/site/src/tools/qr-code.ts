@@ -108,6 +108,15 @@ export function relativeLuminance(hex: string): number | null {
 /** Contrast ratio below which the QR colour pair gets a scanning-reliability warning. */
 export const QR_MIN_CONTRAST = 4.5;
 
+/**
+ * QR contrast below the scanning hint.
+ * Exactly 4.5 still fits. A smaller ratio is too low.
+ * Inverted luminance is a separate check and is decided first.
+ */
+export function qrContrastTooLow(ratio: number): boolean {
+  return ratio < QR_MIN_CONTRAST;
+}
+
 /** "ok" | "low" (ratio < 4.5:1) | "inverted" (modules as light as or lighter than the background). */
 export type QrContrastLevel = "ok" | "low" | "inverted";
 
@@ -131,7 +140,7 @@ export function assessQrContrast(fg: string, bg: string): QrContrast | null {
   if (lf === null || lb === null) return null;
   const ratio = (Math.max(lf, lb) + 0.05) / (Math.min(lf, lb) + 0.05);
   const display = Math.floor(ratio * 10 + 1e-9) / 10;
-  const level: QrContrastLevel = lf >= lb ? "inverted" : ratio < QR_MIN_CONTRAST ? "low" : "ok";
+  const level: QrContrastLevel = lf >= lb ? "inverted" : qrContrastTooLow(ratio) ? "low" : "ok";
   return { ratio, display, level };
 }
 

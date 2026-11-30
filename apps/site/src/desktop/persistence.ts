@@ -373,10 +373,18 @@ function readWorkspaces(value: unknown, slugs: ReadonlySet<string>): SavedWorksp
   return result;
 }
 
+/** Saved layout window side, as a fraction of the desk. Exactly 1 stays. A larger side is refused. */
+export const LAYOUT_FRACTION_SIDE = 1;
+
+/** True when a saved window side is larger than the desk. Exactly 1 stays. Zero is not too large. */
+export function layoutFractionSideTooLarge(side: number): boolean {
+  return side > LAYOUT_FRACTION_SIDE;
+}
+
 function readFractionBounds(value: unknown): Bounds | null {
   const bounds = readBounds(value);
   if (!bounds) return null;
-  if (bounds.x < 0 || bounds.y < 0 || bounds.width > 1 || bounds.height > 1) return null;
+  if (bounds.x < 0 || bounds.y < 0 || layoutFractionSideTooLarge(bounds.width) || layoutFractionSideTooLarge(bounds.height)) return null;
   if (bounds.x > 1 || bounds.y > 1) return null;
   if (bounds.x + bounds.width > 1.001 || bounds.y + bounds.height > 1.001) return null;
   return bounds;

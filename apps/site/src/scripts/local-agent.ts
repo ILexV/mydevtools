@@ -1238,6 +1238,16 @@ export function dnsTtlNonFinite(ttl: number): boolean {
   return !Number.isFinite(ttl);
 }
 
+/**
+ * DNS MX preference the answer table will render.
+ * The largest finite value stays. Infinity and NaN are refused.
+ * A negative finite preference stays. Zero stays. A missing preference stays empty.
+ * The record TTL is a separate check.
+ */
+export function dnsPreferenceNonFinite(preference: number): boolean {
+  return !Number.isFinite(preference);
+}
+
 /** Rejects a DNS body the answer table cannot render. Exactly 64 records are accepted. One more is refused. */
 export function parseDnsLookup(value: unknown): DnsLookupResult {
   if (!isObject(value) || typeof value.name !== "string" || typeof value.type !== "string" || !Array.isArray(value.records)) {
@@ -1258,7 +1268,7 @@ export function parseDnsLookup(value: unknown): DnsLookupResult {
     }
     const preference = item.preference === null || item.preference === undefined
       ? null
-      : typeof item.preference === "number" && Number.isFinite(item.preference)
+      : typeof item.preference === "number" && !dnsPreferenceNonFinite(item.preference)
         ? item.preference
         : null;
     if (item.preference !== null && item.preference !== undefined && preference === null) {

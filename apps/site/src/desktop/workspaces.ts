@@ -68,7 +68,11 @@ export interface SavedWorkspace {
   windows: WorkspaceWindow[];
 }
 
-const WORKSPACE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/**
+ * Saved layout id. Exactly 1 and exactly 64 characters are kept.
+ * The characters are letters, digits, "_" and "-". One more character is refused.
+ */
+export const WORKSPACE_ID_MAX = 64;
 
 /**
  * Ready-made desk scenarios (starter layouts) shipped with the site: a task such as
@@ -141,8 +145,9 @@ export function captureWorkspace(windows: readonly DeskWindow[], desk: DeskSize)
   return result;
 }
 
+/** True for a layout id of 1 to 64 letters, digits, "_" or "-". Empty and one character past 64 are refused. */
 export function isWorkspaceId(value: string): boolean {
-  return WORKSPACE_ID.test(value);
+  return value.length >= 1 && value.length <= WORKSPACE_ID_MAX && !/[^A-Za-z0-9_-]/.test(value);
 }
 
 /**

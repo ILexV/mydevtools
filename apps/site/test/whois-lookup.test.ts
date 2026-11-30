@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatWhoisText, parseWhoisLookupSettings, whoisReferral } from "../src/tools/whois-lookup.ts";
+import { formatWhoisText, isWhoisTimeout, parseWhoisLookupSettings, WHOIS_TIMEOUT_MAX, WHOIS_TIMEOUT_MIN, whoisReferral } from "../src/tools/whois-lookup.ts";
 import type { WhoisLookupResult } from "../src/scripts/local-agent.ts";
 
 test("parseWhoisLookupSettings keeps only an in-range timeout", () => {
@@ -15,6 +15,18 @@ test("parseWhoisLookupSettings keeps only an in-range timeout", () => {
   assert.deepEqual(parseWhoisLookupSettings({ timeoutMs: 199 }), { v: 1, timeoutMs: 5000 });
   assert.deepEqual(parseWhoisLookupSettings({ timeoutMs: 10_001 }), { v: 1, timeoutMs: 5000 });
   assert.deepEqual(parseWhoisLookupSettings({ timeoutMs: 5000.5 }), { v: 1, timeoutMs: 5000 });
+});
+
+test("a WHOIS timeout of exactly 200 ms or exactly 10000 ms is kept", () => {
+  assert.equal(WHOIS_TIMEOUT_MIN, 200);
+  assert.equal(WHOIS_TIMEOUT_MAX, 10_000);
+  assert.equal(isWhoisTimeout(200), true);
+  assert.equal(isWhoisTimeout(199), false);
+  assert.equal(isWhoisTimeout(10_000), true);
+  assert.equal(isWhoisTimeout(10_001), false);
+  assert.equal(isWhoisTimeout(5000.5), false);
+  assert.deepEqual(parseWhoisLookupSettings({ timeoutMs: 200 }), { v: 1, timeoutMs: 200 });
+  assert.deepEqual(parseWhoisLookupSettings({ timeoutMs: 10_000 }), { v: 1, timeoutMs: 10_000 });
 });
 
 test("formatWhoisText is the query line and then the reply", () => {

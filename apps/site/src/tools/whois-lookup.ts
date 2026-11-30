@@ -26,6 +26,7 @@ export function parseWhoisLookupSettings(value: unknown): WhoisLookupSettings {
   return { v: 1, timeoutMs };
 }
 
+/** True for an integer timeout from 200 ms through 10000 ms. Exactly those ends are kept. One millisecond outside is not. */
 export function isWhoisTimeout(value: unknown): value is number {
   return typeof value === "number"
     && Number.isInteger(value)

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TlsInspectResult } from "../src/scripts/local-agent.ts";
-import { formatTlsText, parseTlsInspectSettings } from "../src/tools/tls-inspect.ts";
+import { formatTlsText, isTlsTimeout, parseTlsInspectSettings, TLS_TIMEOUT_MAX, TLS_TIMEOUT_MIN } from "../src/tools/tls-inspect.ts";
 
 test("parseTlsInspectSettings keeps only an in-range timeout", () => {
   assert.deepEqual(parseTlsInspectSettings(null), { v: 1, timeoutMs: 5000 });
@@ -12,6 +12,18 @@ test("parseTlsInspectSettings keeps only an in-range timeout", () => {
   assert.deepEqual(parseTlsInspectSettings({ timeoutMs: 199 }), { v: 1, timeoutMs: 5000 });
   assert.deepEqual(parseTlsInspectSettings({ timeoutMs: 10_001 }), { v: 1, timeoutMs: 5000 });
   assert.deepEqual(parseTlsInspectSettings({ timeoutMs: 5000.5 }), { v: 1, timeoutMs: 5000 });
+});
+
+test("a TLS inspect timeout of exactly 200 ms or exactly 10000 ms is kept", () => {
+  assert.equal(TLS_TIMEOUT_MIN, 200);
+  assert.equal(TLS_TIMEOUT_MAX, 10_000);
+  assert.equal(isTlsTimeout(200), true);
+  assert.equal(isTlsTimeout(199), false);
+  assert.equal(isTlsTimeout(10_000), true);
+  assert.equal(isTlsTimeout(10_001), false);
+  assert.equal(isTlsTimeout(5000.5), false);
+  assert.deepEqual(parseTlsInspectSettings({ timeoutMs: 200, host: "example.com", certificates: [] }), { v: 1, timeoutMs: 200 });
+  assert.deepEqual(parseTlsInspectSettings({ timeoutMs: 10_000, port: 443 }), { v: 1, timeoutMs: 10_000 });
 });
 
 test("formatTlsText lists the handshake and each certificate", () => {

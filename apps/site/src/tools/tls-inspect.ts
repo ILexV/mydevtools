@@ -26,6 +26,7 @@ export function parseTlsInspectSettings(value: unknown): TlsInspectSettings {
   return { v: 1, timeoutMs };
 }
 
+/** True for an integer timeout from 200 ms through 10000 ms. Exactly those ends are kept. One millisecond outside is not. */
 export function isTlsTimeout(value: unknown): value is number {
   return typeof value === "number"
     && Number.isInteger(value)

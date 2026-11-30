@@ -381,11 +381,19 @@ export function layoutFractionSideTooLarge(side: number): boolean {
   return side > LAYOUT_FRACTION_SIDE;
 }
 
+/** Saved layout window origin, as a fraction of the desk. Exactly 1 stays. A larger origin is refused. */
+export const LAYOUT_FRACTION_ORIGIN = 1;
+
+/** True when a saved window origin is past the far edge. Exactly 1 stays. A negative origin is not too large. */
+export function layoutFractionOriginTooLarge(origin: number): boolean {
+  return origin > LAYOUT_FRACTION_ORIGIN;
+}
+
 function readFractionBounds(value: unknown): Bounds | null {
   const bounds = readBounds(value);
   if (!bounds) return null;
   if (bounds.x < 0 || bounds.y < 0 || layoutFractionSideTooLarge(bounds.width) || layoutFractionSideTooLarge(bounds.height)) return null;
-  if (bounds.x > 1 || bounds.y > 1) return null;
+  if (layoutFractionOriginTooLarge(bounds.x) || layoutFractionOriginTooLarge(bounds.y)) return null;
   if (bounds.x + bounds.width > 1.001 || bounds.y + bounds.height > 1.001) return null;
   return bounds;
 }

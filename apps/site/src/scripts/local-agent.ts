@@ -784,7 +784,7 @@ export class LocalAgentClient {
    * The socket is closed without sending data. A port range is not a request.
    */
   async connectTcp(request: TcpConnectRequest, signal?: AbortSignal): Promise<TcpConnectResult> {
-    return asTcpConnect(await this.#authorized<unknown>("/v1/tcp/connect", {
+    return parseTcpConnect(await this.#authorized<unknown>("/v1/tcp/connect", {
       method: "POST",
       signal,
       headers: { "Content-Type": "application/json" },
@@ -1512,12 +1512,25 @@ function asOptionalText(value: unknown): string | null {
 
 const TCP_STATUSES = new Set(["open", "refused", "timeout", "unreachable"]);
 
-/** Rejects a TCP result the page cannot render. */
-function asTcpConnect(value: unknown): TcpConnectResult {
+/**
+ * Smallest TCP connect port the page will render.
+ * Exactly 1 stays. Zero and a negative port are too small.
+ * A fraction below 1 is too small. A fraction above 1 is not too small for this check.
+ * The upper bound and a TLS inspect port are separate checks. A non-integer is refused separately.
+ */
+export const TCP_PORT_MIN = 1;
+
+/** True when a TCP connect port is below 1. Exactly 1 still fits. */
+export function tcpConnectPortTooSmall(port: number): boolean {
+  return port < TCP_PORT_MIN;
+}
+
+/** Rejects a TCP result the page cannot render. Exactly port 1 stays. */
+export function parseTcpConnect(value: unknown): TcpConnectResult {
   if (!isObject(value) || typeof value.host !== "string" || typeof value.address !== "string") {
     throw new LocalAgentError("invalid_response");
   }
-  if (typeof value.port !== "number" || !Number.isInteger(value.port) || value.port < 1 || value.port > 65535) {
+  if (typeof value.port !== "number" || !Number.isInteger(value.port) || tcpConnectPortTooSmall(value.port) || value.port > 65535) {
     throw new LocalAgentError("invalid_response");
   }
   if (typeof value.status !== "string" || !TCP_STATUSES.has(value.status)) {

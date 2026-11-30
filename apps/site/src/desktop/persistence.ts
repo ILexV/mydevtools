@@ -226,12 +226,20 @@ export function parsePrefs(
   };
 }
 
+/** Custom folders on the desk. Exactly 64 are kept. The next folder is left out. */
+export const DESK_FOLDER_LIMIT = 64;
+
+/** True when the desk already holds 64 folders. The next folder is left out. */
+export function deskFolderListFull(count: number): boolean {
+  return count >= DESK_FOLDER_LIMIT;
+}
+
 function readFolders(value: unknown, slugs: ReadonlySet<string>): CustomFolder[] {
   if (!Array.isArray(value)) return [];
   const folders: CustomFolder[] = [];
   const ids = new Set<string>();
   for (const candidate of value) {
-    if (folders.length >= 64) break;
+    if (deskFolderListFull(folders.length)) break;
     if (!isRecord(candidate)) continue;
     if (typeof candidate.id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(candidate.id) || ids.has(candidate.id)) continue;
     if (typeof candidate.name !== "string") continue;

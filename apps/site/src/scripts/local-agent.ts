@@ -1347,6 +1347,19 @@ export function asnNumberTooLarge(asn: number): boolean {
   return asn > ASN_NUMBER_MAX;
 }
 
+/**
+ * Smallest ASN number the page will render.
+ * Exactly 1 stays. Zero and a negative number are too small.
+ * A fraction below 1 is too small. A fraction above 1 is not too small for this check.
+ * The upper bound is a separate check. A non-integer is refused separately.
+ */
+export const ASN_NUMBER_MIN = 1;
+
+/** True when an ASN number is below 1. Exactly 1 still fits. */
+export function asnNumberTooSmall(asn: number): boolean {
+  return asn < ASN_NUMBER_MIN;
+}
+
 /** Rejects an ASN body the page cannot render. A miss has no prefix and no ASN. Exactly 128 query characters stay. */
 export function parseAsnLookup(value: unknown): AsnLookupResult {
   if (!isObject(value) || typeof value.query !== "string" || value.query.length === 0 || asnQueryTooLong(value.query.length)) {
@@ -1365,7 +1378,7 @@ export function parseAsnLookup(value: unknown): AsnLookupResult {
     ? value.prefix
     : undefined;
   if (prefix === undefined) throw new LocalAgentError("invalid_response");
-  const asn = value.asn === null ? null : typeof value.asn === "number" && Number.isInteger(value.asn) && value.asn >= 1 && !asnNumberTooLarge(value.asn)
+  const asn = value.asn === null ? null : typeof value.asn === "number" && Number.isInteger(value.asn) && !asnNumberTooSmall(value.asn) && !asnNumberTooLarge(value.asn)
     ? value.asn
     : undefined;
   if (asn === undefined) throw new LocalAgentError("invalid_response");

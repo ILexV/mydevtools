@@ -11,7 +11,7 @@ import {
   ARCHIVE_BOMB_MIN_BYTES,
   ARCHIVE_BOMB_RATIO,
   archiveCreateFileListTooLarge,
-  ARCHIVE_MAX_OUTPUT_BYTES,
+  archiveOutputTooLarge,
   clampArchivePageRows,
   clampArchivePageStart,
   ArchiveError,
@@ -565,7 +565,7 @@ async function extract(id: number, current: Session, target: ExtractTarget, stre
   const account = (bytes: number, input: number) => {
     produced += bytes;
     summary.bytes += bytes;
-    if (produced > ARCHIVE_MAX_OUTPUT_BYTES) throw new ArchiveError("too-large", "The output is larger than the extraction limit");
+    if (archiveOutputTooLarge(produced)) throw new ArchiveError("too-large", "The output is larger than the extraction limit");
     if (current.single || current.codec) checkBombRatio(produced, input);
   };
 

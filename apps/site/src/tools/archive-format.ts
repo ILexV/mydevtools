@@ -76,6 +76,16 @@ export const ARCHIVE_BOMB_RATIO = 1000;
 export const ARCHIVE_BOMB_MIN_BYTES = 64 * 1024 * 1024;
 /** Total bytes one extraction or one listing pass may produce. */
 export const ARCHIVE_MAX_OUTPUT_BYTES = 64 * 1024 ** 3;
+
+/**
+ * Bytes produced by one extraction or one listing pass.
+ * Exactly 64 GiB stays. One extra byte is too large. A fraction past the cap is too large.
+ * Zero and a negative count are not too large. The compression-bomb ratio is a separate check.
+ */
+export function archiveOutputTooLarge(bytes: number): boolean {
+  return bytes > ARCHIVE_MAX_OUTPUT_BYTES;
+}
+
 /**
  * In-memory fallback for a streamed archive extract or a new archive.
  * A sum equal to 512 MiB is kept. One extra byte is refused.
@@ -253,7 +263,7 @@ export function uniquePath(path: string, used: Set<string>): string {
 
 /** Throws when the bytes produced so far look like a compression bomb. */
 export function checkBombRatio(output: number, input: number): void {
-  if (output > ARCHIVE_MAX_OUTPUT_BYTES) throw new ArchiveError("too-large", "The output is larger than the extraction limit");
+  if (archiveOutputTooLarge(output)) throw new ArchiveError("too-large", "The output is larger than the extraction limit");
   if (output > ARCHIVE_BOMB_MIN_BYTES && output > Math.max(1, input) * ARCHIVE_BOMB_RATIO) {
     throw new ArchiveError("bomb", "The data expands more than the compression-bomb limit");
   }

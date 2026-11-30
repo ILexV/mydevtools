@@ -104,6 +104,14 @@ function finite(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+/** Remembered window origin in CSS pixels. Exactly 0 stays. A negative origin is left out. */
+export const WINDOW_BOUNDS_ORIGIN_MIN = 0;
+
+/** True when a remembered pixel origin is past the screen corner. Exactly 0 stays. */
+export function windowBoundsOriginNegative(origin: number): boolean {
+  return origin < WINDOW_BOUNDS_ORIGIN_MIN;
+}
+
 /** Smallest saved window side. Exactly 0 is missing. A positive side stays. */
 export const BOUNDS_SIDE_MIN = 0;
 
@@ -134,7 +142,7 @@ export function parseWindowBounds(raw: string | null, slugs: ReadonlySet<string>
   for (const [slug, value] of Object.entries(parsed.bounds)) {
     if (!slugs.has(slug)) continue;
     const bounds = readBounds(value);
-    if (!bounds || bounds.x < 0 || bounds.y < 0) continue;
+    if (!bounds || windowBoundsOriginNegative(bounds.x) || windowBoundsOriginNegative(bounds.y)) continue;
     result[slug] = bounds;
   }
   return result;

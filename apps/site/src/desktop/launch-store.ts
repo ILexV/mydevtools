@@ -7,8 +7,16 @@
 
 const DB_NAME = "mdt-launch";
 const STORE = "handles";
-/** Handles older than this are stale leftovers of an interrupted launch. */
-const MAX_AGE_MS = 60_000;
+/**
+ * Parked OS file handles older than this are stale leftovers of an interrupted launch.
+ * An age equal to 60 seconds is still taken. One extra millisecond is stale.
+ */
+export const LAUNCH_MAX_AGE_MS = 60_000;
+
+/** True when a parked launch is too old to open. Exactly 60000 ms is still fresh. One more millisecond is stale. */
+export function launchHandlesStale(ageMs: number, maxAge = LAUNCH_MAX_AGE_MS): boolean {
+  return ageMs > maxAge;
+}
 
 interface Parked {
   handles: FileSystemFileHandle[];
@@ -59,7 +67,7 @@ export async function takeLaunchFiles(key: string): Promise<File[]> {
   } catch {
     return [];
   }
-  if (!parked || Date.now() - parked.at > MAX_AGE_MS) return [];
+  if (!parked || launchHandlesStale(Date.now() - parked.at)) return [];
   const files: File[] = [];
   for (const handle of parked.handles) {
     try {

@@ -41,13 +41,21 @@ export function wallpaperLongSideTooLarge(side: number, maxLong = WALLPAPER_MAX_
   return side > maxLong;
 }
 
+/** Shorter wallpaper side. Exactly 1920 stays. One pixel more is scaled down. This is not the long side. */
+export const WALLPAPER_MAX_SHORT = 1920;
+
+/** True when the shorter wallpaper side is past 1920. Exactly 1920 still fits. */
+export function wallpaperShortSideTooLarge(side: number, maxShort = WALLPAPER_MAX_SHORT): boolean {
+  return side > maxShort;
+}
+
 /** Long side 2560, short side 1920. Smaller images stay at their own size. */
-export function fittedSize(width: number, height: number, maxLong = WALLPAPER_MAX_LONG, maxShort = 1920): { width: number; height: number } {
+export function fittedSize(width: number, height: number, maxLong = WALLPAPER_MAX_LONG, maxShort = WALLPAPER_MAX_SHORT): { width: number; height: number } {
   const long = Math.max(width, height);
   const short = Math.min(width, height);
   let scale = 1;
   if (wallpaperLongSideTooLarge(long, maxLong)) scale = Math.min(scale, maxLong / long);
-  if (short > maxShort) scale = Math.min(scale, maxShort / short);
+  if (wallpaperShortSideTooLarge(short, maxShort)) scale = Math.min(scale, maxShort / short);
   return {
     width: Math.max(1, Math.round(width * scale)),
     height: Math.max(1, Math.round(height * scale)),

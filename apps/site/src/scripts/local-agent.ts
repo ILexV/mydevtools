@@ -1229,6 +1229,15 @@ export function dnsRecordListTooLong(count: number): boolean {
   return count > DNS_RECORD_LIMIT;
 }
 
+/**
+ * DNS record TTL the answer table will render.
+ * The largest finite value stays. Infinity and NaN are refused.
+ * A negative finite TTL stays. Zero stays. An MX preference is a separate check.
+ */
+export function dnsTtlNonFinite(ttl: number): boolean {
+  return !Number.isFinite(ttl);
+}
+
 /** Rejects a DNS body the answer table cannot render. Exactly 64 records are accepted. One more is refused. */
 export function parseDnsLookup(value: unknown): DnsLookupResult {
   if (!isObject(value) || typeof value.name !== "string" || typeof value.type !== "string" || !Array.isArray(value.records)) {
@@ -1244,7 +1253,7 @@ export function parseDnsLookup(value: unknown): DnsLookupResult {
     if (!isObject(item) || typeof item.name !== "string" || typeof item.type !== "string" || typeof item.data !== "string") {
       throw new LocalAgentError("invalid_response");
     }
-    if (!DNS_TYPES.has(item.type) || typeof item.ttl !== "number" || !Number.isFinite(item.ttl)) {
+    if (!DNS_TYPES.has(item.type) || typeof item.ttl !== "number" || dnsTtlNonFinite(item.ttl)) {
       throw new LocalAgentError("invalid_response");
     }
     const preference = item.preference === null || item.preference === undefined

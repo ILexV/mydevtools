@@ -22,8 +22,8 @@ import {
 import { formatString } from "@/lib/format";
 import { createAutomaticToolUse } from "@/scripts/analytics/automatic-use";
 import {
-  QR_MIN_PX_PER_MODULE,
   assessQrContrast,
+  qrModuleTooSmall,
   classifyGenerateError,
   createLatestGate,
   isDecodableImageType,
@@ -181,7 +181,7 @@ function init() {
   function updateModuleHint(modules: number | null) {
     lastModules = modules;
     const px = modules ? pixelsPerModule(parseInt(size!.value, 10), modules) : 0;
-    const warn = modules !== null && px > 0 && px < QR_MIN_PX_PER_MODULE;
+    const warn = modules !== null && px > 0 && qrModuleTooSmall(px);
     sizeHint!.textContent = warn ? formatString(strings.moduleSizeSmall, px) : "";
     sizeHint!.hidden = !warn;
     toggleDescribedBy(size!, sizeHint!.id, warn);

@@ -151,6 +151,15 @@ export const QR_QUIET_ZONE = 4;
 export const QR_MIN_PX_PER_MODULE = 4;
 
 /**
+ * QR module smaller than 4 pixels.
+ * Exactly 4 still fits. One pixel fewer is too small.
+ * A positive size is required before the hint warns, and that check stays separate.
+ */
+export function qrModuleTooSmall(px: number): boolean {
+  return px < QR_MIN_PX_PER_MODULE;
+}
+
+/**
  * Pixels per module in the PNG raster: mirrors `generate_qr_png` in the
  * qrcode crate (integer module size over code width + 2 × 4-module quiet zone).
  */

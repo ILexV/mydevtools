@@ -446,7 +446,7 @@ export function vaultRevisionTooSmall(revision: number): boolean {
  * Exactly 2^53−1 stays. One more is outside the safe integers.
  * Exactly −(2^53−1) stays. One less is outside the safe integers.
  * A fraction is outside. Zero stays.
- * A document summary still requires a revision of at least 1 and does not use this check.
+ * A document summary uses the same check and still requires a revision of at least 1.
  */
 export function vaultRevisionOutsideSafeInteger(revision: number): boolean {
   return !Number.isSafeInteger(revision);
@@ -463,7 +463,7 @@ export function parseVaultWriteRevision(value: unknown): number {
 /** Rejects a vault document summary the page cannot render. Exactly revision 1 stays. */
 export function parseVaultDocumentInfo(value: unknown): VaultDocumentInfo {
   if (!isObject(value) || typeof value.name !== "string" || typeof value.revision !== "number"
-    || !Number.isSafeInteger(value.revision) || vaultRevisionTooSmall(value.revision) || typeof value.updatedAt !== "string") {
+    || vaultRevisionOutsideSafeInteger(value.revision) || vaultRevisionTooSmall(value.revision) || typeof value.updatedAt !== "string") {
     throw new LocalAgentError("invalid_response");
   }
   return { name: value.name, revision: value.revision, updatedAt: value.updatedAt };

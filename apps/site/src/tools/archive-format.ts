@@ -370,9 +370,23 @@ function dosTime(time: number, date: number): number {
   return value.getTime();
 }
 
+/**
+ * DOS date year written into a ZIP stamp.
+ * Exactly 1980 and exactly 2107 stay. One year outside either end is clamped.
+ * A fraction inside the range stays a fraction. 2107.5 becomes 2107.
+ * The reader adds 1980 and does not use this clamp. The archive is not written.
+ */
+export const DOS_YEAR_MIN = 1980;
+export const DOS_YEAR_MAX = 2107;
+
+/** Clamps a DOS year into 1980..2107. Both ends stay. */
+export function dosYear(year: number): number {
+  return Math.min(DOS_YEAR_MAX, Math.max(DOS_YEAR_MIN, year));
+}
+
 function dosStamp(ms: number): { time: number; date: number } {
   const d = new Date(Number.isFinite(ms) ? ms : Date.now());
-  const year = Math.min(2107, Math.max(1980, d.getFullYear()));
+  const year = dosYear(d.getFullYear());
   return {
     time: (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1),
     date: ((year - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(),

@@ -381,6 +381,14 @@ export function layoutFractionSideTooLarge(side: number): boolean {
   return side > LAYOUT_FRACTION_SIDE;
 }
 
+/** Saved layout window origin below the desk. Exactly 0 stays. A negative origin is refused. */
+export const LAYOUT_FRACTION_ORIGIN_MIN = 0;
+
+/** True when a saved window origin is above the desk's near edge. Exactly 0 stays. */
+export function layoutFractionOriginNegative(origin: number): boolean {
+  return origin < LAYOUT_FRACTION_ORIGIN_MIN;
+}
+
 /** Saved layout window origin, as a fraction of the desk. Exactly 1 stays. A larger origin is refused. */
 export const LAYOUT_FRACTION_ORIGIN = 1;
 
@@ -400,7 +408,7 @@ export function layoutFractionSumTooLarge(sum: number, slack = LAYOUT_FRACTION_S
 function readFractionBounds(value: unknown): Bounds | null {
   const bounds = readBounds(value);
   if (!bounds) return null;
-  if (bounds.x < 0 || bounds.y < 0 || layoutFractionSideTooLarge(bounds.width) || layoutFractionSideTooLarge(bounds.height)) return null;
+  if (layoutFractionOriginNegative(bounds.x) || layoutFractionOriginNegative(bounds.y) || layoutFractionSideTooLarge(bounds.width) || layoutFractionSideTooLarge(bounds.height)) return null;
   if (layoutFractionOriginTooLarge(bounds.x) || layoutFractionOriginTooLarge(bounds.y)) return null;
   if (layoutFractionSumTooLarge(bounds.x + bounds.width) || layoutFractionSumTooLarge(bounds.y + bounds.height)) return null;
   return bounds;

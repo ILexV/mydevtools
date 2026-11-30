@@ -74,6 +74,16 @@ export const ARCHIVE_MAX_SEGMENT_BYTES = 255;
 /** Output/input ratio that counts as a compression bomb once the output passes BOMB_MIN_BYTES. */
 export const ARCHIVE_BOMB_RATIO = 1000;
 export const ARCHIVE_BOMB_MIN_BYTES = 64 * 1024 * 1024;
+
+/**
+ * Produced bytes have passed the floor where the bomb ratio starts.
+ * Exactly 64 MiB stays under the floor. One extra byte is past it.
+ * A huge expansion under the floor is not a bomb. The 1000× ratio and the 64 GiB cap are separate checks.
+ */
+export function archiveBombOutputPastFloor(bytes: number): boolean {
+  return bytes > ARCHIVE_BOMB_MIN_BYTES;
+}
+
 /** Total bytes one extraction or one listing pass may produce. */
 export const ARCHIVE_MAX_OUTPUT_BYTES = 64 * 1024 ** 3;
 
@@ -264,7 +274,7 @@ export function uniquePath(path: string, used: Set<string>): string {
 /** Throws when the bytes produced so far look like a compression bomb. */
 export function checkBombRatio(output: number, input: number): void {
   if (archiveOutputTooLarge(output)) throw new ArchiveError("too-large", "The output is larger than the extraction limit");
-  if (output > ARCHIVE_BOMB_MIN_BYTES && output > Math.max(1, input) * ARCHIVE_BOMB_RATIO) {
+  if (archiveBombOutputPastFloor(output) && output > Math.max(1, input) * ARCHIVE_BOMB_RATIO) {
     throw new ArchiveError("bomb", "The data expands more than the compression-bomb limit");
   }
 }

@@ -441,6 +441,25 @@ export function vaultRevisionTooSmall(revision: number): boolean {
   return revision < VAULT_REVISION_MIN;
 }
 
+/**
+ * Vault write revision that JavaScript can round-trip.
+ * Exactly 2^53−1 stays. One more is outside the safe integers.
+ * Exactly −(2^53−1) stays. One less is outside the safe integers.
+ * A fraction is outside. Zero stays.
+ * A document summary still requires a revision of at least 1 and does not use this check.
+ */
+export function vaultRevisionOutsideSafeInteger(revision: number): boolean {
+  return !Number.isSafeInteger(revision);
+}
+
+/** Revision returned by a vault write. Exactly the safe-integer ends stay. One step outside is refused. */
+export function parseVaultWriteRevision(value: unknown): number {
+  if (!isObject(value) || typeof value.revision !== "number" || vaultRevisionOutsideSafeInteger(value.revision)) {
+    throw new LocalAgentError("invalid_response");
+  }
+  return value.revision;
+}
+
 /** Rejects a vault document summary the page cannot render. Exactly revision 1 stays. */
 export function parseVaultDocumentInfo(value: unknown): VaultDocumentInfo {
   if (!isObject(value) || typeof value.name !== "string" || typeof value.revision !== "number"
@@ -917,10 +936,7 @@ export class LocalAgentClient {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, baseRevision, data }),
     });
-    if (!isObject(value) || typeof value.revision !== "number" || !Number.isSafeInteger(value.revision)) {
-      throw new LocalAgentError("invalid_response");
-    }
-    return value.revision;
+    return parseVaultWriteRevision(value);
   }
 
   async deleteDocument(name: string, baseRevision: number): Promise<void> {

@@ -14,6 +14,7 @@ import {
 } from "@/scripts/local-agent";
 import { bindAgentPopover, onAgentSessionSaved } from "@/scripts/agent-popover";
 import { copyWithFeedback } from "@/scripts/tool-ui";
+import { hostNameTooLong } from "@/tools/host-name";
 import {
   PORT_SCANNER_STORAGE_KEY,
   SERVICES,
@@ -72,7 +73,7 @@ function saveSettings(settings: PortScannerSettings): boolean {
 
 /** One host. A slash, a comma, a URL or a numeric range is not a name. */
 function hostLooksValid(host: string): boolean {
-  if (!host || host.length > 253) return false;
+  if (!host || hostNameTooLong(host)) return false;
   if (/[\s/\\@?#,*]/u.test(host) || host.includes("://")) return false;
   if (/^\d+-\d+$/u.test(host)) return false;
   return host.split(":").length - 1 !== 1;

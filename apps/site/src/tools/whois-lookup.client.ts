@@ -12,6 +12,7 @@ import {
 } from "@/scripts/local-agent";
 import { bindAgentPopover, onAgentSessionSaved } from "@/scripts/agent-popover";
 import { copyWithFeedback } from "@/scripts/tool-ui";
+import { hostNameTooLong } from "@/tools/host-name";
 import {
   WHOIS_LOOKUP_STORAGE_KEY,
   formatWhoisText,
@@ -65,7 +66,7 @@ function saveSettings(settings: WhoisLookupSettings): boolean {
 
 /** One WHOIS server. A slash, a URL, a port suffix or a numeric range is not a host. */
 function hostLooksValid(host: string): boolean {
-  if (!host || host.length > 253) return false;
+  if (!host || hostNameTooLong(host)) return false;
   if (/[\s/\\@?#,*]/.test(host) || host.includes("://")) return false;
   if (/^\d+-\d+$/.test(host)) return false;
   // One colon is `host:port`. An IPv6 literal has at least two.

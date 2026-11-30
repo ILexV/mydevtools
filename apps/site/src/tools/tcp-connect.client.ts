@@ -11,6 +11,7 @@ import {
 } from "@/scripts/local-agent";
 import { bindAgentPopover, onAgentSessionSaved } from "@/scripts/agent-popover";
 import { copyWithFeedback } from "@/scripts/tool-ui";
+import { hostNameTooLong } from "@/tools/host-name";
 import {
   TCP_CONNECT_STORAGE_KEY,
   formatTcpText,
@@ -70,7 +71,7 @@ function parsePort(raw: string): number | null {
 
 /** One host. A slash, a comma, a URL or a numeric range is not a name. */
 function hostLooksValid(host: string): boolean {
-  if (!host || host.length > 253) return false;
+  if (!host || hostNameTooLong(host)) return false;
   if (/[\s/\\@?#,*]/.test(host) || host.includes("://")) return false;
   if (/^\d+-\d+$/.test(host)) return false;
   // One colon is `host:port`. An IPv6 literal has at least two.

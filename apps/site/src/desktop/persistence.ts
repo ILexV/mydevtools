@@ -243,6 +243,14 @@ export function deskFolderListFull(count: number): boolean {
   return count >= DESK_FOLDER_LIMIT;
 }
 
+/** Tools inside one desk folder. Exactly 64 are kept. The next tool is left out. */
+export const DESK_FOLDER_ITEM_LIMIT = 64;
+
+/** How many tools one folder lists. Exactly 64 stay. One more is cut back to 64. */
+export function deskFolderItemCount(count: number): number {
+  return Math.min(count, DESK_FOLDER_ITEM_LIMIT);
+}
+
 function readFolders(value: unknown, slugs: ReadonlySet<string>): CustomFolder[] {
   if (!Array.isArray(value)) return [];
   const folders: CustomFolder[] = [];
@@ -254,9 +262,10 @@ function readFolders(value: unknown, slugs: ReadonlySet<string>): CustomFolder[]
     if (typeof candidate.name !== "string") continue;
     const name = candidate.name.trim();
     if (!isWorkspaceName(name)) continue;
-    const items = Array.isArray(candidate.items)
-      ? [...new Set(candidate.items.filter((id): id is string => typeof id === "string" && id.startsWith("tool:") && slugs.has(id.slice(5))))].slice(0, 64)
+    const itemIds = Array.isArray(candidate.items)
+      ? [...new Set(candidate.items.filter((id): id is string => typeof id === "string" && id.startsWith("tool:") && slugs.has(id.slice(5))))]
       : [];
+    const items = itemIds.slice(0, deskFolderItemCount(itemIds.length));
     ids.add(candidate.id);
     folders.push({ id: candidate.id, name, items });
   }

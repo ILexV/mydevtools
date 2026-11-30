@@ -427,9 +427,24 @@ export interface VaultSecretInfo {
   updatedAt: string;
 }
 
-function asVaultDocumentInfo(value: unknown): VaultDocumentInfo {
+/**
+ * Vault document revision the page will render.
+ * Exactly 1 stays. Zero and a negative revision are too small.
+ * A fraction below 1 is too small. A fraction above 1 is not too small for this check.
+ * A non-integer and a number past the safe-integer range are refused separately.
+ * A write response does not use this minimum.
+ */
+export const VAULT_REVISION_MIN = 1;
+
+/** True when a vault document revision is below 1. Exactly 1 still fits. */
+export function vaultRevisionTooSmall(revision: number): boolean {
+  return revision < VAULT_REVISION_MIN;
+}
+
+/** Rejects a vault document summary the page cannot render. Exactly revision 1 stays. */
+export function parseVaultDocumentInfo(value: unknown): VaultDocumentInfo {
   if (!isObject(value) || typeof value.name !== "string" || typeof value.revision !== "number"
-    || !Number.isSafeInteger(value.revision) || value.revision < 1 || typeof value.updatedAt !== "string") {
+    || !Number.isSafeInteger(value.revision) || vaultRevisionTooSmall(value.revision) || typeof value.updatedAt !== "string") {
     throw new LocalAgentError("invalid_response");
   }
   return { name: value.name, revision: value.revision, updatedAt: value.updatedAt };
@@ -864,7 +879,7 @@ export class LocalAgentClient {
   async listDocuments(signal?: AbortSignal): Promise<VaultDocumentInfo[]> {
     const value = await this.#authorized<unknown>("/v1/vault/documents", { method: "GET", signal });
     if (!isObject(value) || !Array.isArray(value.documents)) throw new LocalAgentError("invalid_response");
-    return value.documents.map(asVaultDocumentInfo);
+    return value.documents.map(parseVaultDocumentInfo);
   }
 
   /** One document, or null when the vault has none under this name. */
@@ -881,7 +896,7 @@ export class LocalAgentClient {
       if (error instanceof LocalAgentError && error.code === "not_found") return null;
       throw error;
     }
-    const info = asVaultDocumentInfo(value);
+    const info = parseVaultDocumentInfo(value);
     return { ...info, data: (value as Record<string, unknown>).data };
   }
 

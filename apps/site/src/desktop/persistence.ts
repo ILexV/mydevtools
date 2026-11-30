@@ -201,9 +201,10 @@ export function parsePrefs(
       if (next) positions[id] = next;
     }
   }
-  const pinned = Array.isArray(parsed.pinned)
-    ? [...new Set(parsed.pinned.filter((id): id is string => typeof id === "string" && knownShortcut(id, slugs, categories, folderIds)))].slice(0, 64)
+  const pinnedIds = Array.isArray(parsed.pinned)
+    ? [...new Set(parsed.pinned.filter((id): id is string => typeof id === "string" && knownShortcut(id, slugs, categories, folderIds)))]
     : [];
+  const pinned = pinnedIds.slice(0, deskPinnedCount(pinnedIds.length));
   return {
     preset,
     fit,
@@ -224,6 +225,14 @@ export function parsePrefs(
     focusMode: parsed.focusMode === true,
     startersDismissed: parsed.startersDismissed === true,
   };
+}
+
+/** Pinned desk shortcuts. Exactly 64 are kept. The next shortcut is left out. */
+export const DESK_PINNED_LIMIT = 64;
+
+/** How many pinned shortcuts the desk keeps. Exactly 64 stay. One more is cut back to 64. */
+export function deskPinnedCount(count: number): number {
+  return Math.min(count, DESK_PINNED_LIMIT);
 }
 
 /** Custom folders on the desk. Exactly 64 are kept. The next folder is left out. */

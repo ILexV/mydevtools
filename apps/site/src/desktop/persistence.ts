@@ -104,11 +104,19 @@ function finite(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+/** Smallest saved window side. Exactly 0 is missing. A positive side stays. */
+export const BOUNDS_SIDE_MIN = 0;
+
+/** True when a saved window side is zero or negative. A positive side is present. */
+export function boundsSideMissing(side: number): boolean {
+  return side <= BOUNDS_SIDE_MIN;
+}
+
 function readBounds(value: unknown): Bounds | null {
   if (!isRecord(value) || !finite(value.x) || !finite(value.y) || !finite(value.width) || !finite(value.height)) {
     return null;
   }
-  if (value.width <= 0 || value.height <= 0) return null;
+  if (boundsSideMissing(value.width) || boundsSideMissing(value.height)) return null;
   return { x: value.x, y: value.y, width: value.width, height: value.height };
 }
 

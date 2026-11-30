@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { alphabetSize, entropyBits, hasCharset, sanitizeSettings, strengthFill, strengthLevel, PW_MAX_LENGTH, PW_MIN_LENGTH } from "../src/tools/password-settings.ts";
-import { AEAD_KDF_DEFAULT, AEAD_KDF_PRESETS, aeadAlgorithmId, aeadProgressView, bytesToHex, decryptedName, encryptedName, formatDuration, isDefaultKdf, isWeakKdf, kdfLabel, parseKdfCustom } from "../src/tools/aead-file-helpers.ts";
+import { AEAD_KDF_DEFAULT, AEAD_KDF_LIMITS, AEAD_KDF_PRESETS, aeadAlgorithmId, aeadProgressView, bytesToHex, decryptedName, encryptedName, formatDuration, isDefaultKdf, isWeakKdf, kdfLabel, parseKdfCustom } from "../src/tools/aead-file-helpers.ts";
 import { guessSshInput, MAX_KEY_FILE_BYTES, opensshKeyFileTooLarge, rsaBits, sshErrorKey } from "../src/tools/openssh-keys-helpers.ts";
 import { base64ToBytes, chainFindings, countPemCertificates, derBase64ToPem, DNS_LABEL_MAX_CHARS, DNS_NAME_MAX_CHARS, EMAIL_LOCAL_MAX_CHARS, isCsrPem, parseSanList, parseValidityDays, prettyJson, X509_MAX_VALIDITY_DAYS, type ChainEntry, type ChainReport } from "../src/tools/x509-helpers.ts";
 import { hasEdgeWhitespace, passwordCandidates } from "../src/tools/crypto-password.ts";
@@ -342,4 +342,12 @@ test("aead kdf: presets, custom parsing, OWASP weak rule and label", () => {
   assert.ok(isWeakKdf({ memKib: 32 * 1024, iterations: 1, parallelism: 1 }));
   assert.ok(!isWeakKdf({ memKib: 46 * 1024, iterations: 1, parallelism: 1 }));
   assert.equal(kdfLabel(AEAD_KDF_DEFAULT), "Argon2id m=64 MiB, t=3, p=1");
+});
+
+test("custom KDF memory of exactly 8 MiB or exactly 2048 MiB is kept", () => {
+  assert.deepEqual(AEAD_KDF_LIMITS.memMib, [8, 2048]);
+  assert.deepEqual(parseKdfCustom("8", "3", "1"), { memKib: 8 * 1024, iterations: 3, parallelism: 1 });
+  assert.deepEqual(parseKdfCustom("2048", "3", "1"), { memKib: 2048 * 1024, iterations: 3, parallelism: 1 });
+  assert.equal(parseKdfCustom("7", "3", "1"), "memory");
+  assert.equal(parseKdfCustom("2049", "3", "1"), "memory");
 });

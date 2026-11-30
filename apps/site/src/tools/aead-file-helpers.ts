@@ -73,7 +73,10 @@ export const AEAD_KDF_PRESETS: Readonly<Record<string, AeadKdfParams>> = {
   maximum: { memKib: 1024 * 1024, iterations: 4, parallelism: 1 },
 };
 
-/** Custom field bounds (match the WASM header limits, memory capped lower for browsers). */
+/**
+ * Custom field bounds (match the WASM header limits, memory capped lower for browsers).
+ * Memory of exactly 8 MiB or exactly 2048 MiB is kept. One MiB outside either end is refused.
+ */
 export const AEAD_KDF_LIMITS = { memMib: [8, 2048], iterations: [1, 64], parallelism: [1, 16] } as const;
 
 function intInRange(text: string, [min, max]: readonly [number, number]): number | null {

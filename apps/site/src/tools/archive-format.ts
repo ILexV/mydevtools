@@ -127,6 +127,18 @@ export const ARCHIVE_EXPORT_FALLBACK_BYTES = 512 * 1024 * 1024;
  */
 export const TAR_MAX_META_BYTES = 1024 * 1024;
 
+/**
+ * First TAR size that leaves the 11-digit octal field.
+ * Exactly 8 GiB − 1 needs the GNU/pax extension. One byte less stays octal.
+ * Zero and a negative size stay octal. The file body is not stored here.
+ */
+export const TAR_OCTAL_SIZE_LIMIT = 0o77777777777;
+
+/** True when a TAR size leaves the octal field. Exactly 8 GiB − 1 needs the extension. */
+export function tarSizeLeavesOctal(size: number): boolean {
+  return size >= TAR_OCTAL_SIZE_LIMIT;
+}
+
 export type ArchiveErrorCode =
   | "unsupported-format"
   | "corrupt"
@@ -845,7 +857,7 @@ function tarBlock(name: Uint8Array, prefix: Uint8Array, size: number, mtimeMs: n
   ascii(octal(type === "5" ? 0o755 : 0o644, 8), 100);
   ascii(octal(0, 8), 108);
   ascii(octal(0, 8), 116);
-  if (size < 0o77777777777) {
+  if (!tarSizeLeavesOctal(size)) {
     ascii(octal(size, 12), 124);
   } else {
     // GNU base-256 for sizes of 8 GiB and more; pax "size" carries it too.
@@ -870,7 +882,7 @@ export function tarHeader(path: string, size: number, mtimeMs: number, type: "0"
   const bytes = encoder.encode(path);
   let name = bytes;
   let prefix = new Uint8Array(0);
-  let needsPax = size >= 0o77777777777 || /[^\x20-\x7e]/u.test(path);
+  let needsPax = tarSizeLeavesOctal(size) || /[^\x20-\x7e]/u.test(path);
   if (bytes.length > 100) {
     const split = path.lastIndexOf("/", path.length - 2);
     const head = split > 0 ? encoder.encode(path.slice(0, split)) : null;
@@ -886,7 +898,7 @@ export function tarHeader(path: string, size: number, mtimeMs: number, type: "0"
   const header = tarBlock(name, prefix, size, mtimeMs, type);
   if (!needsPax) return header;
   let records = paxRecord("path", path);
-  if (size >= 0o77777777777) records += paxRecord("size", String(size));
+  if (tarSizeLeavesOctal(size)) records += paxRecord("size", String(size));
   const data = encoder.encode(records);
   const padded = Math.ceil(data.length / 512) * 512;
   const out = new Uint8Array(512 + padded + 512);

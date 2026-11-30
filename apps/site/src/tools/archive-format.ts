@@ -151,6 +151,18 @@ export function tarNameFieldTooLong(bytes: number): boolean {
   return bytes > TAR_NAME_FIELD_BYTES;
 }
 
+/**
+ * Ustar prefix field in bytes.
+ * Exactly 155 bytes stay in the prefix. One extra byte leaves the ustar split.
+ * The 100-byte name field and the tail check are separate.
+ */
+export const TAR_PREFIX_FIELD_BYTES = 155;
+
+/** True when a TAR prefix is past the 155-byte ustar field. Exactly 155 bytes stay. */
+export function tarPrefixFieldTooLong(bytes: number): boolean {
+  return bytes > TAR_PREFIX_FIELD_BYTES;
+}
+
 export type ArchiveErrorCode =
   | "unsupported-format"
   | "corrupt"
@@ -909,7 +921,7 @@ export function tarHeader(path: string, size: number, mtimeMs: number, type: "0"
     const split = path.lastIndexOf("/", path.length - 2);
     const head = split > 0 ? encoder.encode(path.slice(0, split)) : null;
     const tail = split > 0 ? encoder.encode(path.slice(split + 1)) : null;
-    if (head && tail && head.length <= 155 && tail.length <= 100) {
+    if (head && tail && !tarPrefixFieldTooLong(head.length) && tail.length <= 100) {
       prefix = head;
       name = tail;
     } else {

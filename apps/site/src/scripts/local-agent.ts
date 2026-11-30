@@ -1275,6 +1275,19 @@ export function whoisTextTooLong(length: number): boolean {
   return length > WHOIS_TEXT_MAX_CHARS;
 }
 
+/**
+ * WHOIS elapsed time the page will render.
+ * Exactly 0 stays. A negative time is too small.
+ * A positive fraction stays. Infinity is not negative; a non-finite time is refused separately.
+ * TLS and TCP elapsed times are separate checks.
+ */
+export const WHOIS_ELAPSED_MIN_MS = 0;
+
+/** True when a WHOIS elapsed time is below 0. Exactly 0 still fits. */
+export function whoisElapsedNegative(elapsedMs: number): boolean {
+  return elapsedMs < WHOIS_ELAPSED_MIN_MS;
+}
+
 /** Rejects a WHOIS body the page cannot render. The port is always 43. Exactly 64 KiB of text stays. */
 export function parseWhoisLookup(value: unknown): WhoisLookupResult {
   if (!isObject(value) || typeof value.query !== "string" || value.query.length === 0) {
@@ -1286,7 +1299,7 @@ export function parseWhoisLookup(value: unknown): WhoisLookupResult {
   if (value.port !== 43 || typeof value.status !== "string" || !WHOIS_STATUSES.has(value.status)) {
     throw new LocalAgentError("invalid_response");
   }
-  if (typeof value.elapsedMs !== "number" || !Number.isFinite(value.elapsedMs) || value.elapsedMs < 0) {
+  if (typeof value.elapsedMs !== "number" || !Number.isFinite(value.elapsedMs) || whoisElapsedNegative(value.elapsedMs)) {
     throw new LocalAgentError("invalid_response");
   }
   if (typeof value.text !== "string" || typeof value.truncated !== "boolean") {

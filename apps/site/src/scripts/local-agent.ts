@@ -816,7 +816,7 @@ export class LocalAgentClient {
    * The socket closes without application data. A pasted PEM is not sent.
    */
   async inspectTls(request: TlsInspectRequest, signal?: AbortSignal): Promise<TlsInspectResult> {
-    return asTlsInspect(await this.#authorized<unknown>("/v1/tls/inspect", {
+    return parseTlsInspect(await this.#authorized<unknown>("/v1/tls/inspect", {
       method: "POST",
       signal,
       headers: { "Content-Type": "application/json" },
@@ -1401,8 +1401,21 @@ export function parseAsnLookup(value: unknown): AsnLookupResult {
 const TLS_STATUSES = new Set(["ok", "refused", "timeout", "unreachable", "handshake_failed"]);
 const TLS_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
-/** Rejects a TLS result the page cannot render. A chain is present only after a handshake. */
-function asTlsInspect(value: unknown): TlsInspectResult {
+/**
+ * TLS certificate chain the page will render.
+ * Exactly 16 certificates stay. One more is too many.
+ * Zero is not too many. A fraction past the cap is too many.
+ * A handshake still requires one certificate by a separate check.
+ */
+export const TLS_CERTIFICATE_LIMIT = 16;
+
+/** True when a TLS chain has more than 16 certificates. Exactly 16 still fit. */
+export function tlsCertificateListTooLong(count: number): boolean {
+  return count > TLS_CERTIFICATE_LIMIT;
+}
+
+/** Rejects a TLS result the page cannot render. A chain is present only after a handshake. Exactly 16 certificates stay. */
+export function parseTlsInspect(value: unknown): TlsInspectResult {
   if (!isObject(value) || typeof value.host !== "string" || typeof value.address !== "string") {
     throw new LocalAgentError("invalid_response");
   }
@@ -1415,7 +1428,7 @@ function asTlsInspect(value: unknown): TlsInspectResult {
   if (typeof value.elapsedMs !== "number" || !Number.isFinite(value.elapsedMs) || value.elapsedMs < 0) {
     throw new LocalAgentError("invalid_response");
   }
-  if (!Array.isArray(value.certificates) || value.certificates.length > 16) {
+  if (!Array.isArray(value.certificates) || tlsCertificateListTooLong(value.certificates.length)) {
     throw new LocalAgentError("invalid_response");
   }
   const certificates = value.certificates.map(asTlsCertificate);

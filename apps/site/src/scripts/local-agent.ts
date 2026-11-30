@@ -618,7 +618,7 @@ export class LocalAgentClient {
     // /v1/info is the only non-destructive inspection route. The first
     // authorized operation detects a session lost because the agent restarted.
     const info = await this.inspect();
-    if (Date.parse(stored.expiresAt) <= Date.now()) {
+    if (agentSessionExpired(Date.parse(stored.expiresAt), Date.now())) {
       this.clear();
       return null;
     }

@@ -743,6 +743,16 @@ class ByteWriter {
 
 /** Entries at or above this size get ZIP64 records; deflate may grow stored data slightly. */
 export const ZIP64_THRESHOLD = 0xffff0000;
+
+/**
+ * File size that needs a ZIP64 header.
+ * Exactly 0xffff0000 bytes needs ZIP64. One byte less stays in a classic header.
+ * Zero and a negative size do not need ZIP64 here. An unknown negative size is a separate check.
+ */
+export function zip64SizeRequired(size: number): boolean {
+  return size >= ZIP64_THRESHOLD;
+}
+
 const UNIX_FILE_ATTRIBUTES = (0o100644 << 16) >>> 0;
 
 export interface ZipWriteEntry {
@@ -820,7 +830,7 @@ export function storedZip(files: readonly { name: string; bytes: Uint8Array; crc
       name: new TextEncoder().encode(file.name),
       mtime,
       method: 0,
-      zip64: file.bytes.length >= ZIP64_THRESHOLD,
+      zip64: zip64SizeRequired(file.bytes.length),
       offset,
       crc: file.crc ?? crc32(file.bytes),
       packed: file.bytes.length,

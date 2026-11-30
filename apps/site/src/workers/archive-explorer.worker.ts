@@ -16,7 +16,7 @@ import {
   clampArchivePageStart,
   ArchiveError,
   TarReader,
-  ZIP64_THRESHOLD,
+  zip64SizeRequired,
   checkBombRatio,
   detectArchive,
   innerStreamName,
@@ -433,7 +433,7 @@ function zipSink(port: MessagePort): EntrySink {
   return {
     async open(item, path) {
       const entry: ZipWriteEntry = {
-        name: encoder.encode(path), mtime: item.mtime, method: 0, zip64: item.size < 0 || item.size >= ZIP64_THRESHOLD,
+        name: encoder.encode(path), mtime: item.mtime, method: 0, zip64: item.size < 0 || zip64SizeRequired(item.size),
         offset: out.total, crc: 0, packed: 0, size: 0,
       };
       await out.bytes(zipLocalHeader(entry));
@@ -701,7 +701,7 @@ async function create(id: number, files: File[], paths: string[], format: Archiv
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       const entry: ZipWriteEntry = {
-        name: encoder.encode(names[i]), mtime: file.lastModified, method: level > 0 ? 8 : 0, zip64: file.size >= ZIP64_THRESHOLD,
+        name: encoder.encode(names[i]), mtime: file.lastModified, method: level > 0 ? 8 : 0, zip64: zip64SizeRequired(file.size),
         offset: out.total, crc: 0, packed: 0, size: file.size,
       };
       await out.bytes(zipLocalHeader(entry));

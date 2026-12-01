@@ -9,7 +9,8 @@
  * refused. A segno PNG lives in fixtures/external-oracle-qr.json. Python's
  * zipfile and tarfile write the live archives. eemeli/yaml reads YAML beside
  * yaml-rust. Node crypto seals AES-256-GCM and ChaCha20-Poly1305 beside ring.
- * MetroHash, HighwayHash, and XChaCha20-Poly1305 are not compared here.
+ * XChaCha20-Poly1305 is not compared here. MetroHash64 and HighwayHash64
+ * are compared with the upstream C++ in wasm/hash.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";

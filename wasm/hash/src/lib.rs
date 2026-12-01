@@ -772,9 +772,10 @@ mod tests {
     /// follows its reference specification (the author's decimal for
     /// "to be or not to be"). FxHash follows rustc-hash 1.1.0's source: the
     /// page is wasm32 (4-byte chunks), and this host run locks the 64-bit
-    /// build. MetroHash is that crate's own seed-0 test, not a second
-    /// implementation. HighwayHash with an all-zero key has no published vector;
-    /// the hex only freezes the bytes this build prints.
+    /// build. MetroHash64 is the current C++ class (k0 = 0xD6D018F5), not the
+    /// legacy metrohash64_1 or metrohash64_2 functions. HighwayHash64 with an
+    /// all-zero key matches Google's HighwayHash64. The published non-zero key
+    /// is checked in `highwayhash64_matches_googles_golden_key`.
     #[test]
     fn every_catalog_id_matches_a_reference_digest() {
         // Input is raw bytes. Most published strings are ASCII "abc" with no newline.
@@ -849,17 +850,22 @@ mod tests {
             seen.push("fxhash");
         }
 
-        // metrohash 1.0.7 tests.rs, seed 0, 63-byte ASCII key. Little-endian bytes
-        // of that u64. This is the crate's own contract, not a second implementation.
+        // jandrewrogers/MetroHash MetroHash64 (690a521), seed 0. The 63-byte
+        // key exercises every branch. Little-endian bytes. That C++ build's
+        // ImplementationVerified() passed and printed the same bytes. "abc" is
+        // the same Hash() call. Legacy metrohash64_1 of this key is
+        // 658f044f5c730e40 and metrohash64_2 is 073caab960623211; the header
+        // marks those functions as do not use.
         let metro_key = b"012345678901234567890123456789012345678901234567890123456789012";
         assert_eq!(metro_key.len(), 63);
         assert_eq!(hash_bytes("metrohash64", metro_key).unwrap(), "6b753dae06704bad");
+        assert_eq!(hash_bytes("metrohash64", b"abc").unwrap(), "bbfffae624554fed");
         seen.push("metrohash64");
 
-        // HighwayHash64, key all zeros, input "abc", big-endian. Google's golden
-        // file uses key 0706050403020100, 0f0e0d0c0b0a0908, 1716151413121110,
-        // 1f1e1d1c1b1a1918, so this hex is a pin of highway 1.3.0's zero-key
-        // output, not an independent proof.
+        // HighwayHash64, key all zeros, input "abc", big-endian. Google's
+        // HighwayHash64 (f8381f3) printed 79c22973b1c34e09. That tree's
+        // self-test passed for Portable, SSE41, and AVX2. The golden file uses
+        // a different key and is checked separately.
         assert_eq!(hash_bytes("highwayhash64", b"abc").unwrap(), "79c22973b1c34e09");
         seen.push("highwayhash64");
 
@@ -877,6 +883,38 @@ mod tests {
         assert_eq!(seen.as_slice(), catalog.as_slice(), "every hash-page id needs a reference digest");
     }
 
+    /// Google's frozen HighwayHash64 golden file, on the same hasher the page uses.
+    ///
+    /// `highwayhash_test.cc` `kExpected64`. The key is 0706050403020100,
+    /// 0F0E0D0C0B0A0908, 1716151413121110, 1F1E1D1C1B1A1918. An input of length
+    /// n is the bytes 0, 1, ..., n-1. The page always passes an all-zero key;
+    /// that output is pinned separately against the same C++ `HighwayHash64`.
+    #[test]
+    fn highwayhash64_matches_googles_golden_key() {
+        use highway::HighwayHash;
+        let key = highway::Key([
+            0x0706_0504_0302_0100,
+            0x0F0E_0D0C_0B0A_0908,
+            0x1716_1514_1312_1110,
+            0x1F1E_1D1C_1B1A_1918,
+        ]);
+        let expected: &[(usize, u64)] = &[
+            (0, 0x907A_56DE_22C2_6E53),
+            (1, 0x7EAB_43AA_C7CD_DD78),
+            (3, 0x5C6B_EFAB_8A46_3D80),
+            (7, 0x4D02_AE17_38F5_9482),
+        ];
+        for (size, digest) in expected {
+            let mut bytes = [0u8; 8];
+            for index in 0..*size {
+                bytes[index] = index as u8;
+            }
+            let mut hasher = highway::HighwayHasher::new(key);
+            hasher.append(&bytes[..*size]);
+            assert_eq!(hasher.finalize64(), *digest, "size {size}");
+        }
+    }
+
     /// Empty input for every id the hash page offers, and a rejected name.
     ///
     /// A zero-length file must not panic, and a hasher that receives no bytes
@@ -884,9 +922,10 @@ mod tests {
     /// bytes), BLAKE2 and RIPEMD-160 come from Python hashlib. Keccak comes
     /// from OpenSSL `dgst -keccak-*` of an empty stdin (not SHA-3). CRC-32 and
     /// Adler-32 come from zlib. FNV-1a 64 of no bytes is the FNV offset basis.
-    /// Streebog and xxHash reuse the published empty digests above. BLAKE3,
-    /// the other RIPEMD widths, SeaHash, SipHash, FxHash, MetroHash and
-    /// HighwayHash lock only the digest width here.
+    /// Streebog and xxHash reuse the published empty digests above. MetroHash64
+    /// and HighwayHash64 empty digests come from the same upstream C++ runs as
+    /// the non-empty pins. BLAKE3, the other RIPEMD widths, SeaHash, SipHash,
+    /// and FxHash lock only the digest width here.
     #[test]
     fn empty_input_hashes_and_unknown_algorithm_is_rejected() {
         let cases: &[(&str, usize, Option<&str>)] = &[
@@ -928,8 +967,9 @@ mod tests {
             ("siphash24", 16, None),
             ("seahash", 16, None),
             ("fxhash", 16, None),
-            ("highwayhash64", 16, None),
-            ("metrohash64", 16, None),
+            // Google HighwayHash64, key all zeros, big-endian. MetroHash64 seed 0, little-endian.
+            ("highwayhash64", 16, Some("7035da75b9d54469")),
+            ("metrohash64", 16, Some("7d961e0708b05f70")),
         ];
 
         let mut seen = Vec::new();

@@ -3,8 +3,10 @@
  * Pillow, fpdf2, and PyArrow bytes are committed in fixtures/external-oracle.json.
  * CPython's csv, json, and sqlite3 modules write the live text and database.
  * libvips (sharp), PDF.js, hyparquet, and DuckDB read those files next to our
- * own decoders. WebP, GIF, BMP, ICO, TIFF, TGA, an encrypted PDF, and a nested
- * Parquet value are not in this fixture.
+ * own decoders. WebP, GIF, BMP, TIFF, TGA, ICO, an encrypted PDF, and a nested
+ * Parquet value live in fixtures/external-oracle-formats.json. libvips does
+ * not read BMP, TGA, or ICO. A Pillow ICO whose embedded PNG is not RGBA is
+ * refused. QR, archives, YAML, and AEAD are not in these files.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -15,6 +17,7 @@ import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CsvByteParser } from "../src/tools/csv-explorer.ts";
 import { parseJsonLossless, rawJson, type JsonArrayNode, type JsonBooleanNode, type JsonNode, type JsonObjectNode, type JsonStringNode } from "../src/tools/json-explorer-core.ts";
+import { formatParquetCell } from "../src/tools/parquet-explorer.ts";
 
 const require = createRequire(import.meta.url);
 const GENERATED = fileURLToPath(new URL("../src/generated/wasm/", import.meta.url));
@@ -65,6 +68,32 @@ interface Rgba {
 }
 
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/external-oracle.json", import.meta.url), "utf8")) as OracleFixture;
+
+interface FormatFixture {
+  webp: string;
+  gif: string;
+  bmp: string;
+  tiff: string;
+  tga: string;
+  ico: string;
+  icoRgb: string;
+  encryptedPdf: string;
+  nestedParquet: string;
+}
+
+const formats = JSON.parse(readFileSync(new URL("./fixtures/external-oracle-formats.json", import.meta.url), "utf8")) as FormatFixture;
+
+/**
+ * image_tools and pdf keep one wasm instance. Node runs tests in this file
+ * together, so callers enter that instance one at a time.
+ */
+let wasmTurn: Promise<unknown> = Promise.resolve();
+
+function afterWasm<T>(body: () => Promise<T>): Promise<T> {
+  const run = wasmTurn.then(body, body);
+  wasmTurn = run.then(() => undefined, () => undefined);
+  return run;
+}
 
 /** Run CPython stdlib code. stdout is the oracle. A missing python3 fails the test. */
 function pythonBytes(code: string): Buffer {
@@ -204,7 +233,7 @@ function objectNode(node: JsonNode): JsonObjectNode {
   return node as JsonObjectNode;
 }
 
-test("a Pillow PNG matches the image crate and libvips pixel for pixel", async (t) => {
+test("a Pillow PNG matches the image crate and libvips pixel for pixel", (t) => afterWasm(async () => {
   const image = await loadDomain("image_tools", "image_tools.js");
   if (!image) {
     t.skip("generated wasm is absent until build:wasm");
@@ -231,9 +260,9 @@ test("a Pillow PNG matches the image crate and libvips pixel for pixel", async (
   assert.equal(encoded[0], 0x89);
   assertSameBytes(wasmRgba(image, encoded).pixels, expected, "image crate re-encoded png");
   assertSameBytes((await sharpRgba(encoded)).pixels, expected, "libvips re-encoded png");
-});
+}));
 
-test("a Pillow JPEG stays inside the decoder channel bound", async (t) => {
+test("a Pillow JPEG stays inside the decoder channel bound", (t) => afterWasm(async () => {
   const image = await loadDomain("image_tools", "image_tools.js");
   if (!image) {
     t.skip("generated wasm is absent until build:wasm");
@@ -251,9 +280,9 @@ test("a Pillow JPEG stays inside the decoder channel bound", async (t) => {
   t.diagnostic(`jpeg channel delta max ${gap.max} mean ${gap.mean.toFixed(2)}`);
   assert.ok(gap.max <= JPEG_MAX_CHANNEL_DELTA, `jpeg max channel delta ${gap.max}`);
   assert.ok(gap.mean <= JPEG_MEAN_CHANNEL_DELTA, `jpeg mean channel delta ${gap.mean}`);
-});
+}));
 
-test("an fpdf2 page matches lopdf and PDF.js, including compress and merge", async (t) => {
+test("an fpdf2 page matches lopdf and PDF.js, including compress and merge", (t) => afterWasm(async () => {
   const pdf = await loadDomain("pdf", "pdf.js");
   if (!pdf) {
     t.skip("generated wasm is absent until build:wasm");
@@ -284,7 +313,7 @@ test("an fpdf2 page matches lopdf and PDF.js, including compress and merge", asy
   const mergedText = extractText(merged);
   assert.equal(mergedText.split(PDF_TEXT).length - 1, 2);
   assert.deepEqual(await pdfjsPages(merged, standardFontDataUrl), [PDF_TEXT, PDF_TEXT]);
-});
+}));
 
 test("Python csv matches CsvByteParser, including a quoted comma and a newline", () => {
   const text = pythonBytes(`
@@ -476,4 +505,123 @@ sys.stdout.write(buf.getvalue())
     }
     conn.close();
   }
+});
+
+test("Pillow WebP, GIF, and TIFF match the image crate and libvips", (t) => afterWasm(async () => {
+  const image = await loadDomain("image_tools", "image_tools.js");
+  if (!image) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const expected = expectedRgba();
+  for (const name of ["webp", "gif", "tiff"] as const) {
+    const bytes = decode64(formats[name]);
+    const ours = wasmRgba(image, bytes);
+    const vips = await sharpRgba(bytes);
+    assert.equal(ours.width, fixture.width, name);
+    assert.equal(ours.height, fixture.height, name);
+    assert.equal(vips.width, fixture.width, name);
+    assert.equal(vips.height, fixture.height, name);
+    assertSameBytes(ours.pixels, expected, `image crate ${name}`);
+    assertSameBytes(vips.pixels, expected, `libvips ${name}`);
+  }
+}));
+
+test("Pillow BMP and TGA match the image crate", (t) => afterWasm(async () => {
+  const image = await loadDomain("image_tools", "image_tools.js");
+  if (!image) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const expected = expectedRgba();
+  for (const name of ["bmp", "tga"] as const) {
+    const ours = wasmRgba(image, decode64(formats[name]));
+    assert.equal(ours.width, fixture.width, name);
+    assert.equal(ours.height, fixture.height, name);
+    assertSameBytes(ours.pixels, expected, `image crate ${name}`);
+  }
+}));
+
+/**
+ * Pillow 13 writes a 16×16 ICO. Pixel (x, y) is
+ * ((x * 17) & 255, (y * 29) & 255, (x * 3 + y * 5) & 255, 255).
+ * The embedded PNG is RGBA only when the source image is RGBA. An RGB source
+ * becomes a PNG that the ICO rule rejects.
+ */
+function icoRaster(): Uint8Array {
+  const side = 16;
+  const out = new Uint8Array(side * side * 4);
+  for (let y = 0; y < side; y++) {
+    for (let x = 0; x < side; x++) {
+      const index = (y * side + x) * 4;
+      out[index] = (x * 17) & 255;
+      out[index + 1] = (y * 29) & 255;
+      out[index + 2] = (x * 3 + y * 5) & 255;
+      out[index + 3] = 255;
+    }
+  }
+  return out;
+}
+
+test("a Pillow RGBA ICO matches the image crate, and an RGB ICO is refused", (t) => afterWasm(async () => {
+  const image = await loadDomain("image_tools", "image_tools.js");
+  if (!image) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const rgba = decode64(formats.ico);
+  assert.equal(rgba[0], 0);
+  assert.equal(rgba[2], 1);
+  const ours = wasmRgba(image, rgba);
+  assert.equal(ours.width, 16);
+  assert.equal(ours.height, 16);
+  assertSameBytes(ours.pixels, icoRaster(), "image crate ico");
+  assert.throws(() => wasmRgba(image, decode64(formats.icoRgb)), /not in RGBA format/);
+}));
+
+test("an fpdf2 encrypted PDF is refused by lopdf and PDF.js", (t) => afterWasm(async () => {
+  const pdf = await loadDomain("pdf", "pdf.js");
+  if (!pdf) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const bytes = decode64(formats.encryptedPdf);
+  assert.equal(bytes[0], 0x25);
+  const encrypted = /PDF is encrypted \(password protected\)/;
+  const extractText = pdf.mod.extract_text as (data: Uint8Array) => string;
+  const compressPdf = pdf.mod.compress_pdf as (data: Uint8Array) => Uint8Array;
+  const pageInfo = pdf.mod.pdf_page_info as (data: Uint8Array) => string;
+  const mergePdfs = pdf.mod.merge_pdfs as (files: Uint8Array[]) => Uint8Array;
+  assert.throws(() => extractText(bytes), encrypted);
+  assert.throws(() => compressPdf(bytes), encrypted);
+  assert.throws(() => pageInfo(bytes), encrypted);
+  assert.throws(() => mergePdfs([bytes]), /PDF 0: PDF is encrypted \(password protected\)/);
+
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs") as {
+    getDocument: (src: object) => { promise: Promise<unknown> };
+  };
+  await assert.rejects(
+    () => pdfjs.getDocument({ data: copyBytes(bytes), verbosity: 0 }).promise,
+    (error: unknown) => {
+      assert.equal((error as { name?: string }).name, "PasswordException");
+      assert.match(String((error as { message?: string }).message), /No password given/);
+      return true;
+    },
+  );
+}));
+
+test("a nested PyArrow value matches hyparquet", async () => {
+  const bytes = decode64(formats.nestedParquet);
+  assert.equal(Buffer.from(bytes.subarray(0, 4)).toString("utf8"), "PAR1");
+  const { parquetReadObjects } = await import("hyparquet") as {
+    parquetReadObjects: (options: { file: ReturnType<typeof parquetFile> }) => Promise<Record<string, unknown>[]>;
+  };
+  const rows = await parquetReadObjects({ file: parquetFile(bytes) });
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows.map((row) => formatParquetCell(row.id).text), ["1", "2"]);
+  assert.deepEqual(rows.map((row) => formatParquetCell(row.person).text), [
+    '{"name":"alpha","tags":["a","b,c"]}',
+    '{"name":"beta","tags":[]}',
+  ]);
+  assert.equal(rows.every((row) => !formatParquetCell(row.person).truncated), true);
 });

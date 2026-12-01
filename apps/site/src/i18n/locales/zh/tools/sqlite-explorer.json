@@ -1,5 +1,5 @@
 {
-  "Title": "SQLite Explorer",
+  "Title": "SQLite 浏览器",
   "Description": "在浏览器中打开本地 SQLite 数据库：浏览表、视图和索引，运行 SQL 并导出结果，文件无需上传。",
   "Seo_Title": "SQLite 在线查看器 — 浏览和查询 .db 文件 | MyDevTools",
   "Keywords": "SQLite 查看器, 在线 SQLite 浏览器, 打开 .db 文件, sqlite3 查询, SQLite 结构查看, SQLite 导出 CSV, 本地 SQL",
@@ -86,7 +86,7 @@
   "ErrorExport": "导出失败。",
   "ErrorEngine": "SQLite 引擎已停止。数据库已从文件重新打开。",
   "ErrorGeneric": "出现问题，请重试。",
-  "Seo_Introduction": "SQLite Explorer 直接在浏览器中打开本地 SQLite 数据库。查看表、视图、索引和触发器，检查列和 CREATE 语句，分页浏览行并运行任意 SQL —— .db 文件永远不会被上传。",
+  "Seo_Introduction": "SQLite 浏览器直接在浏览器中打开本地 SQLite 数据库。查看表、视图、索引和触发器，检查列和 CREATE 语句，分页浏览行并运行任意 SQL —— .db 文件永远不会被上传。",
   "Seo_DetailedDescription": "编译为 WebAssembly 的官方 SQLite 版本在独立的 Web Worker 中运行，并且只在本页面加载。你选择的文件会被复制到 worker 内存中；默认情况下副本为只读，因此修改数据的语句会被拒绝，磁盘上的原始文件也不会被触碰。\n\n开启“允许修改内存中的副本”后，即可对副本执行 INSERT、UPDATE、DELETE 或结构更改，然后将其下载为新的数据库文件。不会向原始文件写回任何内容。\n\n包含多条语句的脚本按顺序执行。最后一条返回行的语句成为结果：SELECT、WITH 或 VALUES 查询会存入临时表（最多 1,000,000 行），由虚拟化表格按页读取；PRAGMA、EXPLAIN 和 RETURNING 的输出最多捕获 10,000 行。浏览表时会直接使用 LIMIT 和 OFFSET 读取。结果按块导出为 CSV、JSON、JSONL 或 SQL INSERT 语句。",
   "Seo_Examples": "**查看表：** 在结构列表中点击一张表，即可查看其列、索引、外键和行。\n\n**统计行数：** “行数统计”示例会构建一个覆盖所有表的 `UNION ALL` 查询。\n\n**检查文件：** 运行 `PRAGMA integrity_check;`，校验从手机或应用中复制出来的数据库。\n\n**在副本中修正数据：** 开启修改，运行 `UPDATE settings SET value = 'on' WHERE key = 'debug';`，然后下载修改后的数据库。",
   "Seo_HowToSteps": "### 第 1 步：打开数据库\n拖放或选择 .sqlite、.db 或 .sqlite3 文件。随后会显示结构列表和文件信息。\n\n### 第 2 步：浏览对象\n点击表或视图查看其行和结构；点击索引或触发器查看其定义。\n\n### 第 3 步：运行 SQL\n选择一个示例或编写自己的查询，然后按 Ctrl 或 Cmd + Enter。\n\n### 第 4 步：导出或保存\n将当前结果导出为 CSV、JSON、JSONL 或 INSERT 语句。在可写模式下，下载修改后的数据库。",

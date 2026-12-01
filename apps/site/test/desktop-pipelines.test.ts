@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { acceptsFile } from "../src/desktop/file-delivery.ts";
+import { acceptsFile, deliveryPlan } from "../src/desktop/file-delivery.ts";
 import { fileExtension, manifestAccept, toolsForFiles } from "../src/desktop/file-routes.ts";
 import { linkDelivery, parseFrameMessage } from "../src/desktop/frame-bridge.ts";
 import { addLink, dropWindows, incoming, linkProblem, outgoing, type WindowLink } from "../src/desktop/links.ts";
@@ -53,14 +53,61 @@ test("files are routed to matching tools first, then to any-file tools", () => {
     slugs,
   );
   assert.equal(TOOLS.find((tool) => tool.slug === "image-compressor")?.capabilities.file, "single");
-  assert.equal(twoImages[0], "image-batch");
-  assert.equal(twoImages.includes("image-compressor"), false);
-  assert.equal(twoImages.includes("image-converter"), false);
-  assert.equal(twoImages.includes("image-resizer"), false);
-  assert.equal(twoImages.includes("qr-scanner"), false);
-  assert.equal(twoImages.includes("hash-calculator"), true);
+  assert.deepEqual(twoImages, ["image-batch", "hash-calculator"]);
   assert.equal(toolsForFiles([{ name: "a.png", type: "image/png" }], slugs).includes("image-compressor"), true);
+  assert.deepEqual(
+    toolsForFiles(
+      [{ name: "a.txt", type: "text/plain" }, { name: "b.txt", type: "text/plain" }],
+      slugs,
+    ),
+    ["text-diff-viewer", "large-file-diff", "hash-calculator"],
+  );
+  assert.deepEqual(
+    toolsForFiles(
+      [
+        { name: "a.txt", type: "text/plain" },
+        { name: "b.txt", type: "text/plain" },
+        { name: "c.txt", type: "text/plain" },
+      ],
+      slugs,
+    ),
+    ["hash-calculator"],
+  );
+  const twoArchives = toolsForFiles(
+    [{ name: "a.zip", type: "application/zip" }, { name: "b.zip", type: "application/zip" }],
+    slugs,
+  );
+  assert.equal(twoArchives.includes("archive-explorer"), false);
+  assert.equal(twoArchives.includes("hash-calculator"), true);
   for (const route of Object.values(manifestAccept())) for (const ext of route) assert.match(ext, /^\.[a-z0-9]+$/);
+});
+
+test("two files land on the two sides of a diff, and a batch input keeps the whole set", () => {
+  const png = (name: string) => ({ name, type: "image/png" });
+  const zip = (name: string) => ({ name, type: "application/zip" });
+  assert.deepEqual(
+    deliveryPlan([{ multiple: true, accept: "" }], [png("a.png"), png("b.png")]),
+    [{ inputIndex: 0, fileIndexes: [0, 1] }],
+  );
+  assert.deepEqual(
+    deliveryPlan(
+      [{ multiple: false, accept: "" }, { multiple: false, accept: "" }],
+      [{ name: "a.txt", type: "text/plain" }, { name: "b.txt", type: "text/plain" }],
+    ),
+    [{ inputIndex: 0, fileIndexes: [0] }, { inputIndex: 1, fileIndexes: [1] }],
+  );
+  assert.deepEqual(
+    deliveryPlan(
+      [{ multiple: false, accept: ".zip,application/zip" }, { multiple: true, accept: "" }],
+      [zip("a.zip"), zip("b.zip")],
+    ),
+    [{ inputIndex: 0, fileIndexes: [0] }],
+  );
+  assert.equal(deliveryPlan([], [png("a.png")]), null);
+  assert.equal(
+    deliveryPlan([{ multiple: false, accept: ".png" }], [png("a.png"), { name: "b.pdf", type: "application/pdf" }]),
+    null,
+  );
 });
 
 test("accept attributes match extensions, wildcards and exact types", () => {

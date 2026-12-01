@@ -3,22 +3,37 @@
  * (PWA file handler): which tools can take a file, best match first.
  * The same table feeds the manifest's `file_handlers`, so the OS offers
  * MyDevTools only for types some tool really opens.
- * A single-file tool stays off the menu when more than one file was dropped,
- * so image-compressor (and the other one-file pages) do not promise a batch.
+ * A tool stays off the menu when the dropped set is larger than what that
+ * page actually reads. Registry `file: "multi"` also covers archive creation,
+ * and `optional` covers both the hash list and a one-file Base64 drop.
  */
-import { TOOLS } from "../registry/tools.ts";
+/**
+ * Pages that put every dropped file into one input.
+ * Hash is optional in the registry because it also takes text, but the file
+ * side is a real list. Archive creation is multi too, yet opening an archive
+ * still reads one file, so it is not listed here.
+ */
+const BATCH_OPEN_SLUGS = new Set([
+  "image-batch",
+  "pdf-compressor",
+  "pdf-merger",
+  "pdf-to-text",
+  "hash-calculator",
+]);
 
-/** Registry file mode, used to keep one-file tools off a multi-file Open with menu. */
-const FILE_CAPABILITY = new Map(TOOLS.map((tool) => [tool.slug, tool.capabilities.file]));
+/** Two-sided compare pages. Offered only when exactly two files were dropped. */
+const PAIR_OPEN_SLUGS = new Set(["large-file-diff", "text-diff-viewer"]);
 
 /**
  * Whether Open with should list this tool for this many files.
- * One file keeps every match. Two or more leave out `file: "single"` tools,
- * which would keep only the first file. Multi-file and optional tools stay.
+ * One file keeps every match. More files stay only for a batch tool, or for
+ * a two-sided diff when there are exactly two. Base64, JSON beautify and
+ * opening an archive would otherwise keep just the first file.
  */
 export function openWithOffersTool(slug: string, fileCount: number): boolean {
   if (fileCount <= 1) return true;
-  return FILE_CAPABILITY.get(slug) !== "single";
+  if (BATCH_OPEN_SLUGS.has(slug)) return true;
+  return fileCount === 2 && PAIR_OPEN_SLUGS.has(slug);
 }
 
 export interface FileRoute {

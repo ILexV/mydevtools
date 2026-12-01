@@ -1,0 +1,479 @@
+/**
+ * Outside oracles for images, PDF, and tables.
+ * Pillow, fpdf2, and PyArrow bytes are committed in fixtures/external-oracle.json.
+ * CPython's csv, json, and sqlite3 modules write the live text and database.
+ * libvips (sharp), PDF.js, hyparquet, and DuckDB read those files next to our
+ * own decoders. WebP, GIF, BMP, ICO, TIFF, TGA, an encrypted PDF, and a nested
+ * Parquet value are not in this fixture.
+ */
+import { createRequire } from "node:module";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { CsvByteParser } from "../src/tools/csv-explorer.ts";
+import { parseJsonLossless, rawJson, type JsonArrayNode, type JsonBooleanNode, type JsonNode, type JsonObjectNode, type JsonStringNode } from "../src/tools/json-explorer-core.ts";
+
+const require = createRequire(import.meta.url);
+const GENERATED = fileURLToPath(new URL("../src/generated/wasm/", import.meta.url));
+
+/** Pillow JPEG of the same 4×2 picture. Decoders may disagree on lossy samples. */
+const JPEG_MAX_CHANNEL_DELTA = 48;
+const JPEG_MEAN_CHANNEL_DELTA = 10;
+const PDF_TEXT = "Oracle Hi";
+const A4_WIDTH = 595.28;
+const A4_HEIGHT = 841.89;
+
+interface OracleFixture {
+  png: string;
+  jpeg: string;
+  width: number;
+  height: number;
+  pixels: number[][];
+  pdf: string;
+  parquet: string;
+}
+
+interface WasmExports {
+  memory: { buffer: ArrayBuffer };
+}
+
+interface Loaded {
+  mod: Record<string, unknown>;
+}
+
+interface ProcessedImage {
+  take_bytes(): Uint8Array;
+  free(): void;
+  source_width: number;
+  source_height: number;
+  width: number;
+  height: number;
+}
+
+interface PageInfo {
+  pageCount: number;
+  pages: { width: number; height: number; rotate: number }[];
+}
+
+interface Rgba {
+  pixels: Uint8Array;
+  width: number;
+  height: number;
+}
+
+const fixture = JSON.parse(readFileSync(new URL("./fixtures/external-oracle.json", import.meta.url), "utf8")) as OracleFixture;
+
+/** Run CPython stdlib code. stdout is the oracle. A missing python3 fails the test. */
+function pythonBytes(code: string): Buffer {
+  const result = spawnSync("python3", ["-c", "import sys; exec(sys.stdin.read())"], {
+    input: code,
+    maxBuffer: 4 * 1024 * 1024,
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw new Error(result.stderr?.toString("utf8") || `python3 exited ${result.status}`);
+  }
+  return result.stdout as Buffer;
+}
+
+function decode64(value: string): Uint8Array {
+  return Uint8Array.from(Buffer.from(value, "base64"));
+}
+
+function copyBytes(bytes: Uint8Array): Uint8Array {
+  return Uint8Array.from(bytes);
+}
+
+async function loadDomain(domain: string, moduleFile: string): Promise<Loaded | null> {
+  const dir = path.join(GENERATED, domain);
+  const wasmName = existsSync(dir) ? readdirSync(dir).find((name) => name.endsWith("_bg.wasm")) : undefined;
+  if (!wasmName || !existsSync(path.join(dir, moduleFile))) return null;
+  const mod = await import(pathToFileURL(path.join(dir, moduleFile)).href) as {
+    default: (options: { module_or_path: Uint8Array }) => Promise<WasmExports>;
+  };
+  const bytes = readFileSync(path.join(dir, wasmName));
+  await mod.default({ module_or_path: bytes });
+  return { mod };
+}
+
+function expectedRgba(): Uint8Array {
+  const out = new Uint8Array(fixture.pixels.length * 4);
+  fixture.pixels.forEach((pixel, index) => {
+    out[index * 4] = pixel[0];
+    out[index * 4 + 1] = pixel[1];
+    out[index * 4 + 2] = pixel[2];
+    out[index * 4 + 3] = 255;
+  });
+  return out;
+}
+
+function assertSameBytes(actual: Uint8Array, expected: Uint8Array, label: string): void {
+  assert.equal(actual.length, expected.length, label);
+  for (let index = 0; index < actual.length; index++) {
+    assert.equal(actual[index], expected[index], `${label} byte ${index}`);
+  }
+}
+
+function channelGap(left: Uint8Array, right: Uint8Array): { max: number; mean: number } {
+  assert.equal(left.length, right.length);
+  let max = 0;
+  let sum = 0;
+  for (let index = 0; index < left.length; index++) {
+    const delta = Math.abs(left[index] - right[index]);
+    if (delta > max) max = delta;
+    sum += delta;
+  }
+  return { max, mean: sum / left.length };
+}
+
+async function sharpRgba(bytes: Uint8Array): Promise<Rgba> {
+  const sharp = (await import("sharp")).default;
+  const { data, info } = await sharp(bytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { pixels: Uint8Array.from(data), width: info.width, height: info.height };
+}
+
+function wasmRgba(image: Loaded, bytes: Uint8Array): Rgba {
+  const processImage = image.mod.process_image as (
+    data: Uint8Array,
+    maxWidth: number,
+    maxHeight: number,
+    format: string,
+    quality: number,
+  ) => ProcessedImage;
+  const processed = processImage(bytes, 0, 0, "rgba", 100);
+  try {
+    return {
+      pixels: copyBytes(processed.take_bytes()),
+      width: processed.width,
+      height: processed.height,
+    };
+  } finally {
+    processed.free();
+  }
+}
+
+function assertPageBox(info: PageInfo, pageCount: number): void {
+  assert.equal(info.pageCount, pageCount);
+  assert.equal(info.pages.length, pageCount);
+  for (const page of info.pages) {
+    assert.equal(page.width, A4_WIDTH);
+    assert.equal(page.height, A4_HEIGHT);
+    assert.equal(page.rotate, 0);
+  }
+}
+
+/** PDF.js text of each page. standardFontDataUrl is a directory path with a trailing slash. */
+async function pdfjsPages(bytes: Uint8Array, standardFontDataUrl: string): Promise<string[]> {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs") as {
+    getDocument: (src: object) => { promise: Promise<{ numPages: number; getPage: (n: number) => Promise<{ getTextContent: () => Promise<{ items: { str?: string }[] }> }>; destroy: () => Promise<void> }> };
+  };
+  const doc = await pdfjs.getDocument({
+    data: copyBytes(bytes),
+    standardFontDataUrl,
+    verbosity: 0,
+  }).promise;
+  try {
+    const pages: string[] = [];
+    for (let number = 1; number <= doc.numPages; number++) {
+      const page = await doc.getPage(number);
+      const content = await page.getTextContent();
+      pages.push(content.items.map((item) => item.str ?? "").join(""));
+    }
+    return pages;
+  } finally {
+    await doc.destroy();
+  }
+}
+
+function parseCsv(text: string): string[][] {
+  const records: string[][] = [];
+  const bytes = new TextEncoder().encode(text);
+  const parser = new CsvByteParser("utf-8", ",", 0, (record) => {
+    records.push([...record.fields]);
+  });
+  parser.push(bytes, 0);
+  parser.finish(bytes.length);
+  return records;
+}
+
+function objectNode(node: JsonNode): JsonObjectNode {
+  assert.equal(node.kind, "object");
+  return node as JsonObjectNode;
+}
+
+test("a Pillow PNG matches the image crate and libvips pixel for pixel", async (t) => {
+  const image = await loadDomain("image_tools", "image_tools.js");
+  if (!image) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  assert.equal(fixture.width, 4);
+  assert.equal(fixture.height, 2);
+  assert.equal(fixture.pixels.length, fixture.width * fixture.height);
+  const png = decode64(fixture.png);
+  assert.equal(png[0], 0x89);
+  const expected = expectedRgba();
+
+  const ours = wasmRgba(image, png);
+  const vips = await sharpRgba(png);
+  assert.equal(ours.width, fixture.width);
+  assert.equal(ours.height, fixture.height);
+  assert.equal(vips.width, fixture.width);
+  assert.equal(vips.height, fixture.height);
+  assertSameBytes(ours.pixels, expected, "image crate png");
+  assertSameBytes(vips.pixels, expected, "libvips png");
+
+  const compressImage = image.mod.compress_image as (data: Uint8Array, format: string, quality: number) => Uint8Array;
+  const encoded = copyBytes(compressImage(png, "png", 100));
+  assert.equal(encoded[0], 0x89);
+  assertSameBytes(wasmRgba(image, encoded).pixels, expected, "image crate re-encoded png");
+  assertSameBytes((await sharpRgba(encoded)).pixels, expected, "libvips re-encoded png");
+});
+
+test("a Pillow JPEG stays inside the decoder channel bound", async (t) => {
+  const image = await loadDomain("image_tools", "image_tools.js");
+  if (!image) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const jpeg = decode64(fixture.jpeg);
+  assert.equal(jpeg[0], 0xff);
+  const ours = wasmRgba(image, jpeg);
+  const vips = await sharpRgba(jpeg);
+  assert.equal(ours.width, fixture.width);
+  assert.equal(ours.height, fixture.height);
+  assert.equal(vips.width, fixture.width);
+  assert.equal(vips.height, fixture.height);
+  const gap = channelGap(ours.pixels, vips.pixels);
+  t.diagnostic(`jpeg channel delta max ${gap.max} mean ${gap.mean.toFixed(2)}`);
+  assert.ok(gap.max <= JPEG_MAX_CHANNEL_DELTA, `jpeg max channel delta ${gap.max}`);
+  assert.ok(gap.mean <= JPEG_MEAN_CHANNEL_DELTA, `jpeg mean channel delta ${gap.mean}`);
+});
+
+test("an fpdf2 page matches lopdf and PDF.js, including compress and merge", async (t) => {
+  const pdf = await loadDomain("pdf", "pdf.js");
+  if (!pdf) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const bytes = decode64(fixture.pdf);
+  assert.equal(bytes[0], 0x25);
+  const pageInfo = pdf.mod.pdf_page_info as (data: Uint8Array) => string;
+  const extractText = pdf.mod.extract_text as (data: Uint8Array) => string;
+  const compressPdf = pdf.mod.compress_pdf as (data: Uint8Array) => Uint8Array;
+  const mergePdfs = pdf.mod.merge_pdfs as (files: Uint8Array[]) => Uint8Array;
+  const fontDir = path.join(path.dirname(require.resolve("pdfjs-dist/package.json")), "standard_fonts");
+  const standardFontDataUrl = fontDir.endsWith(path.sep) ? fontDir : fontDir + path.sep;
+
+  assertPageBox(JSON.parse(pageInfo(bytes)) as PageInfo, 1);
+  assert.equal(extractText(bytes), PDF_TEXT);
+  assert.deepEqual(await pdfjsPages(bytes, standardFontDataUrl), [PDF_TEXT]);
+
+  const compressed = copyBytes(compressPdf(bytes));
+  assert.equal(compressed[0], 0x25);
+  assertPageBox(JSON.parse(pageInfo(compressed)) as PageInfo, 1);
+  assert.equal(extractText(compressed), PDF_TEXT);
+  assert.deepEqual(await pdfjsPages(compressed, standardFontDataUrl), [PDF_TEXT]);
+
+  const merged = copyBytes(mergePdfs([bytes, bytes]));
+  assert.equal(merged[0], 0x25);
+  assertPageBox(JSON.parse(pageInfo(merged)) as PageInfo, 2);
+  const mergedText = extractText(merged);
+  assert.equal(mergedText.split(PDF_TEXT).length - 1, 2);
+  assert.deepEqual(await pdfjsPages(merged, standardFontDataUrl), [PDF_TEXT, PDF_TEXT]);
+});
+
+test("Python csv matches CsvByteParser, including a quoted comma and a newline", () => {
+  const text = pythonBytes(`
+import csv, io, sys
+buf = io.StringIO()
+writer = csv.writer(buf, lineterminator="\\n")
+writer.writerows([["a,b", 'say "hi"', "line\\n2"], ["", "plain"]])
+sys.stdout.write(buf.getvalue())
+`).toString("utf8");
+  assert.deepEqual(parseCsv(text), [
+    ["a,b", 'say "hi"', "line\n2"],
+    ["", "plain"],
+  ]);
+});
+
+test("Python json keeps the integer 9007199254740993 for parseJsonLossless", () => {
+  const text = pythonBytes(`
+import json, sys
+sys.stdout.write(json.dumps({
+    "name": "oracle",
+    "n": 9007199254740993,
+    "ok": True,
+    "z": None,
+    "items": ["x\\n", 1],
+}, ensure_ascii=False))
+`).toString("utf8");
+  const root = objectNode(parseJsonLossless(text));
+  assert.deepEqual(root.entries.map((entry) => entry.key), ["name", "n", "ok", "z", "items"]);
+  const byKey = new Map(root.entries.map((entry) => [entry.key, entry.value]));
+  assert.equal((byKey.get("name") as JsonStringNode).value, "oracle");
+  assert.equal(rawJson(byKey.get("n") as JsonNode, text), "9007199254740993");
+  assert.equal((byKey.get("ok") as JsonBooleanNode).value, true);
+  assert.equal(byKey.get("z")?.kind, "null");
+  const items = byKey.get("items") as JsonArrayNode;
+  assert.equal(items.kind, "array");
+  assert.equal((items.elements[0] as JsonStringNode).value, "x\n");
+  assert.equal(rawJson(items.elements[1], text), "1");
+});
+
+test("a CPython sqlite3 file matches sqlite-wasm", async () => {
+  const file = pythonBytes(`
+import sqlite3, sys
+con = sqlite3.connect(":memory:")
+con.execute("create table t(id integer primary key, name text)")
+con.executemany("insert into t(id, name) values (?, ?)", [(1, "alpha"), (2, "b,c")])
+sys.stdout.buffer.write(con.serialize())
+`);
+  assert.equal(file.subarray(0, 15).toString("utf8"), "SQLite format 3");
+  const host = globalThis as { sqlite3ApiConfig?: unknown };
+  const previousConfig = host.sqlite3ApiConfig;
+  const sqlite3InitModule = (await import("@sqlite.org/sqlite-wasm")).default as (options?: object) => Promise<{
+    oo1: { DB: new (filename?: string, mode?: string) => {
+      pointer: number;
+      exec(options: { sql: string; rowMode: "object"; resultRows: Record<string, unknown>[] }): void;
+      checkRc(code: number): unknown;
+      close(): void;
+    } };
+    capi: {
+      sqlite3_deserialize: (db: unknown, schema: string, pointer: number, size: number, capacity: number, flags: number) => number;
+      SQLITE_DESERIALIZE_FREEONCLOSE: number;
+      SQLITE_DESERIALIZE_READONLY: number;
+    };
+    wasm: { allocFromTypedArray: (bytes: Uint8Array) => number };
+  }>;
+  host.sqlite3ApiConfig = {
+    warn: () => {},
+    disable: { vfs: { opfs: true, "opfs-vfs": true, "opfs-sahpool": true, "opfs-wl": true, kvvfs: true } },
+  };
+  try {
+    const sqlite3 = await sqlite3InitModule({ print: () => {}, printErr: () => {} });
+    const db = new sqlite3.oo1.DB();
+    try {
+      const bytes = Uint8Array.from(file);
+      const pointer = sqlite3.wasm.allocFromTypedArray(bytes);
+      const flags = sqlite3.capi.SQLITE_DESERIALIZE_FREEONCLOSE | sqlite3.capi.SQLITE_DESERIALIZE_READONLY;
+      db.checkRc(sqlite3.capi.sqlite3_deserialize(db, "main", pointer, bytes.length, bytes.length, flags));
+      const rows: Record<string, unknown>[] = [];
+      db.exec({ sql: "SELECT id, name FROM t ORDER BY id", rowMode: "object", resultRows: rows });
+      assert.deepEqual(rows.map((row) => [Number(row.id), String(row.name)]), [
+        [1, "alpha"],
+        [2, "b,c"],
+      ]);
+    } finally {
+      db.close();
+    }
+  } finally {
+    if (previousConfig === undefined) delete host.sqlite3ApiConfig;
+    else host.sqlite3ApiConfig = previousConfig;
+  }
+});
+
+/** hyparquet's DataView requires a dedicated ArrayBuffer, not a Node Buffer slice. */
+function parquetFile(bytes: Uint8Array): { byteLength: number; slice(start: number, end?: number): ArrayBuffer } {
+  return {
+    byteLength: bytes.byteLength,
+    slice(start: number, end = bytes.byteLength) {
+      const copy = new ArrayBuffer(end - start);
+      new Uint8Array(copy).set(bytes.subarray(start, end));
+      return copy;
+    },
+  };
+}
+
+test("a PyArrow Snappy file matches hyparquet", async () => {
+  const bytes = decode64(fixture.parquet);
+  assert.equal(Buffer.from(bytes.subarray(0, 4)).toString("utf8"), "PAR1");
+  const { parquetReadObjects } = await import("hyparquet") as {
+    parquetReadObjects: (options: { file: ReturnType<typeof parquetFile> }) => Promise<Record<string, unknown>[]>;
+  };
+  const rows = await parquetReadObjects({ file: parquetFile(bytes) });
+  assert.deepEqual(rows.map((row) => [Number(row.id), String(row.name)]), [
+    [1, "alpha"],
+    [2, "b,c"],
+  ]);
+});
+
+test("DuckDB EH reads the same CSV cells as Python csv", async () => {
+  const csv = pythonBytes(`
+import csv, io, sys
+buf = io.StringIO()
+writer = csv.writer(buf, lineterminator="\\n")
+writer.writerows([["a,b", 'say "hi"', "line\\n2"], ["", "plain"]])
+sys.stdout.write(buf.getvalue())
+`).toString("utf8");
+  assert.deepEqual(parseCsv(csv), [
+    ["a,b", 'say "hi"', "line\n2"],
+    ["", "plain"],
+  ]);
+
+  const duckdb = require("@duckdb/duckdb-wasm/dist/duckdb-node-blocking") as {
+    selectBundle: (bundles: unknown) => Promise<{ mainModule: string }>;
+    createDuckDB: (bundles: unknown, logger: unknown, runtime: unknown) => Promise<{
+      mod: { HEAPU8: { buffer: ArrayBuffer } };
+      instantiate(): Promise<void>;
+      open(config: { path: string; maximumThreads: number }): void;
+      connect(): { query(sql: string): { numRows: number; getChild(name: string): { get(index: number): unknown } | null }; close(): void };
+      registerFileText(name: string, text: string): void;
+      dropFile(name: string): void;
+    }>;
+    VoidLogger: new () => unknown;
+    NODE_RUNTIME: unknown;
+  };
+  const root = path.dirname(require.resolve("@duckdb/duckdb-wasm/dist/duckdb-eh.wasm"));
+  const bundles = {
+    mvp: {
+      mainModule: path.join(root, "duckdb-mvp.wasm"),
+      mainWorker: path.join(root, "duckdb-node-mvp.worker.cjs"),
+    },
+    eh: {
+      mainModule: path.join(root, "duckdb-eh.wasm"),
+      mainWorker: path.join(root, "duckdb-node-eh.worker.cjs"),
+    },
+  };
+  const chosen = await duckdb.selectBundle(bundles);
+  assert.equal(path.basename(chosen.mainModule), "duckdb-eh.wasm");
+  const db = await duckdb.createDuckDB(bundles, new duckdb.VoidLogger(), duckdb.NODE_RUNTIME);
+  await db.instantiate();
+  db.open({ path: ":memory:", maximumThreads: 1 });
+  const conn = db.connect();
+  try {
+    conn.query("SET allowed_directories=['/mdt-local']");
+    conn.query("SET memory_limit='128MB'");
+    conn.query("SET autoinstall_known_extensions=false");
+    conn.query("SET autoload_known_extensions=false");
+    conn.query("SET enable_external_access=false");
+    db.registerFileText("/mdt-local/oracle.csv", csv);
+    // DuckDB's default null string is empty, so an RFC 4180 empty field would become NULL.
+    const table = conn.query(
+      "SELECT c0, c1, c2 FROM read_csv('/mdt-local/oracle.csv', delim=',', header=false, quote='\"', escape='\"', auto_detect=false, ignore_errors=false, null_padding=true, nullstr='<null>', parallel=false, columns={'c0':'VARCHAR','c1':'VARCHAR','c2':'VARCHAR'})",
+    );
+    assert.equal(table.numRows, 2);
+    const cell = (name: string, index: number): string | null => {
+      const value = table.getChild(name)?.get(index);
+      if (value === null || value === undefined) return null;
+      return String(value);
+    };
+    assert.deepEqual([
+      [cell("c0", 0), cell("c1", 0), cell("c2", 0)],
+      [cell("c0", 1), cell("c1", 1), cell("c2", 1)],
+    ], [
+      ["a,b", 'say "hi"', "line\n2"],
+      ["", "plain", null],
+    ]);
+  } finally {
+    try {
+      db.dropFile("/mdt-local/oracle.csv");
+    } catch {
+      // The file is registered only after the settings succeed.
+    }
+    conn.close();
+  }
+});

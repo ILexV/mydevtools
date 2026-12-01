@@ -8,8 +8,9 @@
  * not read BMP, TGA, or ICO. A Pillow ICO whose embedded PNG is not RGBA is
  * refused. A segno PNG lives in fixtures/external-oracle-qr.json. Python's
  * zipfile and tarfile write the live archives. eemeli/yaml reads YAML beside
- * yaml-rust. Node crypto seals AES-256-GCM and ChaCha20-Poly1305 beside ring.
- * XChaCha20-Poly1305 is not compared here. MetroHash64 and HighwayHash64
+ * yaml-rust. Node crypto seals AES-256-GCM and ChaCha20-Poly1305.
+ * XChaCha20-Poly1305 is compared with libsodium and the
+ * draft-irtf-cfrg-xchacha AEAD vector. MetroHash64 and HighwayHash64
  * are compared with the upstream C++ in wasm/hash.
  */
 import { createRequire } from "node:module";
@@ -91,8 +92,8 @@ interface FormatFixture {
 const formats = JSON.parse(readFileSync(new URL("./fixtures/external-oracle-formats.json", import.meta.url), "utf8")) as FormatFixture;
 
 /**
- * image_tools and pdf keep one wasm instance. Node runs tests in this file
- * together, so callers enter that instance one at a time.
+ * image_tools, pdf, and cryptography each keep one wasm instance. Node runs
+ * tests in this file together, so callers enter those instances one at a time.
  */
 let wasmTurn: Promise<unknown> = Promise.resolve();
 
@@ -840,7 +841,7 @@ test("eemeli/yaml reads yaml-rust output as the same values", async (t) => {
   assert.deepEqual(yamlValues(bigFormatted), yamlValues(big));
 });
 
-test("OpenSSL matches AES-256-GCM and ChaCha20-Poly1305", async (t) => {
+test("OpenSSL matches AES-256-GCM and ChaCha20-Poly1305", (t) => afterWasm(async () => {
   const crypto = await loadDomain("cryptography", "cryptography.js");
   if (!crypto) {
     t.skip("generated wasm is absent until build:wasm");
@@ -878,4 +879,90 @@ test("OpenSSL matches AES-256-GCM and ChaCha20-Poly1305", async (t) => {
     foreign.set(sealed, headerLen);
     assertSameBytes(Buffer.from(decrypt(foreign, key, aad)), plain, `${nodeName} foreign`);
   }
-});
+}));
+
+/**
+ * libsodium IETF XChaCha20-Poly1305. stdout is ciphertext with the 16-byte tag.
+ * The draft vector and this call must agree; a missing libsodium.so.23 fails the test.
+ */
+function libsodiumSeal(key: Buffer, nonce: Buffer, aad: Buffer, plain: Buffer): Buffer {
+  const result = spawnSync("python3", ["-c", `
+import ctypes, ctypes.util, json, sys
+name = ctypes.util.find_library("sodium") or "libsodium.so.23"
+lib = ctypes.CDLL(name)
+req = json.loads(sys.stdin.read())
+key = bytes.fromhex(req["key"])
+nonce = bytes.fromhex(req["nonce"])
+aad = bytes.fromhex(req["aad"])
+plain = bytes.fromhex(req["plain"])
+out = ctypes.create_string_buffer(len(plain) + 16)
+clen = ctypes.c_ulonglong()
+rc = lib.crypto_aead_xchacha20poly1305_ietf_encrypt(
+    out, ctypes.byref(clen), plain, len(plain), aad, len(aad), None, nonce, key)
+if rc != 0:
+    raise SystemExit(f"libsodium encrypt failed: {rc}")
+sys.stdout.buffer.write(bytes(out[:clen.value]))
+`], {
+    input: JSON.stringify({
+      key: key.toString("hex"),
+      nonce: nonce.toString("hex"),
+      aad: aad.toString("hex"),
+      plain: plain.toString("hex"),
+    }),
+    maxBuffer: 1024 * 1024,
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw new Error(result.stderr?.toString("utf8") || `python3 exited ${result.status}`);
+  }
+  return result.stdout as Buffer;
+}
+
+test("libsodium matches the XChaCha20-Poly1305 draft vector", (t) => afterWasm(async () => {
+  const crypto = await loadDomain("cryptography", "cryptography.js");
+  if (!crypto) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  // draft-irtf-cfrg-xchacha AEAD_XCHACHA20_POLY1305. The plaintext is the
+  // RFC 8439 "Ladies and Gentlemen" message. Ciphertext and tag are one buffer.
+  const key = Buffer.from("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f", "hex");
+  const nonce = Buffer.from("404142434445464748494a4b4c4d4e4f5051525354555657", "hex");
+  const aad = Buffer.from("50515253c0c1c2c3c4c5c6c7", "hex");
+  const plain = Buffer.from("4c616469657320616e642047656e746c656d656e206f662074686520636c617373206f66202739393a204966204920636f756c64206f6666657220796f75206f6e6c79206f6e652074697020666f7220746865206675747572652c2073756e73637265656e20776f756c642062652069742e", "hex");
+  const draft = Buffer.from("bd6d179d3e83d43b9576579493c0e939572a1700252bfaccbed2902c21396cbb731c7f1b0b4aa6440bf3a82f4eda7e39ae64c6708c54c216cb96b72e1213b4522f8c9ba40db5d945b11b69b982c1bb9e3f3fac2bc369488f76b2383565d3fff921f9664c97637da9768812f615c68b13b52ec0875924c1c7987947deafd8780acf49", "hex");
+  assert.equal(key.length, 32);
+  assert.equal(nonce.length, 24);
+  assert.equal(plain.toString("utf8").startsWith("Ladies and Gentlemen"), true);
+  const encryptRaw = crypto.mod.xchacha20_poly1305_encrypt as (
+    key: Uint8Array,
+    nonce: Uint8Array,
+    plaintext: Uint8Array,
+    aad: Uint8Array,
+  ) => Uint8Array;
+  const ours = Buffer.from(encryptRaw(key, nonce, plain, aad));
+  const sodium = libsodiumSeal(key, nonce, aad, plain);
+  assertSameBytes(ours, draft, "xchacha draft");
+  assertSameBytes(sodium, draft, "libsodium draft");
+
+  const salt = Buffer.from("salt-oracle!!!!");
+  const encrypt = crypto.mod.aead_encrypt_with_header as (
+    algorithm: number,
+    key: Uint8Array,
+    salt: Uint8Array,
+    nonce: Uint8Array,
+    plaintext: Uint8Array,
+    aad: Uint8Array,
+  ) => Uint8Array;
+  const extract = crypto.mod.aead_extract_ciphertext as (data: Uint8Array) => Uint8Array;
+  const decrypt = crypto.mod.aead_decrypt_with_header as (data: Uint8Array, key: Uint8Array, aad: Uint8Array) => Uint8Array;
+  const packed = encrypt(3, key, salt, nonce, plain, aad);
+  const extracted = Buffer.from(extract(packed));
+  assertSameBytes(extracted, draft, "header ciphertext");
+  assertSameBytes(Buffer.from(decrypt(packed, key, aad)), plain, "header decrypt");
+  const headerLen = packed.length - extracted.length;
+  const foreign = new Uint8Array(headerLen + sodium.length);
+  foreign.set(packed.subarray(0, headerLen), 0);
+  foreign.set(sodium, headerLen);
+  assertSameBytes(Buffer.from(decrypt(foreign, key, aad)), plain, "libsodium in our header");
+}));

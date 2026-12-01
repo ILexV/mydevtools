@@ -48,6 +48,18 @@ test("files are routed to matching tools first, then to any-file tools", () => {
   const unknownImage = toolsForFiles([{ name: "photo", type: "image/heic" }], slugs);
   assert.equal(unknownImage[0], "image-batch");
   assert.deepEqual(toolsForFiles([], slugs), []);
+  const twoImages = toolsForFiles(
+    [{ name: "a.png", type: "image/png" }, { name: "b.png", type: "image/png" }],
+    slugs,
+  );
+  assert.equal(TOOLS.find((tool) => tool.slug === "image-compressor")?.capabilities.file, "single");
+  assert.equal(twoImages[0], "image-batch");
+  assert.equal(twoImages.includes("image-compressor"), false);
+  assert.equal(twoImages.includes("image-converter"), false);
+  assert.equal(twoImages.includes("image-resizer"), false);
+  assert.equal(twoImages.includes("qr-scanner"), false);
+  assert.equal(twoImages.includes("hash-calculator"), true);
+  assert.equal(toolsForFiles([{ name: "a.png", type: "image/png" }], slugs).includes("image-compressor"), true);
   for (const route of Object.values(manifestAccept())) for (const ext of route) assert.match(ext, /^\.[a-z0-9]+$/);
 });
 

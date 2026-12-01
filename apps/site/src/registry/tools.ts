@@ -148,7 +148,7 @@ const TOOL_CATALOG = [
   { slug: "markdown-preview", monogram: "M↓", category: "design", wasm: null, capabilities: { copy: true, download: true } },
 
   // ── images ────────────────────────────────────────────────────────────────
-  { slug: "image-compressor", monogram: "−%", category: "images", wasm: "image_tools", capabilities: { file: "multi", progress: true, cancel: true, download: true } },
+  { slug: "image-compressor", monogram: "−%", category: "images", wasm: "image_tools", capabilities: { file: "single", progress: true, cancel: true, download: true } },
   { slug: "image-converter", monogram: "png", category: "images", wasm: "image_tools", capabilities: { file: "single", progress: true, cancel: true, download: true } },
   { slug: "image-batch", monogram: "×N", category: "images", wasm: "image_tools", capabilities: { file: "multi", progress: true, cancel: true, download: true } },
   { slug: "image-resizer", monogram: "px", category: "images", wasm: "image_tools", capabilities: { file: "single", progress: true, cancel: true, download: true } },

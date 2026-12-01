@@ -3,7 +3,23 @@
  * (PWA file handler): which tools can take a file, best match first.
  * The same table feeds the manifest's `file_handlers`, so the OS offers
  * MyDevTools only for types some tool really opens.
+ * A single-file tool stays off the menu when more than one file was dropped,
+ * so image-compressor (and the other one-file pages) do not promise a batch.
  */
+import { TOOLS } from "../registry/tools.ts";
+
+/** Registry file mode, used to keep one-file tools off a multi-file Open with menu. */
+const FILE_CAPABILITY = new Map(TOOLS.map((tool) => [tool.slug, tool.capabilities.file]));
+
+/**
+ * Whether Open with should list this tool for this many files.
+ * One file keeps every match. Two or more leave out `file: "single"` tools,
+ * which would keep only the first file. Multi-file and optional tools stay.
+ */
+export function openWithOffersTool(slug: string, fileCount: number): boolean {
+  if (fileCount <= 1) return true;
+  return FILE_CAPABILITY.get(slug) !== "single";
+}
 
 export interface FileRoute {
   /** Lower-case extensions with the dot. */
@@ -80,7 +96,7 @@ export function toolsForFiles(files: readonly { name: string; type: string }[], 
   const shared = perFile[0]!.filter((slug) => perFile.every((slugs) => slugs.includes(slug)));
   const result: string[] = [];
   for (const slug of [...shared, ...ANY_FILE_SLUGS]) {
-    if (available.has(slug) && !result.includes(slug)) result.push(slug);
+    if (available.has(slug) && !result.includes(slug) && openWithOffersTool(slug, files.length)) result.push(slug);
   }
   return result;
 }

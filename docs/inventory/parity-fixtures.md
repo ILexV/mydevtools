@@ -321,6 +321,47 @@ On Chrome, importing the common runner fetched 2,494 B runner JS + 759 B protoco
 
 Safari/WebKit, inputs larger than 5 GiB, rendered-frame profiling, per-worker heap accounting, genuine full-disk/native-picker faults, and >512 MiB Blob fallback exports were not exercised by this matrix. The worker transport backpressure/abort/recovery paths were exercised; native writable rollback has separate prior OPFS evidence in §8. Broad cross-tool leak/resource-exhaustion acceptance remains open.
 
+## 10.1 Processing-core browser matrix, repeated (2026-12-01)
+
+Same runner, same default sizes, and the `apps/site/dist` already built on 2026-12-01 (hash WASM Content-Length 218,273 bytes, under the 327,680 byte ceiling). Playwright 1.65.1. Platform: Linux x64 7.0.0-44-generic, Node 25.9.0, QEMU virtual CPU, 28 logical processors. One observed run per browser. All four reports passed. The 2026-10-17 table above is unchanged.
+
+Playwright Chromium 159.0.8154.6 is Chrome for Testing from the Playwright cache. Firefox 159.0 is the Playwright Firefox build. Google Chrome 158.0.8127.88 and Microsoft Edge 158.0.4370.45 are the official amd64 packages, extracted without root and started with `--executable-path` (`--browser chrome` and `--browser msedge`). Those packages were removed after the run. Safari was not started. Playwright WebKit was not started.
+
+```bash
+node apps/site/scripts/validate-processing-core.mjs --browser chromium --hash-sizes 10,100,1024,5120 --repetitions 3
+node apps/site/scripts/validate-processing-core.mjs --browser firefox --hash-sizes 10,100,1024,5120 --repetitions 3
+node apps/site/scripts/validate-processing-core.mjs --browser chrome --executable-path /path/to/chrome --hash-sizes 10,100,1024,5120 --repetitions 3
+node apps/site/scripts/validate-processing-core.mjs --browser msedge --executable-path /path/to/msedge --hash-sizes 10,100,1024,5120 --repetitions 3
+```
+
+Fixture expectations matched the 2026-10-17 run: SHA-256 of the empty file, 1 KiB, and the four large sizes matched Node crypto; empty CSV returned `malformed-csv`; empty JSONL was zero rows; invalid UTF-8, an ordinary JSON input over the configured limit, and a CSV field over 2 MiB failed as before. CSV 100 MiB was 1,436,401 rows. JSONL 100 MiB was 1,361,700 rows. Three hash and three CSV cancel/restart cycles aborted at the first 1 MiB progress event and then returned the 1 KiB SHA-256. Export stayed 41 chunks / 8,503,528 bytes, with one unacknowledged chunk while the receiver waited 75 ms, then `aborted`, then a successful export on the same session.
+
+Cold empty SHA-256 on loopback stayed inside the 500 ms budget: Chrome for Testing 47.6 ms, Edge 49.6 ms, Google Chrome 65.7 ms, Firefox 101 ms. The first hash fetch was 5,995 bytes of worker JS and 218,273 bytes of WASM. Request-to-response-start was 20.787/10.194 ms (Chrome for Testing), 27.707/11.804 ms (Google Chrome), 22.069/10.074 ms (Edge), and 24.060/37.226 ms (Firefox).
+
+### Measured SHA-256 throughput
+
+MiB/s for the complete operation, including worker startup. One run per browser and size.
+
+| Browser | Version | 10 MiB | 100 MiB | 1 GiB | 5 GiB |
+|---|---|---:|---:|---:|---:|
+| Google Chrome | 158.0.8127.88 | 52.192 | 100.563 | 105.674 | 116.254 |
+| Microsoft Edge | 158.0.4370.45 | 54.975 | 103.541 | 112.883 | 102.883 |
+| Firefox | 159.0 | 64.935 | 102.881 | 113.124 | 122.421 |
+| Chrome for Testing | 159.0.8154.6 | 70.175 | 113.469 | 120.357 | 119.558 |
+
+### Memory and responsiveness
+
+RSS is sampled every 100 ms and summed over the browser process tree. A shared page can be counted twice. The number is that process-tree sample. It is separate from the WASM heap. No forced GC was used. The sample after terminate does not show whether the heap leaked. Chrome for Testing reached its peak during CSV export backpressure. Google Chrome, Edge, and Firefox reached theirs during the hash fixtures.
+
+| Browser | Peak process-tree RSS, MiB | Post-worker-termination RSS, MiB | CSV 100 MiB, ms | JSONL 100 MiB, ms | 5 GiB hash heartbeat maximum / p95 gap, ms |
+|---|---:|---:|---:|---:|---|
+| Google Chrome | 1480.047 | 1020.473 | 4944.2 | 4821.8 | 18.7 / 16.2 |
+| Edge | 1452.355 | 968.242 | 6212.2 | 6234 | 25.2 / 16.4 |
+| Firefox | 1428.805 | 743.773 | 7571 | 12797 | 21 / 17 |
+| Chrome for Testing | 563.688 | 510.520 | 5536.4 | 5396.5 | 20.6 / 16.1 |
+
+The heartbeat is still a 16 ms timer, a scheduling observation rather than rendered FPS. PDF, images, SQLite, DuckDB, compression-benchmark, inputs larger than 5 GiB, and Safari were outside this run.
+
 ## 11. Log Analyzer acceptance (2026-10-17)
 
 Implemented `/{lang}/log-analyzer/` for all ten locales using shared chunk reads, worker lifecycle, virtual tables and streaming saves. No input/filter persistence or server-side processing.

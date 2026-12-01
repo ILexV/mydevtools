@@ -23,19 +23,46 @@ function post(msg: WorkerResponse): void {
   (self as DedicatedWorkerGlobalScope).postMessage(msg);
 }
 
-async function hashBlob(file: Blob, algorithms: string[], id: number): Promise<HashResult[]> {
-  const hashers = algorithms.map((alg) => ({ alg, h: new Hasher(alg) }));
-  const total = file.size;
-  let processed = 0;
-  const start = performance.now();
-  post({ type: "progress", id, processed, total, elapsedMs: 0 });
-
-  for await (const chunk of readBlobChunks(file, { chunkBytes: CHUNK_SIZE })) {
-    for (const { h } of hashers) h.update(chunk.bytes);
-    processed = chunk.end;
-    post({ type: "progress", id, processed, total, elapsedMs: performance.now() - start });
+/**
+ * Drop a hasher that never reached finalize. finalize consumes the rust object;
+ * free after that throws a null pointer. An update that throws must not leave
+ * the hasher for the worker GC.
+ */
+function releaseUnfinished(hasher: Hasher): void {
+  try {
+    hasher.free();
+  } catch (error) {
+    if (!(error instanceof Error) || !/null pointer/i.test(error.message)) throw error;
   }
-  return hashers.map(({ alg, h }) => ({ id: h.algorithm() ?? alg, hex: h.finalize() }));
+}
+
+async function hashBlob(file: Blob, algorithms: string[], id: number): Promise<HashResult[]> {
+  const hashers: { alg: string; h: Hasher }[] = [];
+  const live = new Set<Hasher>();
+  try {
+    for (const alg of algorithms) {
+      const h = new Hasher(alg);
+      hashers.push({ alg, h });
+      live.add(h);
+    }
+    const total = file.size;
+    let processed = 0;
+    const start = performance.now();
+    post({ type: "progress", id, processed, total, elapsedMs: 0 });
+
+    for await (const chunk of readBlobChunks(file, { chunkBytes: CHUNK_SIZE })) {
+      for (const { h } of hashers) h.update(chunk.bytes);
+      processed = chunk.end;
+      post({ type: "progress", id, processed, total, elapsedMs: performance.now() - start });
+    }
+    return hashers.map(({ alg, h }) => {
+      const result = { id: h.algorithm() ?? alg, hex: h.finalize() };
+      live.delete(h);
+      return result;
+    });
+  } finally {
+    for (const h of live) releaseUnfinished(h);
+  }
 }
 
 self.addEventListener("message", async (ev: MessageEvent<WorkerRequest>) => {

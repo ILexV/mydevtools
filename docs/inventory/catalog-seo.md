@@ -82,7 +82,7 @@ Base = `https://{host}`.
 | hreflang x-default | home → `https://{host}/`; tool → `https://{host}/en/{ToolPath}` |
 | hreflang code | `zh → zh-Hans`; others identity |
 
-> **New build note:** the current `BaseLayout.astro` emits canonical/hreflang from the registry. x-default for tools currently points to the same-locale pattern; TODO Stage 10 should pin tool x-default → `/en/{slug}` to match legacy.
+> **New build note (2026-12-01):** `Seo.astro` emits `hreflang="x-default"` through `localizedPath("en", path)`. A tool page is `https://mydevtools.app/en/{slug}/`. The home page is `https://mydevtools.app/en/`. The legacy row that sends the home x-default to the bare host is the old Blazor site.
 
 ### Canonicalization redirects (CultureRedirectMiddleware)
 

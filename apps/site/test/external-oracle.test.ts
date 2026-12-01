@@ -1,15 +1,20 @@
 /**
- * Outside oracles for images, PDF, and tables.
+ * Outside oracles for images, PDF, tables, QR, archives, YAML, and AEAD.
  * Pillow, fpdf2, and PyArrow bytes are committed in fixtures/external-oracle.json.
  * CPython's csv, json, and sqlite3 modules write the live text and database.
  * libvips (sharp), PDF.js, hyparquet, and DuckDB read those files next to our
  * own decoders. WebP, GIF, BMP, TIFF, TGA, ICO, an encrypted PDF, and a nested
  * Parquet value live in fixtures/external-oracle-formats.json. libvips does
  * not read BMP, TGA, or ICO. A Pillow ICO whose embedded PNG is not RGBA is
- * refused. QR, archives, YAML, and AEAD are not in these files.
+ * refused. A segno PNG lives in fixtures/external-oracle-qr.json. Python's
+ * zipfile and tarfile write the live archives. eemeli/yaml reads YAML beside
+ * yaml-rust. Node crypto seals AES-256-GCM and ChaCha20-Poly1305 beside ring.
+ * MetroHash, HighwayHash, and XChaCha20-Poly1305 are not compared here.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
+import { createCipheriv } from "node:crypto";
+import { inflateRawSync } from "node:zlib";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
@@ -18,6 +23,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { CsvByteParser } from "../src/tools/csv-explorer.ts";
 import { parseJsonLossless, rawJson, type JsonArrayNode, type JsonBooleanNode, type JsonNode, type JsonObjectNode, type JsonStringNode } from "../src/tools/json-explorer-core.ts";
 import { formatParquetCell } from "../src/tools/parquet-explorer.ts";
+import { crc32, readZipDirectory, TarReader, zipDataStart, zipMethodCodec } from "../src/tools/archive-format.ts";
 
 const require = createRequire(import.meta.url);
 const GENERATED = fileURLToPath(new URL("../src/generated/wasm/", import.meta.url));
@@ -624,4 +630,251 @@ test("a nested PyArrow value matches hyparquet", async () => {
     '{"name":"beta","tags":[]}',
   ]);
   assert.equal(rows.every((row) => !formatParquetCell(row.person).truncated), true);
+});
+
+interface QrFixture {
+  text: string;
+  png: string;
+}
+
+/** segno 1.6.6, error correction M, border 4, scale 4. Encoders are not compared pixel for pixel. */
+const qrFixture = JSON.parse(readFileSync(new URL("./fixtures/external-oracle-qr.json", import.meta.url), "utf8")) as QrFixture;
+
+test("a segno PNG decodes to the same text", async (t) => {
+  const qr = await loadDomain("qrcode", "qrcode.js");
+  if (!qr) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const png = decode64(qrFixture.png);
+  assert.equal(png[0], 0x89);
+  assert.equal(png[1], 0x50);
+  const decodeQr = qr.mod.decode_qr as (image: Uint8Array) => string;
+  assert.equal(decodeQr(png), qrFixture.text);
+});
+
+function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {
+  return async (offset, length) => bytes.subarray(offset, offset + length);
+}
+
+interface RawDecoder {
+  write(chunk: Uint8Array): void;
+  read(max: number): Uint8Array;
+  end(): void;
+  is_finished(): boolean;
+  output_crc32(): number;
+  free(): void;
+}
+
+/** Raw deflate through the compression wasm Decoder. Output views are copied before the next read. */
+function inflateRawWasm(compression: Loaded, compressed: Uint8Array): { bytes: Buffer; crc: number } {
+  const Decoder = compression.mod.Decoder as new (codec: string) => RawDecoder;
+  const decoder = new Decoder("deflate");
+  try {
+    const parts: Buffer[] = [];
+    const drain = () => {
+      for (;;) {
+        const out = decoder.read(1 << 20);
+        if (out.length === 0) return;
+        parts.push(Buffer.from(out));
+      }
+    };
+    decoder.write(compressed);
+    drain();
+    if (!decoder.is_finished()) {
+      decoder.end();
+      drain();
+    }
+    return { bytes: Buffer.concat(parts), crc: decoder.output_crc32() >>> 0 };
+  } finally {
+    decoder.free();
+  }
+}
+
+test("Python zipfile matches the archive reader and raw deflate", async (t) => {
+  const compression = await loadDomain("compression", "compression.js");
+  if (!compression) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const zip = pythonBytes(`
+import io, sys, zipfile
+buf = io.BytesIO()
+with zipfile.ZipFile(buf, "w") as archive:
+    archive.writestr("plain.txt", b"hello", compress_type=zipfile.ZIP_STORED)
+    archive.writestr("notes/a,b.txt", "строка\\n2".encode("utf-8"), compress_type=zipfile.ZIP_DEFLATED)
+    archive.writestr("ёжик.txt", "ё".encode("utf-8"), compress_type=zipfile.ZIP_DEFLATED)
+sys.stdout.buffer.write(buf.getvalue())
+`);
+  const bytes = new Uint8Array(zip.buffer, zip.byteOffset, zip.byteLength);
+  const directory = await readZipDirectory(bytes.length, rangeOf(bytes));
+  const expected = new Map<string, Buffer>([
+    ["plain.txt", Buffer.from("hello")],
+    ["notes/a,b.txt", Buffer.from("строка\n2", "utf8")],
+    ["ёжик.txt", Buffer.from("ё", "utf8")],
+  ]);
+  assert.deepEqual(directory.entries.map((item) => item.name), [...expected.keys()]);
+  for (const item of directory.entries) {
+    assert.equal(item.encrypted, false, item.name);
+    const start = await zipDataStart(item, rangeOf(bytes));
+    const packed = bytes.subarray(start, start + item.packed);
+    const want = expected.get(item.name)!;
+    const codec = zipMethodCodec(item.method);
+    let body: Buffer;
+    if (codec === "") {
+      assert.equal(item.method, 0, item.name);
+      body = Buffer.from(packed);
+    } else {
+      assert.equal(codec, "deflate", item.name);
+      const nodeBody = inflateRawSync(packed);
+      const wasmBody = inflateRawWasm(compression, packed);
+      assertSameBytes(wasmBody.bytes, nodeBody, `deflate ${item.name}`);
+      assert.equal(wasmBody.crc, item.crc >>> 0, item.name);
+      body = nodeBody;
+    }
+    assertSameBytes(body, want, item.name);
+    assert.equal(crc32(body) >>> 0, item.crc >>> 0, item.name);
+    assert.equal(item.size, want.length, item.name);
+  }
+});
+
+test("a Python pax tar matches the archive reader", async () => {
+  const longName = `d/${"n".repeat(120)}.txt`;
+  assert.ok(Buffer.byteLength(longName) > 100);
+  const tar = pythonBytes(`
+import io, sys, tarfile
+buf = io.BytesIO()
+long_name = "d/" + ("n" * 120) + ".txt"
+with tarfile.open(fileobj=buf, mode="w", format=tarfile.PAX_FORMAT) as archive:
+    def add(name, data):
+        info = tarfile.TarInfo(name)
+        raw = data.encode("utf-8") if isinstance(data, str) else data
+        info.size = len(raw)
+        archive.addfile(info, io.BytesIO(raw))
+    add("plain.txt", b"hello")
+    add("notes/a,b.txt", "строка\\n2")
+    add("ёжик.txt", "ё")
+    add(long_name, b"long")
+sys.stdout.buffer.write(buf.getvalue())
+`);
+  const bytes = new Uint8Array(tar.buffer, tar.byteOffset, tar.byteLength);
+  const found: { name: string; size: number; parts: Buffer[] }[] = [];
+  const reader = new TarReader({
+    entry(item) {
+      found.push({ name: item.name, size: item.size, parts: [] });
+      return true;
+    },
+    data(chunk, index) {
+      found[index].parts.push(Buffer.from(chunk));
+    },
+  });
+  await reader.push(bytes);
+  reader.finish();
+  assert.deepEqual(found.map((item) => [item.name, Buffer.concat(item.parts).toString("utf8"), item.size]), [
+    ["plain.txt", "hello", 5],
+    ["notes/a,b.txt", "строка\n2", 14],
+    ["ёжик.txt", "ё", 2],
+    [longName, "long", 4],
+  ]);
+});
+
+interface YamlDocuments {
+  parseAllDocuments: (input: string) => { toJS: () => unknown }[];
+}
+
+/** eemeli/yaml default schema is YAML 1.2. yaml-rust is 1.1 and quotes bool-like words. */
+function yamlValues(source: string): unknown[] {
+  const yaml = require("yaml") as YamlDocuments;
+  return yaml.parseAllDocuments(source).map((doc) => doc.toJS());
+}
+
+const YAML_DOCUMENT = [
+  "name: \"Oracle\"",
+  "ok: true",
+  "flag: false",
+  "empty: null",
+  "count: 2",
+  "note: \"say: hi\"",
+  "list:",
+  "  - alpha",
+  "  - \"b,c\"",
+  "nested:",
+  "  a: 1",
+  "  b:",
+  "    - x",
+  "    - z",
+  "имя: Ёжик",
+  "",
+].join("\n");
+
+test("eemeli/yaml reads yaml-rust output as the same values", async (t) => {
+  const structured = await loadDomain("structured_data", "structured_data.js");
+  if (!structured) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const formatYaml = structured.mod.yaml_format as (input: string) => string;
+  const formatted = formatYaml(YAML_DOCUMENT);
+  assert.deepEqual(yamlValues(formatted), yamlValues(YAML_DOCUMENT));
+  assert.deepEqual(yamlValues(formatted), [{
+    name: "Oracle",
+    ok: true,
+    flag: false,
+    empty: null,
+    count: 2,
+    note: "say: hi",
+    list: ["alpha", "b,c"],
+    nested: { a: 1, b: ["x", "z"] },
+    имя: "Ёжик",
+  }]);
+
+  const multi = formatYaml("a: 1\n---\nb: 2\n");
+  assert.equal(multi, "---\na: 1\n---\nb: 2");
+  assert.deepEqual(yamlValues(multi), yamlValues("a: 1\n---\nb: 2\n"));
+
+  // yaml-rust keeps these digits. eemeli's JavaScript number rounds both sides the same way.
+  const big = "big: 9007199254740993\n";
+  const bigFormatted = formatYaml(big);
+  assert.match(bigFormatted, /9007199254740993/);
+  assert.deepEqual(yamlValues(bigFormatted), yamlValues(big));
+});
+
+test("OpenSSL matches AES-256-GCM and ChaCha20-Poly1305", async (t) => {
+  const crypto = await loadDomain("cryptography", "cryptography.js");
+  if (!crypto) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const key = Buffer.from("0123456789abcdef0123456789abcdef");
+  const nonce = Buffer.from("0123456789ab");
+  const salt = Buffer.from("salt-oracle!!!!");
+  const aad = Buffer.from("oracle-aad");
+  const plain = Buffer.from("Oracle Hi\nёжик", "utf8");
+  assert.equal(key.length, 32);
+  assert.equal(nonce.length, 12);
+  const encrypt = crypto.mod.aead_encrypt_with_header as (
+    algorithm: number,
+    key: Uint8Array,
+    salt: Uint8Array,
+    nonce: Uint8Array,
+    plaintext: Uint8Array,
+    aad: Uint8Array,
+  ) => Uint8Array;
+  const extract = crypto.mod.aead_extract_ciphertext as (data: Uint8Array) => Uint8Array;
+  const decrypt = crypto.mod.aead_decrypt_with_header as (data: Uint8Array, key: Uint8Array, aad: Uint8Array) => Uint8Array;
+  const cases: [number, string][] = [[1, "aes-256-gcm"], [2, "chacha20-poly1305"]];
+  for (const [algorithm, nodeName] of cases) {
+    const packed = encrypt(algorithm, key, salt, nonce, plain, aad);
+    const extracted = Buffer.from(extract(packed));
+    const cipher = createCipheriv(nodeName, key, nonce, { authTagLength: 16 });
+    cipher.setAAD(aad);
+    const sealed = Buffer.concat([cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
+    assertSameBytes(extracted, sealed, nodeName);
+    assertSameBytes(Buffer.from(decrypt(packed, key, aad)), plain, `${nodeName} decrypt`);
+    const headerLen = packed.length - extracted.length;
+    const foreign = new Uint8Array(headerLen + sealed.length);
+    foreign.set(packed.subarray(0, headerLen), 0);
+    foreign.set(sealed, headerLen);
+    assertSameBytes(Buffer.from(decrypt(foreign, key, aad)), plain, `${nodeName} foreign`);
+  }
 });

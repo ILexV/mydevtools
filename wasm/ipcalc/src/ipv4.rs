@@ -462,4 +462,41 @@ mod tests {
         assert_eq!(r.usable_hosts, 4094);
         assert_eq!(r.scope, "public");
     }
+
+    /// Python 3.14.4 `ipaddress.IPv4Network(..., strict=False)`.
+    /// `num_addresses` is `total_hosts`. `usable_hosts` matches
+    /// `len(list(network.hosts()))`, including RFC 3021 /31 (both 2)
+    /// and /32 (both 1). `is_private` here is RFC 1918 only. Python's
+    /// `is_private` is also true for documentation, unspecified,
+    /// limited broadcast, loopback, link-local, and benchmarking.
+    #[test]
+    fn matches_python_ipaddress() {
+        let cases = [
+            ("192.168.1.1/24", "255.255.255.0", "0.0.0.255", "192.168.1.0", "192.168.1.255", "192.168.1.1", "192.168.1.254", 256u64, 254u64, true, "private"),
+            ("10.0.0.1/8", "255.0.0.0", "0.255.255.255", "10.0.0.0", "10.255.255.255", "10.0.0.1", "10.255.255.254", 16_777_216, 16_777_214, true, "private"),
+            ("172.16.5.4/12", "255.240.0.0", "0.15.255.255", "172.16.0.0", "172.31.255.255", "172.16.0.1", "172.31.255.254", 1_048_576, 1_048_574, true, "private"),
+            ("192.0.2.1/31", "255.255.255.254", "0.0.0.1", "192.0.2.0", "192.0.2.1", "192.0.2.0", "192.0.2.1", 2, 2, false, "documentation"),
+            ("203.0.113.5/32", "255.255.255.255", "0.0.0.0", "203.0.113.5", "203.0.113.5", "203.0.113.5", "203.0.113.5", 1, 1, false, "documentation"),
+            ("0.0.0.0/0", "0.0.0.0", "255.255.255.255", "0.0.0.0", "255.255.255.255", "0.0.0.1", "255.255.255.254", 4_294_967_296, 4_294_967_294, false, "reserved"),
+            ("100.64.1.1/10", "255.192.0.0", "0.63.255.255", "100.64.0.0", "100.127.255.255", "100.64.0.1", "100.127.255.254", 4_194_304, 4_194_302, false, "shared"),
+            ("127.0.0.1/8", "255.0.0.0", "0.255.255.255", "127.0.0.0", "127.255.255.255", "127.0.0.1", "127.255.255.254", 16_777_216, 16_777_214, false, "loopback"),
+            ("169.254.1.1/16", "255.255.0.0", "0.0.255.255", "169.254.0.0", "169.254.255.255", "169.254.0.1", "169.254.255.254", 65_536, 65_534, false, "link-local"),
+            ("224.0.0.1/4", "240.0.0.0", "15.255.255.255", "224.0.0.0", "239.255.255.255", "224.0.0.1", "239.255.255.254", 268_435_456, 268_435_454, false, "multicast"),
+            ("198.18.0.1/15", "255.254.0.0", "0.1.255.255", "198.18.0.0", "198.19.255.255", "198.18.0.1", "198.19.255.254", 131_072, 131_070, false, "reserved"),
+            ("255.255.255.255/32", "255.255.255.255", "0.0.0.0", "255.255.255.255", "255.255.255.255", "255.255.255.255", "255.255.255.255", 1, 1, false, "reserved"),
+        ];
+        for (input, mask, wild, net, bcast, host_min, host_max, total, usable, private, scope) in cases {
+            let r = calc(input);
+            assert_eq!(r.netmask, mask, "{input}");
+            assert_eq!(r.wildcard, wild, "{input}");
+            assert_eq!(r.network, net, "{input}");
+            assert_eq!(r.broadcast, bcast, "{input}");
+            assert_eq!(r.host_min, host_min, "{input}");
+            assert_eq!(r.host_max, host_max, "{input}");
+            assert_eq!(r.total_hosts, total, "{input}");
+            assert_eq!(r.usable_hosts, usable, "{input}");
+            assert_eq!(r.is_private, private, "{input}");
+            assert_eq!(r.scope, scope, "{input}");
+        }
+    }
 }

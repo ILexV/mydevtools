@@ -245,4 +245,48 @@ mod tests {
         assert_eq!(err("10.0.0.1"), "Invalid IPv6 address");
         assert_eq!(err(""), "Invalid IPv6 address");
     }
+
+    /// Python 3.14.4 `ipaddress.IPv6Network(..., strict=False)`.
+    /// `address_count` is `num_addresses` (the whole prefix; IPv6 has no
+    /// usable-host subtraction). Compressed text matches Python except
+    /// the expanded form of an IPv4-mapped address: Python prints the
+    /// last 32 bits in dotted decimal, this calculator prints eight
+    /// hex groups.
+    #[test]
+    fn matches_python_ipaddress() {
+        let cases = [
+            ("2001:db8:abcd:12::1/64", "2001:db8:abcd:12::1", "2001:0db8:abcd:0012:0000:0000:0000:0001", 64u8, "ffff:ffff:ffff:ffff::", "2001:db8:abcd:12::", "2001:0db8:abcd:0012:0000:0000:0000:0000", "2001:db8:abcd:12:ffff:ffff:ffff:ffff", "18446744073709551616", "documentation"),
+            ("::/0", "::", "0000:0000:0000:0000:0000:0000:0000:0000", 0, "::", "::", "0000:0000:0000:0000:0000:0000:0000:0000", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", "340282366920938463463374607431768211456", "unspecified"),
+            ("fe80::1/10", "fe80::1", "fe80:0000:0000:0000:0000:0000:0000:0001", 10, "ffc0::", "fe80::", "fe80:0000:0000:0000:0000:0000:0000:0000", "febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff", "332306998946228968225951765070086144", "link-local"),
+            ("::1/128", "::1", "0000:0000:0000:0000:0000:0000:0000:0001", 128, "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", "::1", "0000:0000:0000:0000:0000:0000:0000:0001", "::1", "1", "loopback"),
+            ("2001:0db8:0000:0000:0000:0000:0000:0001/128", "2001:db8::1", "2001:0db8:0000:0000:0000:0000:0000:0001", 128, "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", "2001:db8::1", "2001:0db8:0000:0000:0000:0000:0000:0001", "2001:db8::1", "1", "documentation"),
+            ("ff02::1/16", "ff02::1", "ff02:0000:0000:0000:0000:0000:0000:0001", 16, "ffff::", "ff02::", "ff02:0000:0000:0000:0000:0000:0000:0000", "ff02:ffff:ffff:ffff:ffff:ffff:ffff:ffff", "5192296858534827628530496329220096", "multicast"),
+            ("fc00::1/7", "fc00::1", "fc00:0000:0000:0000:0000:0000:0000:0001", 7, "fe00::", "fc00::", "fc00:0000:0000:0000:0000:0000:0000:0000", "fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", "2658455991569831745807614120560689152", "unique-local"),
+            ("2001:db8::/32", "2001:db8::", "2001:0db8:0000:0000:0000:0000:0000:0000", 32, "ffff:ffff::", "2001:db8::", "2001:0db8:0000:0000:0000:0000:0000:0000", "2001:db8:ffff:ffff:ffff:ffff:ffff:ffff", "79228162514264337593543950336", "documentation"),
+        ];
+        for (input, ip, expanded, prefix, mask, network, network_exp, last, count, scope) in cases {
+            let r = calc(input);
+            assert_eq!(r.ip, ip, "{input}");
+            assert_eq!(r.ip_expanded, expanded, "{input}");
+            assert_eq!(r.prefix, prefix, "{input}");
+            assert_eq!(r.netmask, mask, "{input}");
+            assert_eq!(r.network, network, "{input}");
+            assert_eq!(r.network_expanded, network_exp, "{input}");
+            assert_eq!(r.first, network, "{input}");
+            assert_eq!(r.last, last, "{input}");
+            assert_eq!(r.address_count, count, "{input}");
+            assert_eq!(r.scope, scope, "{input}");
+        }
+
+        // Python exploded: 0000:0000:0000:0000:0000:ffff:192.0.2.1
+        let mapped = calc("::ffff:192.0.2.1/96");
+        assert_eq!(mapped.ip, "::ffff:192.0.2.1");
+        assert_eq!(mapped.ip_expanded, "0000:0000:0000:0000:0000:ffff:c000:0201");
+        assert_eq!(mapped.prefix, 96);
+        assert_eq!(mapped.netmask, "ffff:ffff:ffff:ffff:ffff:ffff::");
+        assert_eq!(mapped.network, "::ffff:0.0.0.0");
+        assert_eq!(mapped.last, "::ffff:255.255.255.255");
+        assert_eq!(mapped.address_count, "4294967296");
+        assert_eq!(mapped.scope, "ipv4-mapped");
+    }
 }

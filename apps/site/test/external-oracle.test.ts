@@ -10,7 +10,9 @@
  * zipfile and tarfile write the live archives. eemeli/yaml reads YAML beside
  * yaml-rust. Node crypto seals AES-256-GCM and ChaCha20-Poly1305.
  * XChaCha20-Poly1305 is compared with libsodium and the
- * draft-irtf-cfrg-xchacha AEAD vector. MetroHash64 and HighwayHash64
+ * draft-irtf-cfrg-xchacha AEAD vector. An MDT3 chunk is the same AEAD
+ * with nonce prefix‖u64be(counter) and AAD header‖final-flag; Node and
+ * libsodium seal those bytes. MetroHash64 and HighwayHash64
  * are compared with the upstream C++ in wasm/hash.
  */
 import { createRequire } from "node:module";
@@ -965,4 +967,153 @@ test("libsodium matches the XChaCha20-Poly1305 draft vector", (t) => afterWasm(a
   foreign.set(packed.subarray(0, headerLen), 0);
   foreign.set(sodium, headerLen);
   assertSameBytes(Buffer.from(decrypt(foreign, key, aad)), plain, "libsodium in our header");
+}));
+
+/**
+ * MDT3 is this site's container. No second writer exists. A chunk is still
+ * standard AEAD: nonce is the header prefix plus a big-endian counter, and
+ * the AAD is the whole header plus 0x00 or 0x01 for the final chunk. Node
+ * crypto (OpenSSL) seals AES-256-GCM and ChaCha20-Poly1305. libsodium seals
+ * XChaCha20-Poly1305. Version 2 stores Argon2id cost in the header, so those
+ * bytes are in the AAD too. The key is supplied; Argon2 is not run here.
+ */
+test("MDT3 container chunks match Node and libsodium", (t) => afterWasm(async () => {
+  const crypto = await loadDomain("cryptography", "cryptography.js");
+  if (!crypto) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const key = Buffer.from("0123456789abcdef0123456789abcdef");
+  const salt = Buffer.from("salt-oracle!!!!!");
+  const plain = Buffer.from("0123456789XY");
+  const chunkSize = 8;
+  assert.equal(key.length, 32);
+  assert.equal(salt.length, 16);
+  assert.equal(plain.length, 12);
+
+  const pack = crypto.mod.aead_stream3_header_pack as (
+    algorithm: number,
+    kdfId: number,
+    salt: Uint8Array,
+    prefix: Uint8Array,
+    chunkSize: number,
+  ) => Uint8Array;
+  const packKdf = crypto.mod.aead_stream3_header_pack_kdf as (
+    algorithm: number,
+    salt: Uint8Array,
+    prefix: Uint8Array,
+    chunkSize: number,
+    memKib: number,
+    iterations: number,
+    lanes: number,
+  ) => Uint8Array;
+  const encryptChunk = crypto.mod.aead_stream3_encrypt_chunk as (
+    header: Uint8Array,
+    key: Uint8Array,
+    counter: bigint,
+    isFinal: boolean,
+    plaintext: Uint8Array,
+  ) => Uint8Array;
+  const decryptChunk = crypto.mod.aead_stream3_decrypt_chunk as (
+    header: Uint8Array,
+    key: Uint8Array,
+    counter: bigint,
+    isFinal: boolean,
+    ciphertext: Uint8Array,
+  ) => Uint8Array;
+
+  function headerBytes(
+    algorithm: number,
+    prefix: Buffer,
+    params?: { memKib: number; iterations: number; lanes: number },
+  ): Buffer {
+    const fixed = params ? 24 : 15;
+    const out = Buffer.alloc(fixed + salt.length + prefix.length);
+    out.write("MDT3", 0, "ascii");
+    out[4] = params ? 2 : 1;
+    out[5] = algorithm;
+    out[6] = 1;
+    out.writeUInt16LE(salt.length, 7);
+    out.writeUInt16LE(prefix.length, 9);
+    out.writeUInt32LE(chunkSize, 11);
+    let offset = 15;
+    if (params) {
+      out.writeUInt32LE(params.memKib, 15);
+      out.writeUInt32LE(params.iterations, 19);
+      out[23] = params.lanes;
+      offset = 24;
+    }
+    salt.copy(out, offset);
+    prefix.copy(out, offset + salt.length);
+    return out;
+  }
+
+  function chunkNonce(prefix: Buffer, counter: number): Buffer {
+    const nonce = Buffer.alloc(prefix.length + 8);
+    prefix.copy(nonce, 0);
+    nonce.writeBigUInt64BE(BigInt(counter), prefix.length);
+    return nonce;
+  }
+
+  function chunkAad(header: Buffer, isFinal: boolean): Buffer {
+    return Buffer.concat([header, Buffer.from([isFinal ? 1 : 0])]);
+  }
+
+  function nodeSeal(name: string, nonce: Buffer, aad: Buffer, part: Buffer): Buffer {
+    const cipher = createCipheriv(name, key, nonce, { authTagLength: 16 });
+    cipher.setAAD(aad);
+    return Buffer.concat([cipher.update(part), cipher.final(), cipher.getAuthTag()]);
+  }
+
+  function outsideSeal(algorithm: number, nodeName: string | null, prefix: Buffer, header: Buffer, counter: number, isFinal: boolean, part: Buffer): Buffer {
+    const nonce = chunkNonce(prefix, counter);
+    const aad = chunkAad(header, isFinal);
+    if (nodeName) return nodeSeal(nodeName, nonce, aad, part);
+    return libsodiumSeal(key, nonce, aad, part);
+  }
+
+  const parts: [Buffer, boolean, number][] = [
+    [plain.subarray(0, chunkSize), false, 0],
+    [plain.subarray(chunkSize), true, 1],
+  ];
+  const algorithms: [number, string | null, Buffer, number][] = [
+    [1, "aes-256-gcm", Buffer.from("pre1"), 35],
+    [2, "chacha20-poly1305", Buffer.from("pre2"), 35],
+    [3, null, Buffer.from("prefix-16-bytes!"), 47],
+  ];
+  for (const [algorithm, nodeName, prefix, headerLen] of algorithms) {
+    assert.equal(prefix.length + 8, algorithm === 3 ? 24 : 12);
+    const expected = headerBytes(algorithm, prefix);
+    assert.equal(expected.length, headerLen, `header ${algorithm}`);
+    const packed = Buffer.from(pack(algorithm, 1, salt, prefix, chunkSize));
+    assertSameBytes(packed, expected, `pack ${algorithm}`);
+    for (const [part, isFinal, counter] of parts) {
+      const foreign = outsideSeal(algorithm, nodeName, prefix, expected, counter, isFinal, part);
+      const ours = Buffer.from(encryptChunk(copyBytes(packed), key, BigInt(counter), isFinal, part));
+      assertSameBytes(ours, foreign, `chunk ${algorithm} ${counter}`);
+      const opened = Buffer.from(decryptChunk(copyBytes(packed), key, BigInt(counter), isFinal, foreign));
+      assertSameBytes(opened, part, `open ${algorithm} ${counter}`);
+    }
+    const emptyForeign = outsideSeal(algorithm, nodeName, prefix, expected, 0, true, Buffer.alloc(0));
+    const emptyOurs = Buffer.from(encryptChunk(copyBytes(packed), key, 0n, true, Buffer.alloc(0)));
+    assert.equal(emptyOurs.length, 16, `empty tag ${algorithm}`);
+    assertSameBytes(emptyOurs, emptyForeign, `empty ${algorithm}`);
+    const emptyOpened = Buffer.from(decryptChunk(copyBytes(packed), key, 0n, true, emptyForeign));
+    assert.equal(emptyOpened.length, 0);
+  }
+
+  const prefix = Buffer.from("pre1");
+  const params = { memKib: 19 * 1024, iterations: 2, lanes: 4 };
+  const expectedV2 = headerBytes(1, prefix, params);
+  assert.equal(expectedV2.length, 44);
+  assert.equal(expectedV2[4], 2);
+  const packedV2 = Buffer.from(packKdf(1, salt, prefix, chunkSize, params.memKib, params.iterations, params.lanes));
+  assertSameBytes(packedV2, expectedV2, "pack v2");
+  for (const [part, isFinal, counter] of parts) {
+    const foreign = outsideSeal(1, "aes-256-gcm", prefix, expectedV2, counter, isFinal, part);
+    const ours = Buffer.from(encryptChunk(copyBytes(packedV2), key, BigInt(counter), isFinal, part));
+    assertSameBytes(ours, foreign, `v2 chunk ${counter}`);
+    const opened = Buffer.from(decryptChunk(copyBytes(packedV2), key, BigInt(counter), isFinal, foreign));
+    assertSameBytes(opened, part, `v2 open ${counter}`);
+  }
 }));

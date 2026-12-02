@@ -10,6 +10,7 @@ import {
   countExtractedPages,
   PDF_PREVIEW_CHARS,
   previewText,
+  parseCompressLevel,
 } from "../src/tools/pdf-files.ts";
 
 test("isPdfFile: MIME type or .pdf extension (case-insensitive)", () => {
@@ -28,6 +29,16 @@ test("compressedFileName / textFileName: legacy download names", () => {
   assert.equal(textFileName("archive.pdf.pdf"), "archive.pdf.txt");
   assert.equal(textFileName("no-extension"), "no-extension.txt");
   assert.equal(textFileName("Отчёт 2026 📄.pdf"), "Отчёт 2026 📄.txt");
+});
+
+test("parseCompressLevel: unknown values are Recommended", () => {
+  assert.equal(parseCompressLevel("balanced"), "balanced");
+  assert.equal(parseCompressLevel("strong"), "strong");
+  assert.equal(parseCompressLevel("lossless"), "lossless");
+  assert.equal(parseCompressLevel("tiny"), "balanced");
+  assert.equal(parseCompressLevel(""), "balanced");
+  assert.equal(parseCompressLevel(undefined), "balanced");
+  assert.equal(parseCompressLevel(1), "balanced");
 });
 
 test("savingsPercent: rounded, negative when output grows, 0 for empty input", () => {

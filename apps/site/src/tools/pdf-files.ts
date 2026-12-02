@@ -80,6 +80,18 @@ export const PDF_PREVIEW_CHARS = 2000;
  * units, never cutting a surrogate pair; `truncated` when text was dropped.
  * A text of exactly the limit is still shown whole.
  */
+/** Compression level for the PDF compressor. `balanced` is Recommended. */
+export type PdfCompressLevel = "balanced" | "strong" | "lossless";
+
+/**
+ * Level id from the PDF compressor select or from `mdt.pdf-compressor.v1`.
+ * Unknown values are Recommended (`balanced`, about 150 DPI). `strong` is
+ * Smaller (about 96 DPI); `lossless` does not change image pixels.
+ */
+export function parseCompressLevel(value: unknown): PdfCompressLevel {
+  return value === "strong" || value === "lossless" ? value : "balanced";
+}
+
 export function previewText(text: string, limit = PDF_PREVIEW_CHARS): { text: string; truncated: boolean } {
   if (text.length <= limit) return { text, truncated: false };
   let end = limit;

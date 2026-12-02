@@ -6,7 +6,8 @@
 import type { WasmErrorCode } from "@/scripts/wasm/worker-protocol";
 
 export type PdfWorkerRequest =
-  | { id: number; op: "compress"; input: ArrayBuffer }
+  /** `level`: `balanced` (~150 DPI), `strong` (~96 DPI) or `lossless`. Absent means Recommended. */
+  | { id: number; op: "compress"; input: ArrayBuffer; level?: string }
   | { id: number; op: "extract"; input: ArrayBuffer }
   | { id: number; op: "merge"; inputs: ArrayBuffer[] }
   | { id: number; op: "info"; input: ArrayBuffer }

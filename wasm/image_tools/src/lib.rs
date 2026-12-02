@@ -1,4 +1,3 @@
-use image::codecs::jpeg::JpegEncoder;
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Rgb, RgbImage};
 use std::io::Cursor;
@@ -204,17 +203,46 @@ fn write_as(img: &DynamicImage, format: ImageFormat, label: &str) -> Result<Vec<
     Ok(out)
 }
 
+/// Baseline JPEG with 4:2:0 chroma and the standard Huffman tables.
+///
+/// The `image` crate's JpegEncoder writes 4:4:4 (one Y, Cb and Cr block per
+/// 8×8), so re-encoding a camera JPEG at quality 80 barely shrinks. Quality
+/// below 100 uses 4:2:0, the sampling a camera file uses; quality 100 stays
+/// 4:4:4. Optimized Huffman tables are smaller, but this crate's JPEG decoder
+/// (zune-jpeg) reads those tables back as the wrong colours, so a second
+/// compress or resize would corrupt the photo. Pixel size is unchanged.
+/// A side above 65535 is rejected.
+fn encode_jpeg(img: &DynamicImage, quality: u8) -> Result<Vec<u8>, String> {
+    let flat = flatten_on_white(img);
+    let width_px = flat.width();
+    let height_px = flat.height();
+    let too_wide = || format!("Failed to encode JPEG: dimensions {width_px}x{height_px} exceed 65535");
+    let width = u16::try_from(width_px).map_err(|_| too_wide())?;
+    let height = u16::try_from(height_px).map_err(|_| too_wide())?;
+    let quality = quality.clamp(1, 100);
+    let (pixels, color) = match flat {
+        DynamicImage::ImageLuma8(buffer) => (buffer.into_raw(), jpeg_encoder::ColorType::Luma),
+        DynamicImage::ImageRgb8(buffer) => (buffer.into_raw(), jpeg_encoder::ColorType::Rgb),
+        other => (other.into_rgb8().into_raw(), jpeg_encoder::ColorType::Rgb),
+    };
+    let mut out = Vec::new();
+    let mut encoder = jpeg_encoder::Encoder::new(&mut out, quality);
+    if quality < 100 {
+        encoder.set_sampling_factor(jpeg_encoder::SamplingFactor::R_4_2_0);
+        encoder.set_chroma_subsampling_method(jpeg_encoder::ChromaSubsamplingMethod::Average);
+    } else {
+        encoder.set_sampling_factor(jpeg_encoder::SamplingFactor::R_4_4_4);
+    }
+    encoder
+        .encode(&pixels, width, height, color)
+        .map_err(|error| format!("Failed to encode JPEG: {error}"))?;
+    Ok(out)
+}
+
 fn encode_dynamic_image(img: &DynamicImage, format_str: &str, quality: u8) -> Result<Vec<u8>, String> {
     let quality = quality.clamp(1, 100);
     match format_str.to_lowercase().as_str() {
-        "jpeg" | "jpg" => {
-            let flat = flatten_on_white(img);
-            let mut out = Vec::new();
-            let encoder = JpegEncoder::new_with_quality(&mut out, quality);
-            flat.write_with_encoder(encoder)
-                .map_err(|e| format!("Failed to encode JPEG: {}", e))?;
-            Ok(out)
-        }
+        "jpeg" | "jpg" => encode_jpeg(img, quality),
         "png" if quality < 90 => encode_png_quantized(img),
         "png" => {
             let mut out = Vec::new();
@@ -274,6 +302,7 @@ fn encode_png_quantized(img: &DynamicImage) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use image::codecs::jpeg::JpegEncoder;
     use image::{GenericImageView, ImageBuffer, Luma, Rgba};
 
     fn rgba_png(w: u32, h: u32, alpha: u8) -> Vec<u8> {
@@ -357,6 +386,91 @@ mod tests {
         let out = convert_image(&src, "ico", 90).unwrap();
         let back = image::load_from_memory(&out).unwrap();
         assert_eq!(back.dimensions(), (256, 128));
+    }
+
+    /// SOF0 component sampling factors (horizontal, vertical), or the count
+    /// when the caller only needs to know grayscale vs colour.
+    fn jpeg_sof_sampling(jpeg: &[u8]) -> Vec<(u8, u8)> {
+        let mut index = 0;
+        while index + 4 < jpeg.len() {
+            if jpeg[index] != 0xFF {
+                index += 1;
+                continue;
+            }
+            let marker = jpeg[index + 1];
+            if marker == 0x00 || marker == 0xFF || marker == 0xD8 || marker == 0xD9 || (0xD0..=0xD7).contains(&marker) {
+                index += 2;
+                continue;
+            }
+            let length = u16::from_be_bytes([jpeg[index + 2], jpeg[index + 3]]) as usize;
+            if marker == 0xC0 {
+                let count = jpeg[index + 9] as usize;
+                let mut factors = Vec::with_capacity(count);
+                let base = index + 10;
+                for component in 0..count {
+                    let sampling = jpeg[base + component * 3 + 1];
+                    factors.push((sampling >> 4, sampling & 0x0F));
+                }
+                return factors;
+            }
+            index += 2 + length;
+        }
+        panic!("JPEG has no baseline SOF0 marker");
+    }
+
+    /// Colour JPEG below quality 100 is 4:2:0 and smaller than a 4:4:4 encode.
+    ///
+    /// Quality 90 is what the resizer hard-codes, so it must subsample too.
+    /// Quality 100 keeps full chroma. A gray image stays one component.
+    /// A side of 65536 is past the JPEG u16 limit.
+    #[test]
+    fn jpeg_subsamples_chroma_and_beats_full_chroma() {
+        let pixels: Vec<u8> = (0..160 * 120)
+            .flat_map(|i| {
+                let x = (i % 160) as u8;
+                let y = (i / 160) as u8;
+                [x.wrapping_mul(3), y.wrapping_mul(5), x.wrapping_mul(y)]
+            })
+            .collect();
+        let img = DynamicImage::ImageRgb8(RgbImage::from_raw(160, 120, pixels).unwrap());
+        for quality in [75u8, 90] {
+            let ours = encode_dynamic_image(&img, "jpeg", quality).unwrap();
+            let mut legacy = Vec::new();
+            img.write_with_encoder(JpegEncoder::new_with_quality(&mut legacy, quality))
+                .unwrap();
+            assert!(
+                ours.len() < legacy.len(),
+                "q{quality}: 4:2:0 {} should be under 4:4:4 {}",
+                ours.len(),
+                legacy.len()
+            );
+            assert_eq!(
+                jpeg_sof_sampling(&ours),
+                vec![(2, 2), (1, 1), (1, 1)],
+                "q{quality} chroma sampling"
+            );
+            assert_eq!(image::load_from_memory(&ours).unwrap().dimensions(), (160, 120));
+        }
+        let full = encode_dynamic_image(&img, "jpeg", 100).unwrap();
+        assert_eq!(jpeg_sof_sampling(&full), vec![(1, 1), (1, 1), (1, 1)]);
+        let gray = DynamicImage::ImageLuma8(ImageBuffer::from_fn(32, 24, |x, y| Luma([(x + y) as u8])));
+        let gray_jpeg = encode_dynamic_image(&gray, "jpeg", 80).unwrap();
+        assert_eq!(jpeg_sof_sampling(&gray_jpeg), vec![(1, 1)]);
+        // zune-jpeg must read the colours back. Optimized Huffman fails this.
+        let white = DynamicImage::ImageRgb8(RgbImage::from_pixel(16, 16, Rgb([255, 255, 255])));
+        let white_jpeg = encode_dynamic_image(&white, "jpeg", 90).unwrap();
+        let white_px = image::load_from_memory(&white_jpeg).unwrap().to_rgb8().get_pixel(8, 8).0;
+        assert!(white_px.iter().all(|&channel| channel > 240), "{white_px:?}");
+        let red = DynamicImage::ImageRgb8(RgbImage::from_pixel(32, 32, Rgb([220, 10, 10])));
+        let red_jpeg = encode_dynamic_image(&red, "jpeg", 80).unwrap();
+        let red_px = image::load_from_memory(&red_jpeg).unwrap().to_rgb8().get_pixel(16, 16).0;
+        for (got, expect) in red_px.iter().zip([220, 10, 10]) {
+            assert!((*got as i16 - expect).abs() < 20, "{red_px:?}");
+        }
+        let wide = DynamicImage::ImageRgb8(RgbImage::from_pixel(65_536, 1, Rgb([1, 2, 3])));
+        let err = encode_dynamic_image(&wide, "jpeg", 80).unwrap_err();
+        assert!(err.starts_with("Failed to encode JPEG:"), "{err}");
+        assert!(err.contains("65536"), "{err}");
     }
 
     #[test]

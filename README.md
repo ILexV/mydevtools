@@ -179,7 +179,7 @@ All but the subnet calculator run through the optional [local Windows agent](app
 
 | Tool | What it does |
 |---|---|
-| [PDF Compressor](https://mydevtools.app/en/pdf-compressor/) | Shrink PDF files losslessly: recompress streams, merge duplicate objects and strip metadata. Batch processing. |
+| [PDF Compressor](https://mydevtools.app/en/pdf-compressor/) | Shrink PDF files: Recommended and Smaller downsample 8-bit photos to JPEG (~150 / ~96 DPI); Lossless only recompresses streams. Batch processing. |
 | [PDF Merger](https://mydevtools.app/en/pdf-merger/) | Merge two or more PDF files into one merged.pdf, in the order you set with move up/down. Pages keep size and rotation. |
 | [PDF Page Organizer](https://mydevtools.app/en/pdf-organizer/) | Rotate, delete, reorder and split PDF pages with thumbnails; split every N pages or by ranges, download parts as ZIP. |
 | [PDF to Text](https://mydevtools.app/en/pdf-to-text/) | Extract the text layer of PDF files into UTF-8 .txt files, with Unicode font mapping and batch processing (no OCR). |

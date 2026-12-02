@@ -6,6 +6,7 @@ use std::io::Cursor;
 use ttf_parser::Face;
 use wasm_bindgen::prelude::*;
 
+mod compress_images;
 mod pages;
 
 const BUILD_ID: &str = "winansi-fallback-2026-02-19-2";
@@ -193,11 +194,24 @@ pub fn compress_pdf(data: js_sys::Uint8Array) -> Result<Vec<u8>, JsValue> {
     compress_pdf_bytes(&data.to_vec()).map_err(|e| JsValue::from_str(&e))
 }
 
-/// Lossless PDF size optimization: strips metadata/thumbnails, re-deflates
-/// streams at best level (kept only when smaller), strips JPEG APP markers,
-/// dedups identical objects, writes an xref stream.
+/// Compress with an explicit level: `balanced` (150 DPI), `strong` (96 DPI)
+/// or `lossless` (pixels unchanged). Unknown levels are `balanced`.
+#[wasm_bindgen]
+pub fn compress_pdf_level(data: js_sys::Uint8Array, level: &str) -> Result<Vec<u8>, JsValue> {
+    compress_pdf_bytes_with_level(&data.to_vec(), level).map_err(|e| JsValue::from_str(&e))
+}
+
+/// PDF size optimization at the Recommended level (photos about 150 DPI).
 pub fn compress_pdf_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    console_log!("Starting PDF compression (Extreme Mode)");
+    compress_pdf_bytes_with_level(bytes, "balanced")
+}
+
+/// Shrink a PDF. `balanced` and `strong` downsample 8-bit photos and
+/// re-encode them as JPEG; `lossless` only recompresses streams, merges
+/// duplicate objects and strips metadata. Links, bookmarks, layers and
+/// tagged-PDF structure stay. A stream is replaced only when it gets smaller.
+pub fn compress_pdf_bytes_with_level(bytes: &[u8], level: &str) -> Result<Vec<u8>, String> {
+    console_log!("Starting PDF compression ({level})");
 
     let mut doc = load_document(bytes)?;
 
@@ -235,13 +249,22 @@ pub fn compress_pdf_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
         }
     }
 
-    // 4. Force re-compression of all streams
+    // 4. Photos. Recommended / Smaller downsample and re-encode JPEG.
+    //    Lossless returns immediately. Runs before the stream pass so a
+    //    newly written JPEG is not flate-wrapped.
+    compress_images::recompress_images(&mut doc, &compress_images::profile_for(level));
+
+    // 5. Force re-compression of all streams
     let ids: Vec<ObjectId> = doc.objects.keys().cloned().collect();
     for id in ids {
         if let Ok(Object::Stream(ref mut stream)) = doc.get_object_mut(id) {
             let filters = stream.filters().unwrap_or_default();
 
-            // Handle FlateDecode and LZWDecode re-compression
+            // Handle FlateDecode and LZWDecode re-compression.
+            // Flate: deflate the stored bytes again and keep DecodeParms,
+            // because a PNG predictor is not undone here. LZW: lopdf fully
+            // decodes (predictor included) and the new Flate stream is raw,
+            // so DecodeParms must go. Images are refused by that decoder.
             if filters.len() == 1 && (filters[0] == "FlateDecode" || filters[0] == "LZWDecode") {
                 use flate2::read::ZlibDecoder;
                 use flate2::write::ZlibEncoder;
@@ -249,28 +272,27 @@ pub fn compress_pdf_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
                 use std::io::prelude::*;
 
                 let mut decompressed = Vec::new();
-                let success = if filters[0] == "FlateDecode" {
+                let fully_decoded = if filters[0] == "FlateDecode" {
                     let mut decoder = ZlibDecoder::new(&stream.content[..]);
                     decoder.read_to_end(&mut decompressed).is_ok()
+                } else if let Ok(data) = stream.decompressed_content() {
+                    decompressed = data;
+                    true
                 } else {
-                    // LZW fallback - use lopdf's built-in decompressor if available
-                    // or just let it be. Actually lopdf can decompress LZW.
-                    if let Ok(data) = stream.decompressed_content() {
-                        decompressed = data;
-                        true
-                    } else {
-                        false
-                    }
+                    false
                 };
 
-                if success {
+                if fully_decoded {
                     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::best());
                     if encoder.write_all(&decompressed).is_ok() {
                         if let Ok(recompressed) = encoder.finish() {
                             if recompressed.len() < stream.content.len() {
-                                stream.content = recompressed;
+                                let lzw = filters[0] == "LZWDecode";
+                                stream.set_content(recompressed);
                                 stream.dict.set("Filter", "FlateDecode");
-                                stream.dict.remove(b"DecodeParms");
+                                if lzw {
+                                    stream.dict.remove(b"DecodeParms");
+                                }
                             }
                         }
                     }
@@ -279,7 +301,7 @@ pub fn compress_pdf_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
                 // It's a JPEG. Try to strip APP markers and comments.
                 if let Some(stripped) = strip_jpeg_metadata(&stream.content) {
                     if stripped.len() < stream.content.len() {
-                        stream.content = stripped;
+                        stream.set_content(stripped);
                     }
                 }
             } else if filters.is_empty() && stream.allows_compression {
@@ -288,16 +310,16 @@ pub fn compress_pdf_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
         }
     }
 
-    // 5. Global Object Deduplication (Streams, Dictionaries)
+    // 6. Global Object Deduplication (Streams, Dictionaries)
     deduplicate_objects(&mut doc);
 
-    // 6. Final cleanup and optimization
+    // 7. Final cleanup and optimization
     doc.reference_table.cross_reference_type = lopdf::xref::XrefType::CrossReferenceStream;
     doc.prune_objects();
     doc.delete_zero_length_streams();
     doc.renumber_objects();
 
-    // 7. Save
+    // 8. Save
     let mut out_buffer = Vec::new();
     match doc.save_to(&mut out_buffer) {
         Ok(_) => {

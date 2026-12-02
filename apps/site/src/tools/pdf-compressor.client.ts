@@ -3,7 +3,7 @@
  * or drag-drop (`bindDropzone`) accumulate in a list (legacy parity).
  * Non-PDF files are rejected with a localized message. "Compress PDFs"
  * processes every not-yet-compressed file sequentially via the pdf WASM
- * module (`compressPdf`) with a per-row spinner and a batch progress bar;
+ * module (`compressPdf`) at the selected level, with a per-row spinner and a batch progress bar;
  * work runs in the pdf Web Worker, so the page stays responsive; Cancel
  * aborts the current file (terminates the worker) and stops the batch. Each result row shows original →
  * compressed size and a "Saved N%" badge — shown even when negative (legacy
@@ -19,7 +19,7 @@ import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol
 import { bindDropzone, engineLost, revealOutput, separateWasmLoad, setFileProgressVisible } from "@/scripts/tool-ui";
 import { formatBytes } from "@/lib/format";
 import { paintByteJob } from "@/tools/byte-job-progress";
-import { classifyPdfError, compressedFileName, isPdfFile, savingsPercent } from "@/tools/pdf-files";
+import { classifyPdfError, compressedFileName, isPdfFile, parseCompressLevel, savingsPercent, type PdfCompressLevel } from "@/tools/pdf-files";
 import { appendMeta, badge, buildFileRow, downloadLink, iconButton, PDF_ICONS, spinner } from "@/tools/pdf-file-ui";
 
 interface Strings {
@@ -53,6 +53,28 @@ interface FileItem {
   error: string | null;
 }
 
+/** Last chosen compression level. The PDF itself is never stored. */
+const LEVEL_STORAGE_KEY = "mdt.pdf-compressor.v1";
+
+function readStoredLevel(): PdfCompressLevel {
+  try {
+    const raw = localStorage.getItem(LEVEL_STORAGE_KEY);
+    if (!raw) return "balanced";
+    const parsed = JSON.parse(raw) as { level?: unknown };
+    return parseCompressLevel(parsed?.level);
+  } catch {
+    return "balanced";
+  }
+}
+
+function writeStoredLevel(level: PdfCompressLevel): void {
+  try {
+    localStorage.setItem(LEVEL_STORAGE_KEY, JSON.stringify({ v: 1, level }));
+  } catch {
+    /* The level still applies for this visit when storage is blocked. */
+  }
+}
+
 function readStrings(): Strings | null {
   const el = document.querySelector<HTMLScriptElement>("[data-pdfc-strings]");
   if (!el) return null;
@@ -82,6 +104,7 @@ function init() {
   const progressLabel = root.querySelector<HTMLElement>("[data-pdfc-progress-label]");
   const cancelBtn = root.querySelector<HTMLButtonElement>("[data-pdfc-cancel]");
   const errorBox = root.querySelector<HTMLElement>("[data-pdfc-error]");
+  const levelEl = root.querySelector<HTMLSelectElement>("[data-pdfc-level]");
   const summaryEl = root.querySelector<HTMLElement>("[data-pdfc-summary]");
   const totalEl = root.querySelector<HTMLElement>("[data-pdfc-total]");
   const totalBeforeEl = root.querySelector<HTMLElement>("[data-pdfc-total-before]");
@@ -92,6 +115,11 @@ function init() {
 
   const files: FileItem[] = [];
   let compressing = false;
+  let level: PdfCompressLevel = levelEl ? parseCompressLevel(levelEl.value) : "balanced";
+  if (levelEl) {
+    level = readStoredLevel();
+    levelEl.value = level;
+  }
   let job: AbortController | null = null;
   let activeOperation: ToolOperation | null = null;
 
@@ -123,6 +151,7 @@ function init() {
     if (compressLabel) compressLabel.textContent = on ? strings.processing : strings.compress;
     zone!.setAttribute("aria-disabled", String(on));
     input!.disabled = on;
+    if (levelEl) levelEl.disabled = on;
     if (on) setFileProgressVisible(progress, true);
     else if (progress) progress.hidden = true;
     if (cancelBtn) cancelBtn.disabled = false;
@@ -250,7 +279,7 @@ function init() {
           },
         });
         try {
-          const compressed = await compressPdf(bytes, ctrl.signal, split.onModuleReady);
+          const compressed = await compressPdf(bytes, ctrl.signal, split.onModuleReady, level);
           item.compressedSize = compressed.length;
           item.url = URL.createObjectURL(new Blob([compressed.slice()], { type: "application/pdf" }));
         } catch (e) {
@@ -288,7 +317,30 @@ function init() {
     if (activeOperation === operation) activeOperation = null;
   }
 
+  function invalidateResults() {
+    for (const item of files) {
+      if (item.url) URL.revokeObjectURL(item.url);
+      item.url = null;
+      item.compressedSize = null;
+      item.error = null;
+      item.processing = false;
+    }
+    clearError();
+    render();
+  }
+
   bindDropzone(zone, input, addFiles);
+  if (levelEl) {
+    levelEl.addEventListener("change", () => {
+      const next = parseCompressLevel(levelEl.value);
+      levelEl.value = next;
+      if (compressing || next === level) return;
+      level = next;
+      writeStoredLevel(next);
+      // Rows that already have a size are skipped, so drop them before the next run.
+      invalidateResults();
+    });
+  }
   compress.addEventListener("click", () => void handleCompress());
   cancelBtn?.addEventListener("click", () => {
     cancelBtn.disabled = true;

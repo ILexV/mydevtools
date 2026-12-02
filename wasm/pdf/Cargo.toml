@@ -18,6 +18,10 @@ web-sys = { version = "0.3", features = ["console"] }
 sha2 = "0.10"
 flate2 = "1.0"
 hex = "0.4"
+# Photo path of the PDF compressor. jpeg-encoder writes baseline JPEG;
+# zune-jpeg reads the DCTDecode streams already inside the file.
+jpeg-encoder = "0.7"
+zune-jpeg = "0.5"
 ttf-parser = "0.19"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

@@ -6,7 +6,7 @@
  * job at a time; cancellation = the client terminates the worker (WASM calls
  * are synchronous). Output bytes are transferred back, not copied.
  */
-import init, { compress_pdf, extract_text, merge_pdfs, pdf_organize, pdf_page_info } from "@/generated/wasm/pdf/pdf.js";
+import init, { compress_pdf_level, extract_text, merge_pdfs, pdf_organize, pdf_page_info } from "@/generated/wasm/pdf/pdf.js";
 import type { PdfWorkerRequest, PdfWorkerResponse } from "@/scripts/wasm/pdf-protocol";
 import { classifyWorkerError } from "@/scripts/wasm/worker-protocol";
 
@@ -49,7 +49,9 @@ self.addEventListener("message", async (ev: MessageEvent<PdfWorkerRequest>) => {
       post({ id: req.id, ok: true, text: extract_text(new Uint8Array(req.input)) });
       return;
     }
-    const out = req.op === "merge" ? merge_pdfs(req.inputs.map((b) => new Uint8Array(b))) : compress_pdf(new Uint8Array(req.input));
+    const out = req.op === "merge"
+      ? merge_pdfs(req.inputs.map((b) => new Uint8Array(b)))
+      : compress_pdf_level(new Uint8Array(req.input), req.level ?? "balanced");
     const buf = out.buffer as ArrayBuffer;
     post({ id: req.id, ok: true, output: buf }, [buf]);
   } catch (e) {

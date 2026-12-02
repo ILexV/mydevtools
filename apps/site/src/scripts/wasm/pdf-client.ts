@@ -9,6 +9,7 @@
  */
 import { createJobWorker, transferableCopy } from "@/scripts/wasm/job-worker";
 import type { PdfWorkerRequest } from "@/scripts/wasm/pdf-protocol";
+import type { PdfCompressLevel } from "@/tools/pdf-files";
 
 type Req = PdfWorkerRequest extends infer R ? (R extends unknown ? Omit<R, "id"> : never) : never;
 
@@ -21,10 +22,18 @@ export function pdfModuleReady(): boolean {
   return jobs.moduleReady();
 }
 
-/** Compress a PDF (lossless stream optimization) → compressed bytes. */
-export async function compressPdf(data: Uint8Array, signal?: AbortSignal, onModuleReady?: () => void): Promise<Uint8Array> {
+/**
+ * Compress a PDF at `level` (Recommended, Smaller, or Lossless).
+ * Omitted level is Recommended: photos about 150 DPI.
+ */
+export async function compressPdf(
+  data: Uint8Array,
+  signal?: AbortSignal,
+  onModuleReady?: () => void,
+  level?: PdfCompressLevel,
+): Promise<Uint8Array> {
   const input = transferableCopy(data);
-  const res = await jobs.run({ op: "compress", input }, [input], signal, undefined, onModuleReady);
+  const res = await jobs.run({ op: "compress", input, level }, [input], signal, undefined, onModuleReady);
   return new Uint8Array(res.output!);
 }
 

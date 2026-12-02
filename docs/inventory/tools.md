@@ -49,7 +49,7 @@
 | image-compressor | images | tools/image-compressor | images (multi; png/jpeg/webp) | quality; output format | Compress; Download each; Download All (ZIP) | file list table | tools/image-compressor.js | image_tools |
 | image-converter | images | tools/image-converter | image (any) | target format (8); quality (lossy) | Convert; Download | preview; output size | tools/image-converter.js | image_tools |
 | image-resizer | images | tools/image-resizer | image (any) | w/h; lock aspect; format | Resize; Download | preview; result info | tools/image-resizer.js | image_tools |
-| pdf-compressor | pdf | tools/pdf-compressor | PDFs (multi) | (none) | Compress | file list (orig/result/status/per-file dl) | tools/pdf-compressor.js | pdf |
+| pdf-compressor | pdf | tools/pdf-compressor | PDFs (multi) | level: Recommended (~150 DPI) / Smaller (~96 DPI) / Lossless | Compress | file list (orig/result/status/per-file dl) | tools/pdf-compressor.js | pdf |
 | pdf-merger | pdf | tools/pdf-merger | PDFs (multi) | (none) | Merge | merged.pdf download | tools/pdf-merger.js | pdf |
 | pdf-to-text | pdf [INFERRED] | tools/pdf-to-text | PDFs (multi) | (none) | Extract | file list (per-file .txt dl) | tools/pdf-to-text.js | pdf |
 | qr-code-generator | qrcode | tools/qr-code-generator | content; logo (opt) | fg/bg; style; error correction; size | Generate; Download PNG/SVG | QR preview | tools/qr-code-generator.js | qrcode |

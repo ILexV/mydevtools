@@ -2,7 +2,8 @@
 /**
  * PDF Compressor (pdf WASM domain). Upload/drag-drop one or more PDFs
  * (legacy parity: files accumulate in a list), compress them all with
- * `compressPdf`, then download each result as `compressed_<name>.pdf`
+ * `compressPdf` at the chosen level (Recommended ~150 DPI, Smaller ~96 DPI,
+ * or Lossless), then download each result as `compressed_<name>.pdf`
  * (legacy parity). Per-row original → compressed size with a "Saved N%"
  * badge (shown even when negative — legacy parity). Non-PDF files are
  * rejected with a localized message; corrupted / password-protected PDFs
@@ -13,6 +14,7 @@
  */
 import { t } from "@/i18n/messages";
 import type { LocaleCode } from "@/registry/locales";
+import Field from "@/components/tool/Field.astro";
 import FileDrop from "@/components/tool/FileDrop.astro";
 import Progress from "@/components/tool/Progress.astro";
 import StatusMessage from "@/components/tool/StatusMessage.astro";
@@ -51,6 +53,13 @@ const s = {
   invalidFormat: t(lang, "common", "Common_InvalidFormat"),
   corruptInput: t(lang, "common", "Common_CorruptInput"),
 };
+const level = {
+  label: t(lang, ns, "LevelLabel"),
+  hint: t(lang, ns, "LevelHint"),
+  balanced: t(lang, ns, "LevelBalanced"),
+  strong: t(lang, ns, "LevelStrong"),
+  lossless: t(lang, ns, "LevelLossless"),
+};
 const stringsJson = JSON.stringify(s);
 ---
 
@@ -64,6 +73,16 @@ const stringsJson = JSON.stringify(s);
     data-pdfc-dropzone
     inputProps={{ "data-pdfc-file": true }}
   />
+
+  <div class="ds-settings">
+    <Field class="ds-settings-wide" label={level.label} for="pdfc-level" hint={level.hint}>
+      <select id="pdfc-level" class="ds-field-select" data-pdfc-level aria-describedby="pdfc-level-hint">
+        <option value="balanced" selected>{level.balanced}</option>
+        <option value="strong">{level.strong}</option>
+        <option value="lossless">{level.lossless}</option>
+      </select>
+    </Field>
+  </div>
 
   <ToolPanel title={s.filesToProcess} data-pdfc-list hidden>
     <div class="ds-result-headline" data-pdfc-summary hidden>

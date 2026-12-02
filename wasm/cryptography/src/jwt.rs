@@ -313,4 +313,33 @@ oQIDAQAB\n\
         let bad = token.replacen(".cC4h", ".dC4h", 1);
         assert!(!jwt_verify(&bad, pem, "RS256").unwrap());
     }
+
+    /// OpenSSL 3.5.5 `dgst -sha384 -sign` and `-sha512 -sign` over the JWS
+    /// signing input. `jwt_sign` does not produce RS384 or RS512, so this
+    /// test only calls `jwt_verify`. A signature checked under the other
+    /// hash, and a changed signature byte, do not verify.
+    #[test]
+    fn rs384_rs512_match_openssl() {
+        let pem = "-----BEGIN PUBLIC KEY-----\n\
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwVWDNIwEhofAUEiaT/rD\n\
+4IX26ujZSSVK6lT5oKYP0A9bRCo3/rcEKvjhZR1ZJbJQ0gFDQQwm7GE2KU24XAIp\n\
+Ifo3MNC6Y3BsiwfICPSiho7AjZc/aakyetlm5Z/4pawQvZ6r5Q/IE20Wyb5nuxWm\n\
+CtRnLAWYCu9l2W0PyNkkLbE8+D4t/LoiCYdm+jPnJahqBv52lrxUD9hW2eqz0m+D\n\
+8xayQp/EWSckSjEYfxDlpzvO/7A8C9R8d8autcBaT7hCHQf3A9yuv+GlOTASNduv\n\
+hunY5v+ih4b/saBEBlUZ3AMntsOT0T7tK/jxlJAt/ahSqd3V6O7IvtzwnbYxaE4O\n\
+jQIDAQAB\n\
+-----END PUBLIC KEY-----\n";
+        let input384 = "eyJhbGciOiJSUzM4NCIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ";
+        let sig384 = "rxhFThz1RSWv-ez2HBxEQsoBJxRiiPbmtb3hVI9MwXgNOgG6G1jD_PIpgr5HQsc2faDMDS9ddFjjtQKyAvoZEoVmqXn15w8sBmAX0zCJgOC9PmZwM1_AkYCKo02a0N61q0cx0ijC0qkTEjBMpqjXpT9fXwVJOE3_oDG4EIJxnNn9pWmWeyBcFaHjiLpPTE2NxK8ngZEsqgE1INga_N-_mLKa2xcDPNtg4nVeSUVtPP1be4U6tzSbcrvA3-h7KYXUzixclcoLlpVKrdFqNqcRKNu8VT8m5yCuHzhY4LOfxA6E1LU6NOnYfjAHuulfZLHzZnuGgJY1eOYtooJEG59DyA";
+        let input512 = "eyJhbGciOiJSUzUxMiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ";
+        let sig512 = "dAgWP8cMEZRRQbFO9GHlUSQm2VcLliHTvALyvUIAx1EYW5dx8RTQB04LqpOPBp9ju2Qv0Vt1MLBmjkTz41v6_VNi-HKTpOxGezjlZcf2i5kZtvFVagIS92G2fMpx80j9w5uuMR2ETfJH2rnxLhr4dCInbDjQD1utTwFPhYgwkwQo1U8GFXbyrM3iQP7-a17sgmF0XMh6F_xaY2yvL5zWUqU3lSDKHHmubSJImaW4Ba7K5sC2Q3I8GL-k7Yjn7wKPgS0Mts2_gAI7Ct4DsiEJpI00gG8GEkdRmsG0O0tXgCeTnd4p8EcE_nk1EfWqN7i-0KhrZyALm1ErwiwVCwcFcg";
+        let token384 = format!("{input384}.{sig384}");
+        let token512 = format!("{input512}.{sig512}");
+        assert!(jwt_verify(&token384, pem, "RS384").unwrap());
+        assert!(jwt_verify(&token512, pem, "RS512").unwrap());
+        assert!(!jwt_verify(&token384, pem, "RS512").unwrap());
+        assert!(!jwt_verify(&token512, pem, "RS384").unwrap());
+        let bad = token384.replacen(".rxhF", ".sxhF", 1);
+        assert!(!jwt_verify(&bad, pem, "RS384").unwrap());
+    }
 }

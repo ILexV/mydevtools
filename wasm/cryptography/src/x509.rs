@@ -1038,6 +1038,44 @@ mod tests {
         assert_eq!(v["subjectAltNames"], serde_json::json!([]));
     }
 
+    /// OpenSSL 3.5.5 self-signed Ed25519 CA. Serial 1, CN=api.example,
+    /// DNS api.example and www.example, IP 192.0.2.10, validity
+    /// 2026-01-01 through 2027-01-01. `openssl x509 -fingerprint` matches
+    /// both digests. OpenSSL prints the dates as GMT; this parser prints
+    /// the same instant with a numeric offset. OpenSSL `verify -CAfile`
+    /// also accepts a certificate from `x509_self_signed_pem` with the
+    /// same names; that certificate does not set the CA bit.
+    #[test]
+    fn cert_parse_openssl_ed25519_fixture() {
+        let pem = std::fs::read_to_string("tests/fixtures/cert_ed25519_openssl.pem").expect("fixture");
+        let v: serde_json::Value = serde_json::from_str(&x509_parse_pem(&pem).expect("parse")).expect("json");
+        assert_eq!(v["subject"], "CN=api.example");
+        assert_eq!(v["issuer"], "CN=api.example");
+        assert_eq!(v["serialNumber"], "01");
+        assert_eq!(v["notBefore"], "Jan  1 00:00:00 2026 +00:00");
+        assert_eq!(v["notAfter"], "Jan  1 00:00:00 2027 +00:00");
+        assert_eq!(v["signatureAlgorithmOid"], "1.3.101.112");
+        assert_eq!(v["publicKeyAlgorithmOid"], "1.3.101.112");
+        assert_eq!(
+            v["subjectAltNames"],
+            serde_json::json!(["DNS:api.example", "DNS:www.example", "IP:192.0.2.10"])
+        );
+        assert_eq!(
+            v["fingerprintSha256"],
+            "57:7D:8E:16:A4:E1:C6:0D:C2:E4:26:49:F2:6A:34:9C:D2:3A:CF:A2:9C:BB:F2:F0:30:2C:FB:14:2F:C2:AA:43"
+        );
+        assert_eq!(v["fingerprintSha1"], "A3:81:5C:9F:F6:B8:CB:6A:61:DA:FB:C0:30:1A:A6:1F:29:D8:85:A8");
+
+        let report: serde_json::Value = serde_json::from_str(&chain_report(&pem, NOW).expect("chain")).expect("json");
+        assert_eq!(report["count"], 1);
+        assert_eq!(report["endsInRoot"], true);
+        let cert = &report["certificates"][0];
+        assert_eq!(cert["selfIssued"], true);
+        assert_eq!(cert["isCa"], true);
+        assert_eq!(cert["signature"], "valid");
+        assert_eq!(cert["fingerprintSha256"], v["fingerprintSha256"]);
+    }
+
     #[test]
     fn csr_tampered_signature_is_reported_invalid() {
         let out = csr_ex(X509_ALG_ECDSA_P256, "CN=tamper.example", vec![], vec![], vec![]).expect("csr");

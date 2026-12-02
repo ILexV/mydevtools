@@ -1,6 +1,7 @@
 {
   "Title": "Escritorio",
   "OpenDesktop": "Escritorio",
+  "OpenToolOnDesktop": "Abrir en el escritorio",
   "BackToCatalog": "Volver al catálogo",
   "Search": "Buscar",
   "SearchPlaceholder": "Buscar herramientas",

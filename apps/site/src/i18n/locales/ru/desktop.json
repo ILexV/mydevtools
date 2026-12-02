@@ -1,6 +1,7 @@
 {
   "Title": "Рабочий стол",
   "OpenDesktop": "Рабочий стол",
+  "OpenToolOnDesktop": "Открыть на рабочем столе",
   "BackToCatalog": "К каталогу",
   "Search": "Поиск",
   "SearchPlaceholder": "Найти инструмент",

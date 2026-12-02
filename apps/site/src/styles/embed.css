@@ -12,6 +12,7 @@ html.is-embed #pwa-install-prompt,
 html.is-embed #sw-update-prompt,
 html.is-embed [data-analytics-vote],
 html.is-embed .tool-head,
+html.is-embed .desk-open,
 html.is-embed .tool-seo,
 html.is-embed .related,
 html.is-embed .scroll-progress {

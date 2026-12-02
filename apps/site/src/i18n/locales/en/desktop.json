@@ -1,6 +1,7 @@
 {
   "Title": "Desktop",
   "OpenDesktop": "Desktop",
+  "OpenToolOnDesktop": "Open on desktop",
   "BackToCatalog": "Back to catalog",
   "Search": "Search",
   "SearchPlaceholder": "Search tools",

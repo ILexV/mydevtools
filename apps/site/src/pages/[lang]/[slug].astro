@@ -2,7 +2,10 @@
 /**
  * `/{lang}/{slug}/` — tool page (Prism shell, design spec §9).
  * All localized routes come from the tool registry (validated at build). Tool head:
- * breadcrumb, per-tool monogram tile + H1 + description + privacy note, favorite/share.
+ * breadcrumb, per-tool monogram tile + H1 + description + privacy note, favorite/share,
+ * and "Open on desktop" (`/{lang}/desktop/?open=<slug>`). That link lives in
+ * `.tool-head`, which a desktop window (`?embed=1`) hides, and is also hidden
+ * below 1024px because the desk has no phone layout.
  * Tile/H1 carry `tool-icon-<slug>` / `tool-title-<slug>` view-transition names
  * (pair with ToolCard for the catalog → tool morph).
  * `--mdt-cat` scopes the category accent to the whole page.
@@ -19,6 +22,7 @@ import { relatedTools, categoryLabel } from "@/registry/catalog";
 import { embedsAsWorkspace } from "@/desktop/embed-layout";
 import { browserLimitMessageKey, browserLimits } from "@/lib/browser-limits";
 import { t } from "@/i18n/messages";
+import { localizedPath } from "@/lib/url";
 import HashCalculator from "@/tools/HashCalculator.astro";
 import UuidGenerator from "@/tools/UuidGenerator.astro";
 import WordCounter from "@/tools/WordCounter.astro";
@@ -110,6 +114,8 @@ const catLabel = categoryLabel(lang, tool.category);
 // Same monogram + length step as ToolCard so the tile morphs 1:1 (view transition).
 const monoLen = Math.min(4, [...tool.monogram].length);
 const related = relatedTools(lang, slug);
+const deskLabel = t(lang, "desktop", "OpenToolOnDesktop");
+const deskHref = `${localizedPath(lang, "desktop")}?open=${encodeURIComponent(slug)}`;
 const favLabel = t(lang, "common", "Badge_Favorite");
 const shareLabel = t(lang, "common", "Common_Share");
 const copiedLabel = t(lang, "common", "Common_LinkCopied");
@@ -213,6 +219,10 @@ const ActiveTool = TOOL_COMPONENTS[slug];
         <p class="tool-desc">{description}</p>
         <p class="privacy-note"><Icon name="lock" size={13} /><span>{privacyLabel}</span></p>
         <div class="tool-actions">
+          <a class="ds-btn ds-btn-small desk-open" href={deskHref}>
+            <Icon name="desktop" size={14} />
+            <span>{deskLabel}</span>
+          </a>
           <button
             type="button"
             class="ds-icon-btn fav-toggle"
@@ -418,6 +428,11 @@ const ActiveTool = TOOL_COMPONENTS[slug];
     display: flex;
     align-items: center;
     gap: 0.5rem;
+  }
+  /* Phone and tablet widths have no desk layout, so the launch link stays off. */
+  .desk-open { white-space: nowrap; }
+  @media (max-width: 1024px) {
+    .desk-open { display: none; }
   }
   .fav-toggle:hover { border-color: var(--mdt-warning); color: var(--mdt-warning); }
   .fav-toggle[aria-pressed="true"] { color: var(--mdt-warning); border-color: var(--mdt-warning); }

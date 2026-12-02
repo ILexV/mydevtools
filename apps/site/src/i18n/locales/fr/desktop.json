@@ -1,6 +1,7 @@
 {
   "Title": "Bureau",
   "OpenDesktop": "Bureau",
+  "OpenToolOnDesktop": "Ouvrir sur le bureau",
   "BackToCatalog": "Retour au catalogue",
   "Search": "Rechercher",
   "SearchPlaceholder": "Rechercher un outil",

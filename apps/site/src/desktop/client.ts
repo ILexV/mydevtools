@@ -31,6 +31,7 @@ import { linkDelivery, parseFrameMessage, transferDelivery, type FrameMessage, t
 import { deliverFiles } from "./file-delivery.ts";
 import { openWithVisibleCount, toolsForFiles } from "./file-routes.ts";
 import { takeLaunchFiles } from "./launch-store.ts";
+import { deskOpenRequest } from "./open-request.ts";
 import { addLink, dropWindows, incoming, linkProblem, outgoing, type WindowLink } from "./links.ts";
 import { STRUCTURED_TARGETS, TARGETS, TEXT_TARGETS, canReceive, isTransferMediaType, resultTargets } from "@/scripts/transfer-specs";
 import { createTaskPreview } from "./task-preview.ts";
@@ -342,6 +343,7 @@ export function bootDesktop(): void {
       scheduleSave();
     }
     render();
+    openRequestedTool();
     void openLaunchedFiles();
   });
 
@@ -3521,6 +3523,18 @@ export function bootDesktop(): void {
     window.setTimeout(() => {
       if (!deliverFiles(doc, files)) showToast(text("FileNotAccepted"));
     }, 0);
+  }
+
+  /**
+   * A tool page's "Open on desktop" link lands here with `?open=<slug>`.
+   * Launch that tool (or bring its window forward) and drop the parameter so
+   * the address stays `/{lang}/desktop/`. An unknown slug only cleans the URL.
+   */
+  function openRequestedTool(): void {
+    const requested = deskOpenRequest(location.search, slugs);
+    if (!requested.consumed) return;
+    history.replaceState(history.state, "", `${location.pathname}${requested.search ? `?${requested.search}` : ""}${location.hash}`);
+    if (requested.slug) openTool(requested.slug, false);
   }
 
   /** Files the OS opened with the installed app (`/launch/` stored their handles for this page). */

@@ -223,6 +223,37 @@ mod tests {
         assert!(jwt_sign_input("a.b", "", "HS256").is_ok());
     }
 
+    /// RFC 4231 section 4.2 test case 1: key is twenty 0x0b bytes, data is
+    /// "Hi There". OpenSSL 3.5.5 `dgst -sha384` and `-sha512 -mac HMAC`
+    /// emit the same bytes. The jwt.io signing input with secret
+    /// "your-256-bit-secret" matches the same OpenSSL invocation.
+    #[test]
+    fn hs384_hs512_match_rfc4231_and_openssl() {
+        let rfc_key = "\u{0b}".repeat(20);
+        assert_eq!(
+            jwt_sign_input("Hi There", &rfc_key, "HS384").unwrap(),
+            "r9A5RNhIlWJrCCX0q0aQfxX52tvkEB7GgqoDTHzrxZz66p6pB27ef0rxUuiy-py2"
+        );
+        assert_eq!(
+            jwt_sign_input("Hi There", &rfc_key, "HS512").unwrap(),
+            "h6p83qXvYZ1P8LQkGh1ssCN59OLOTsJ4etCzBUXhfN7aqDO31rinAgOLJ06uo_Tkvp2RTuth8XAuaWwgOhJoVA"
+        );
+
+        let input = format!("{JWT_IO_HEADER}.{JWT_IO_PAYLOAD}");
+        let sig384 = "1-dfO4S23pqAj0tW7kmSPixrzFwjrCykHjCNQw2w03uwqP0M9dlk9_WopZdbEUUG";
+        let sig512 = "rD08hJCe11CB3K57LBwRSqW0ZHbiRnIz4sLzgCn2_DowbDj8YDiBwhDihUDL6STOrivQKbaJUuo7R0lE2rEkBw";
+        assert_eq!(jwt_sign_input(&input, "your-256-bit-secret", "HS384").unwrap(), sig384);
+        assert_eq!(jwt_sign_input(&input, "your-256-bit-secret", "HS512").unwrap(), sig512);
+        let token384 = format!("{input}.{sig384}");
+        let token512 = format!("{input}.{sig512}");
+        assert!(jwt_verify(&token384, "your-256-bit-secret", "HS384").unwrap());
+        assert!(jwt_verify(&token512, "your-256-bit-secret", "HS512").unwrap());
+        assert!(!jwt_verify(&token384, "other-secret", "HS384").unwrap());
+        assert!(!jwt_verify(&token512, "other-secret", "HS512").unwrap());
+        let bad = token384.replacen("1-df", "1-dg", 1);
+        assert!(!jwt_verify(&bad, "your-256-bit-secret", "HS384").unwrap());
+    }
+
     #[test]
     fn verify_jwt_io_vector_and_tampering() {
         let token = jwt_io_token();

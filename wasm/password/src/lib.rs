@@ -91,6 +91,7 @@ pub fn generate_password(options: &PasswordOptions) -> Result<String, JsValue> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rand::{Rng, RngCore};
 
     fn opts(len: usize, u: bool, l: bool, n: bool, s: bool, custom: &str) -> PasswordOptions {
         PasswordOptions::new(len, u, l, n, s, custom.to_string())
@@ -171,5 +172,114 @@ mod tests {
         for (d, n) in counts.iter().enumerate() {
             assert!((1700..=2300).contains(n), "digit {d}: {n}");
         }
+    }
+
+    /// Fixed 64-bit words for one digit password. rand 0.8 `sample_single`
+    /// draws an unbiased index: widening multiply by the alphabet size,
+    /// keep the word when the low half is at most
+    /// `(range << leading_zeros(range)) - 1`.
+    const DIGIT_WORDS: [u64; 16] = [
+        1,
+        2,
+        1 << 63,
+        u64::MAX,
+        1 << 60,
+        0,
+        (1 << 62) + 7,
+        42,
+        (1 << 59) * 3,
+        99,
+        u64::MAX - 9,
+        123_456_789,
+        (1 << 61) + 5,
+        8,
+        1 << 58,
+        1000,
+    ];
+
+    struct WordSource<'a, T> {
+        words: &'a [T],
+        index: usize,
+    }
+
+    impl RngCore for WordSource<'_, u64> {
+        fn next_u32(&mut self) -> u32 {
+            panic!("64-bit password sampler asked for a 32-bit word");
+        }
+        fn next_u64(&mut self) -> u64 {
+            let word = self.words[self.index];
+            self.index += 1;
+            word
+        }
+        fn fill_bytes(&mut self, _dest: &mut [u8]) {
+            panic!("password sampler asked to fill bytes");
+        }
+        fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rand::Error> {
+            self.fill_bytes(dest);
+            Ok(())
+        }
+    }
+
+    impl RngCore for WordSource<'_, u32> {
+        fn next_u32(&mut self) -> u32 {
+            let word = self.words[self.index];
+            self.index += 1;
+            word
+        }
+        fn next_u64(&mut self) -> u64 {
+            panic!("32-bit password sampler asked for a 64-bit word");
+        }
+        fn fill_bytes(&mut self, _dest: &mut [u8]) {
+            panic!("password sampler asked to fill bytes");
+        }
+        fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rand::Error> {
+            self.fill_bytes(dest);
+            Ok(())
+        }
+    }
+
+    /// Password index vs Python 3.14.4 `secrets.choice`.
+    ///
+    /// The generator follows rand 0.8 `sample_single` (widening multiply),
+    /// not CPython `SystemRandom._randbelow`. The same 16 words become the
+    /// digit password `00502000` here and `15965031` in `secrets.choice`.
+    /// Four words are rejected, so eight digits consume twelve words.
+    /// A wasm32 build draws `u32` words with the same formula; the low 32
+    /// bits of these words become `00000000`. Entropy on the page is
+    /// compared with `math.log2` in the site test. Product code stays.
+    #[test]
+    fn indices_match_rand_widening_multiply_not_secrets() {
+        let mut source = WordSource { words: &DIGIT_WORDS, index: 0 };
+        let password = generate_with(&opts(8, false, false, true, false, ""), &mut source).expect("digits");
+        assert_eq!(password, "00502000");
+        assert_eq!(source.index, 12, "four words must be rejected");
+        assert_ne!(password, "15965031", "secrets.choice reads the same words as bytes");
+
+        let words32: [u32; 16] = [
+            1,
+            2,
+            0,
+            u32::MAX,
+            0,
+            0,
+            7,
+            42,
+            0,
+            99,
+            u32::MAX - 9,
+            123_456_789,
+            5,
+            8,
+            0,
+            1000,
+        ];
+        let mut narrow = WordSource { words: &words32, index: 0 };
+        let mut browser = String::new();
+        for _ in 0..8 {
+            let index = narrow.gen_range(0..10u32) as usize;
+            browser.push(b"0123456789"[index] as char);
+        }
+        assert_eq!(browser, "00000000");
+        assert_eq!(narrow.index, 9, "one 32-bit word must be rejected");
     }
 }

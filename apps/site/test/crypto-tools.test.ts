@@ -3,6 +3,7 @@
  * password-generator / aead-file / openssh-keys / x509 controllers) and the
  * hash-calculator algorithm catalog.
  */
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { alphabetSize, entropyBits, hasCharset, sanitizeSettings, strengthFill, strengthLevel, PW_MAX_LENGTH, PW_MIN_LENGTH } from "../src/tools/password-settings.ts";
@@ -71,6 +72,40 @@ test("password: entropy bits and strength grade", () => {
   assert.equal(strengthFill(0), 0);
   assert.equal(strengthFill(64), 0.5);
   assert.equal(strengthFill(400), 1);
+});
+
+/**
+ * Page entropy is length × log2(alphabet). Python 3 `math.log2` is the
+ * outside figure. A length of 0 or an alphabet of one symbol is 0 bits;
+ * log2(1) is 0 as well. The 50/70/100 grades are this meter's cuts, not
+ * a zxcvbn guess count.
+ */
+test("password entropy matches Python math.log2", () => {
+  const cases = [
+    [16, 88],
+    [6, 10],
+    [8, 88],
+    [12, 88],
+    [20, 62],
+    [4, 2],
+    [128, 88],
+  ] as const;
+  const script = `
+import math
+cases = ${JSON.stringify(cases)}
+for length, size in cases:
+    print(repr(length * math.log2(size)))
+`;
+  const result = spawnSync("python3", ["-c", script], { encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  const lines = result.stdout.trim().split("\n");
+  assert.equal(lines.length, cases.length);
+  for (let i = 0; i < cases.length; i++) {
+    const [length, size] = cases[i];
+    assert.equal(entropyBits(length, size), Number(lines[i]), `${length} x ${size}`);
+  }
+  assert.equal(entropyBits(0, 88), 0);
+  assert.equal(entropyBits(12, 1), 0);
 });
 
 test("aead: output names (legacy parity)", () => {

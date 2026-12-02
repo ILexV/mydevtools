@@ -261,4 +261,25 @@ mod tests {
         let decoded = jwt_decode("eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.").unwrap();
         assert!(decoded.contains("none"));
     }
+
+    /// RFC 7515 Appendix A.2 RSASSA-PKCS1-v1_5 SHA-256. OpenSSL 3.5.5
+    /// `dgst -sha256 -verify` accepts the same SPKI and signature over the
+    /// signing input. A changed signature byte does not verify. `jwt_sign`
+    /// does not produce RS256 signatures.
+    #[test]
+    fn rs256_matches_rfc7515() {
+        let token = "eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ.cC4hiUPoj9Eetdgtv3hF80EGrhuB__dzERat0XF9g2VtQgr9PJbu3XOiZj5RZmh7AAuHIm4Bh-0Qc_lF5YKt_O8W2Fp5jujGbds9uJdbF9CUAr7t1dnZcAcQjbKBYNX4BAynRFdiuB--f_nZLgrnbyTyWzO75vRK5h6xBArLIARNPvkSjtQBMHlb1L07Qe7K0GarZRmB_eSN9383LcOLn6_dO--xi12jzDwusC-eOkHWEsqtFZESc6BfI7noOPqvhJ1phCnvWh6IeYI2w9QOYEUipUTI8np6LbgGY9Fs98rqVt5AXLIhWkWywlVmtVrBp0igcN_IoypGlUPQGe77Rw";
+        let pem = "-----BEGIN PUBLIC KEY-----\n\
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAofgWCuLjybRlzo0tZWJj\n\
+NiuSfb4p4fAkd/wWJcyQoTbji9k0l8W26mPddxHmfHQp+Vaw+4qPCJrcS2mJPMEz\n\
+P1Pt0Bm4d4QlL+yRT+SFd2lZS+pCgNMsD1W/YpRPEwOWvG6b32690r2jZ47soMZo\n\
+9wGzjb/7OMg0LOL+bSf63kpaSHSXndS5z5rexMdbBYUsLA9e+KXBdQOS+UTo7WTB\n\
+EMa2R2CapHg665xsmtdVMTBQY4uDZlxvb3qCo5ZwKh9kG4LT6/I5IhlJH7aGhyxX\n\
+FvUK+DWNmoudF8NAco9/h9iaGNj8q2ethFkMLs91kzk2PAcDTW9gb54h4FRWyuXp\n\
+oQIDAQAB\n\
+-----END PUBLIC KEY-----\n";
+        assert!(jwt_verify(token, pem, "RS256").unwrap());
+        let bad = token.replacen(".cC4h", ".dC4h", 1);
+        assert!(!jwt_verify(&bad, pem, "RS256").unwrap());
+    }
 }

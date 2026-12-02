@@ -227,4 +227,49 @@ mod tests {
         let bad_signature = [0u8; 5];
         assert!(ecdsa_p384_verify(public_key, b"hello", &bad_signature).is_err());
     }
+
+    /// RFC 6979 deterministic ECDSA for messages "sample" and "test".
+    /// P-256 hashes with SHA-256 and P-384 with SHA-384. OpenSSL 3.5.5
+    /// `dgst -sign -sigopt nonce-type:1` emits the same DER signatures
+    /// and the same uncompressed public keys.
+    #[test]
+    fn ecdsa_matches_rfc6979() {
+        let p256 = hex::decode("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721").unwrap();
+        let p256_pub = hex::decode("0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299").unwrap();
+        assert_eq!(ecdsa_p256_public_key(&p256).unwrap(), p256_pub);
+        let p256_sigs = [
+            (
+                b"sample".as_slice(),
+                "3046022100efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716022100f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
+            ),
+            (
+                b"test".as_slice(),
+                "3045022100f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d383670220019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083",
+            ),
+        ];
+        for (message, signature_hex) in p256_sigs {
+            let signature = ecdsa_p256_sign(&p256, message).unwrap();
+            assert_eq!(signature, hex::decode(signature_hex).unwrap());
+            assert!(ecdsa_p256_verify(&p256_pub, message, &signature).unwrap());
+        }
+
+        let p384 = hex::decode("6b9d3dad2e1b8c1c05b19875b6659f4de23c3b667bf297ba9aa47740787137d896d5724e4c70a825f872c9ea60d2edf5").unwrap();
+        let p384_pub = hex::decode("04ec3a4e415b4e19a4568618029f427fa5da9a8bc4ae92e02e06aae5286b300c64def8f0ea9055866064a254515480bc138015d9b72d7d57244ea8ef9ac0c621896708a59367f9dfb9f54ca84b3f1c9db1288b231c3ae0d4fe7344fd2533264720").unwrap();
+        assert_eq!(ecdsa_p384_public_key(&p384).unwrap(), p384_pub);
+        let p384_sigs = [
+            (
+                b"sample".as_slice(),
+                "306602310094edbb92a5ecb8aad4736e56c691916b3f88140666ce9fa73d64c4ea95ad133c81a648152e44acf96e36dd1e80fabe4602310099ef4aeb15f178cea1fe40db2603138f130e740a19624526203b6351d0a3a94fa329c145786e679e7b82c71a38628ac8",
+            ),
+            (
+                b"test".as_slice(),
+                "30660231008203b63d3c853e8d77227fb377bcf7b7b772e97892a80f36ab775d509d7a5feb0542a7f0812998da8f1dd3ca3cf023db023100ddd0760448d42d8a43af45af836fce4de8be06b485e9b61b827c2f13173923e06a739f040649a667bf3b828246baa5a5",
+            ),
+        ];
+        for (message, signature_hex) in p384_sigs {
+            let signature = ecdsa_p384_sign(&p384, message).unwrap();
+            assert_eq!(signature, hex::decode(signature_hex).unwrap());
+            assert!(ecdsa_p384_verify(&p384_pub, message, &signature).unwrap());
+        }
+    }
 }

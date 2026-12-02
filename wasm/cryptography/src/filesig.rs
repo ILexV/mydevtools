@@ -1472,6 +1472,40 @@ QtKMXWyYcwdpZAlPF7tE2ENJkRd1ujvKjlj1m9RtHTBnZPa5WKU5uWRs5GoP5M/VqE81QFuMKI5k/SfN
         assert_eq!(verify(forged.as_bytes(), pubkey, "", b"test")["failure"], "comment");
     }
 
+    /// Published prehashed minisign signature: the official 0.12 source
+    /// tarball and its `.minisig`, signed by the same release public key.
+    /// Algorithm bytes are `ED` (BLAKE2b-512 of the file), not the legacy
+    /// `Ed` of the four-byte `test` example. The crate self-test is not
+    /// this oracle. A changed file byte fails the file signature; a
+    /// changed trusted comment fails the global signature.
+    #[test]
+    fn minisign_matches_published_prehashed_release() {
+        let pubkey = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3";
+        let minisig = std::fs::read_to_string("tests/fixtures/minisign-0.12.tar.gz.minisig").expect("minisig");
+        let file = std::fs::read("tests/fixtures/minisign-0.12.tar.gz").expect("tarball");
+        assert_eq!(file.len(), 21808);
+        let digest = Sha256::digest(&file);
+        assert_eq!(
+            digest.iter().map(|b| format!("{b:02x}")).collect::<String>(),
+            "677e3dd52f559992c72be932d958587b5f731a1a295bcee37be878ed3f585926"
+        );
+        let sig_line = minisig.lines().nth(1).expect("sig line");
+        let bin = B64.decode(sig_line.trim()).expect("sig b64");
+        assert_eq!(&bin[..2], b"ED");
+        let r = verify(minisig.as_bytes(), pubkey, "", &file);
+        assert_eq!(r["valid"], true);
+        assert_eq!(r["format"], "minisign");
+        assert_eq!(r["hash"], "BLAKE2b-512");
+        assert_eq!(r["keyId"], "E7620F1842B4E81F");
+        assert_eq!(r["trustedComment"], "timestamp:1736977639\tfile:minisign-0.12.tar.gz\thashed");
+        let mut flipped = file.clone();
+        let last = flipped.len() - 1;
+        flipped[last] ^= 0x01;
+        assert_eq!(verify(minisig.as_bytes(), pubkey, "", &flipped)["failure"], "signature");
+        let forged = minisig.replace("hashed", "hashEd");
+        assert_eq!(verify(forged.as_bytes(), pubkey, "", &file)["failure"], "comment");
+    }
+
     #[test]
     fn whole_file_limit() {
         let mut d = Digests::with(&[], false, true);

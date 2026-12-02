@@ -1450,6 +1450,28 @@ C7R4TwcplgQHf8WkxVTwed05oMJS0o+oBGZndyE4rFlH4lhG2saK+BWa
         assert_eq!(verify(forged.as_bytes(), &pubkey, "", data)["failure"], "comment");
     }
 
+    /// Published minisign example from jedisct1/rust-minisign-verify: the
+    /// official release public key over the four bytes `test`. Not built
+    /// by this crate. A changed payload fails the file signature; a
+    /// changed trusted comment fails the global signature.
+    #[test]
+    fn minisign_matches_published_example() {
+        let pubkey = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3";
+        let minisig = "untrusted comment: signature from minisign secret key\n\
+RWQf6LRCGA9i59SLOFxz6NxvASXDJeRtuZykwQepbDEGt87ig1BNpWaVWuNrm73YiIiJbq71Wi+dP9eKL8OC351vwIasSSbXxwA=\n\
+trusted comment: timestamp:1555779966\tfile:test\n\
+QtKMXWyYcwdpZAlPF7tE2ENJkRd1ujvKjlj1m9RtHTBnZPa5WKU5uWRs5GoP5M/VqE81QFuMKI5k/SfNQUaOAA==\n";
+        let r = verify(minisig.as_bytes(), pubkey, "", b"test");
+        assert_eq!(r["valid"], true);
+        assert_eq!(r["format"], "minisign");
+        assert_eq!(r["keyId"], "E7620F1842B4E81F");
+        assert_eq!(r["hash"], "—");
+        assert_eq!(r["trustedComment"], "timestamp:1555779966\tfile:test");
+        assert_eq!(verify(minisig.as_bytes(), pubkey, "", b"tesu")["failure"], "signature");
+        let forged = minisig.replace("file:test", "file:tesu");
+        assert_eq!(verify(forged.as_bytes(), pubkey, "", b"test")["failure"], "comment");
+    }
+
     #[test]
     fn whole_file_limit() {
         let mut d = Digests::with(&[], false, true);

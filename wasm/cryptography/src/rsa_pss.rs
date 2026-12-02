@@ -34,9 +34,12 @@ impl RngCore for WasmRng {
 
 impl CryptoRng for WasmRng {}
 
-/// Signs message using RSA-PSS with SHA-256.
+/// Signs an already computed SHA-256 digest with RSA-PSS.
 ///
-/// private_key_der: PKCS#8 DER
+/// `message` is that digest, not the raw text: the `rsa` crate does not hash
+/// it. `salt_len` of 0 selects the digest length (32 bytes), the same padding
+/// as an explicit 32. A zero-length salt cannot be requested through 0.
+/// private_key_der: PKCS#8 DER.
 #[wasm_bindgen]
 pub fn rsa_pss_sign_pkcs8(private_key_der: &[u8], message: &[u8], salt_len: u16) -> Result<Vec<u8>, JsValue> {
     let private_key = RsaPrivateKey::from_pkcs8_der(private_key_der)
@@ -54,9 +57,10 @@ pub fn rsa_pss_sign_pkcs8(private_key_der: &[u8], message: &[u8], salt_len: u16)
         .map_err(|_| JsValue::from_str("sign failed"))
 }
 
-/// Verifies message using RSA-PSS with SHA-256.
+/// Verifies an RSA-PSS signature over an already computed SHA-256 digest.
 ///
-/// public_key_der: SubjectPublicKeyInfo (SPKI) DER
+/// `message` is that digest, not the raw text. `salt_len` of 0 selects the
+/// digest length (32 bytes). public_key_der: SubjectPublicKeyInfo (SPKI) DER.
 #[wasm_bindgen]
 pub fn rsa_pss_verify_spki(public_key_der: &[u8], message: &[u8], signature: &[u8], salt_len: u16) -> Result<bool, JsValue> {
     let public_key = RsaPublicKey::from_public_key_der(public_key_der)
@@ -136,5 +140,45 @@ mod tests {
 
         let ok = rsa_pss_verify_spki(&public_key, message, &signature, 0).expect("verify");
         assert!(!ok);
+    }
+}
+
+#[cfg(test)]
+mod openssl_oracle {
+    use super::*;
+
+    fn fixture(name: &str) -> Vec<u8> {
+        let path = format!("{}/tests/fixtures/rsa-pss/{name}", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read(&path).unwrap_or_else(|err| panic!("{path}: {err}"))
+    }
+
+    /// OpenSSL 3.5.5 `dgst -sha256` RSA-PSS of the text "sample".
+    /// MGF1 is SHA-256. Salt length 32 matches `salt_len` 32 and `salt_len` 0,
+    /// because 0 means the digest length. The raw text is not a digest, so it
+    /// does not verify. An OpenSSL signature with a zero-length salt does not
+    /// verify at either argument: this API cannot ask for an empty salt.
+    /// OpenSSL accepts our signature of that digest, at either `salt_len`, as a
+    /// signature of the text with salt length 32, and rejects it at salt length 0.
+    #[test]
+    fn rsa_pss_digest_matches_openssl() {
+        let pkcs8 = fixture("key.pkcs8.der");
+        let spki = fixture("key.spki.der");
+        let sig32 = fixture("sample-sha256-salt32.sig");
+        let sig0 = fixture("sample-sha256-salt0.sig");
+        let digest = hex::decode("af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf").unwrap();
+        assert_eq!(rsa_public_key_from_private_pkcs8(&pkcs8).unwrap(), spki);
+
+        for salt in [32u16, 0] {
+            assert!(rsa_pss_verify_spki(&spki, &digest, &sig32, salt).unwrap(), "salt {salt}");
+            assert!(!rsa_pss_verify_spki(&spki, b"sample", &sig32, salt).unwrap(), "raw {salt}");
+            assert!(!rsa_pss_verify_spki(&spki, &digest, &sig0, salt).unwrap(), "empty salt {salt}");
+        }
+
+        for salt in [32u16, 0] {
+            let ours = rsa_pss_sign_pkcs8(&pkcs8, &digest, salt).unwrap();
+            let other = if salt == 0 { 32 } else { 0 };
+            assert!(rsa_pss_verify_spki(&spki, &digest, &ours, salt).unwrap());
+            assert!(rsa_pss_verify_spki(&spki, &digest, &ours, other).unwrap());
+        }
     }
 }

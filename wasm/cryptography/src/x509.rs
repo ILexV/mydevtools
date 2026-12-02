@@ -1038,6 +1038,42 @@ mod tests {
         assert_eq!(v["subjectAltNames"], serde_json::json!([]));
     }
 
+    /// OpenSSL 3.5.5 PKCS#10 requests. P-256 is signed with SHA-256 and
+    /// P-384 with SHA-384 (`req -sha384`; the default digest is SHA-256
+    /// even for a P-384 key). `openssl req -verify` accepts both.
+    #[test]
+    fn csr_parse_openssl_ecdsa_fixtures() {
+        let cases = [
+            (
+                "tests/fixtures/csr_p256_openssl.pem",
+                "C=DE, O=Example GmbH, CN=p256.example",
+                "ECDSA P-256",
+                "1.2.840.10045.4.3.2",
+                ["DNS:p256.example", "DNS:www.p256.example", "IP:192.0.2.10", "EMAIL:ops@example.com"],
+            ),
+            (
+                "tests/fixtures/csr_p384_openssl.pem",
+                "C=DE, O=Example GmbH, CN=p384.example",
+                "ECDSA P-384",
+                "1.2.840.10045.4.3.3",
+                ["DNS:p384.example", "DNS:www.p384.example", "IP:192.0.2.10", "EMAIL:ops@example.com"],
+            ),
+        ];
+        for (path, subject, label, sig_oid, sans) in cases {
+            let pem = std::fs::read_to_string(path).unwrap_or_else(|err| panic!("{path}: {err}"));
+            let v = csr_value(&pem);
+            assert_eq!(v["subject"], subject, "{path}");
+            assert_eq!(v["publicKey"], label, "{path}");
+            assert_eq!(v["publicKeyAlgorithmOid"], "1.2.840.10045.2.1", "{path}");
+            assert_eq!(v["signatureAlgorithmOid"], sig_oid, "{path}");
+            assert_eq!(v["signatureValid"], true, "{path}");
+            assert_eq!(v["subjectAltNames"], serde_json::json!(sans), "{path}");
+            assert_eq!(v["extendedKeyUsage"], serde_json::json!(["serverAuth", "clientAuth"]), "{path}");
+            let ku = v["keyUsage"].as_str().unwrap();
+            assert!(ku.contains("Digital Signature") && ku.contains("Key Encipherment"), "{path}: {ku}");
+        }
+    }
+
     /// OpenSSL 3.5.5 self-signed Ed25519 CA. Serial 1, CN=api.example,
     /// DNS api.example and www.example, IP 192.0.2.10, validity
     /// 2026-01-01 through 2027-01-01. `openssl x509 -fingerprint` matches

@@ -719,4 +719,28 @@ mod tests {
             assert_eq!(decompress(codec, &packed, 64, 64).unwrap(), b"abc", "{codec}");
         }
     }
+
+    /// zstd 1.5.7 CLI `-3` and Node `zlib.brotliCompressSync` quality 5
+    /// over the same 1216-byte payload. zstd frames match byte for byte.
+    /// Brotli frames do not (287 bytes here, 285 from Node); both still
+    /// expand to the payload. Node accepted the pinned encoder frame.
+    #[test]
+    fn brotli_and_zstd_match_foreign_codecs() {
+        let payload = std::fs::read("tests/fixtures/codec-payload.bin").expect("payload");
+        let zstd_foreign = std::fs::read("tests/fixtures/codec-zstd-cli-3.zst").expect("zstd");
+        let brotli_foreign = std::fs::read("tests/fixtures/codec-brotli-node-q5.br").expect("brotli");
+        assert_eq!(decompress("zstd", &zstd_foreign, 64, 256).unwrap(), payload);
+        assert_eq!(decompress("brotli", &brotli_foreign, 64, 256).unwrap(), payload);
+
+        let zstd_ours = compress("zstd", 3, &payload, 4096);
+        let brotli_ours = compress("brotli", 5, &payload, 4096);
+        assert_eq!(zstd_ours, zstd_foreign);
+        assert_ne!(brotli_ours, brotli_foreign);
+        assert_eq!(brotli_ours.len(), 287);
+        assert_eq!(brotli_foreign.len(), 285);
+        assert_eq!(
+            brotli_ours,
+            std::fs::read("tests/fixtures/codec-ours-brotli-5.br").expect("ours brotli")
+        );
+    }
 }

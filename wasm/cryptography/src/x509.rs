@@ -1076,6 +1076,57 @@ mod tests {
         assert_eq!(cert["fingerprintSha256"], v["fingerprintSha256"]);
     }
 
+    /// OpenSSL 3.5.5 self-signed EC CAs, serial 1, validity 2026-01-01
+    /// through 2027-01-01. P-256 is signed with SHA-256 and P-384 with
+    /// SHA-384 (`x509 -req -sha384`; the default digest is SHA-256 even
+    /// for a P-384 key). The public-key OID is id-ecPublicKey for both;
+    /// this JSON has no separate curve field. OpenSSL prints the dates
+    /// as GMT. OpenSSL `verify -CAfile` also accepts certificates from
+    /// `x509_self_signed_pem` for both curves; those do not set the CA bit.
+    #[test]
+    fn cert_parse_openssl_ecdsa_fixtures() {
+        let cases = [
+            (
+                "tests/fixtures/cert_p256_openssl.pem",
+                "CN=p256.example",
+                "1.2.840.10045.4.3.2",
+                "FF:8F:EA:FA:0A:48:72:33:E3:97:39:13:DA:BE:15:CB:98:72:A0:20:6A:8F:82:49:AD:F1:3F:96:35:1B:14:B6",
+                "9D:C7:7B:17:C3:07:35:FB:18:28:0D:1D:F7:D9:F4:56:F7:6C:67:AE",
+                ["DNS:p256.example", "DNS:www.p256.example", "IP:192.0.2.10"],
+            ),
+            (
+                "tests/fixtures/cert_p384_openssl.pem",
+                "CN=p384.example",
+                "1.2.840.10045.4.3.3",
+                "44:2B:C9:BF:AD:70:23:23:40:EF:CC:A6:79:AF:76:BC:34:B9:B5:60:5A:02:FA:C1:A3:D9:5E:C5:A2:36:58:B5",
+                "58:10:BE:D8:5E:D8:B5:7F:86:A4:3F:F5:BB:B3:BC:83:56:05:AE:51",
+                ["DNS:p384.example", "DNS:www.p384.example", "IP:192.0.2.10"],
+            ),
+        ];
+        for (path, cn, sig_oid, sha256, sha1, sans) in cases {
+            let pem = std::fs::read_to_string(path).unwrap_or_else(|err| panic!("{path}: {err}"));
+            let v: serde_json::Value = serde_json::from_str(&x509_parse_pem(&pem).expect("parse")).expect("json");
+            assert_eq!(v["subject"], cn, "{path}");
+            assert_eq!(v["issuer"], cn, "{path}");
+            assert_eq!(v["serialNumber"], "01", "{path}");
+            assert_eq!(v["notBefore"], "Jan  1 00:00:00 2026 +00:00", "{path}");
+            assert_eq!(v["notAfter"], "Jan  1 00:00:00 2027 +00:00", "{path}");
+            assert_eq!(v["signatureAlgorithmOid"], sig_oid, "{path}");
+            assert_eq!(v["publicKeyAlgorithmOid"], "1.2.840.10045.2.1", "{path}");
+            assert_eq!(v["subjectAltNames"], serde_json::json!(sans), "{path}");
+            assert_eq!(v["fingerprintSha256"], sha256, "{path}");
+            assert_eq!(v["fingerprintSha1"], sha1, "{path}");
+
+            let report: serde_json::Value = serde_json::from_str(&chain_report(&pem, NOW).expect("chain")).expect("json");
+            assert_eq!(report["endsInRoot"], true, "{path}");
+            let cert = &report["certificates"][0];
+            assert_eq!(cert["selfIssued"], true, "{path}");
+            assert_eq!(cert["isCa"], true, "{path}");
+            assert_eq!(cert["signature"], "valid", "{path}");
+            assert_eq!(cert["fingerprintSha256"], v["fingerprintSha256"], "{path}");
+        }
+    }
+
     #[test]
     fn csr_tampered_signature_is_reported_invalid() {
         let out = csr_ex(X509_ALG_ECDSA_P256, "CN=tamper.example", vec![], vec![], vec![]).expect("csr");

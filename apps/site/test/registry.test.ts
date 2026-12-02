@@ -100,6 +100,8 @@ test("tools: every tool has a known category", () => {
   assert.equal(getTool("compression-benchmark")?.wasm, "compression");
   assert.equal(getTool("pdf-organizer")?.category, "pdf");
   assert.equal(getTool("pdf-organizer")?.wasm, "pdf");
+  assert.equal(getTool("markdown-to-pdf")?.category, "pdf");
+  assert.equal(getTool("markdown-to-pdf")?.wasm, null);
   assert.equal(getTool("image-batch")?.category, "images");
   assert.equal(getTool("image-batch")?.wasm, "image_tools");
   assert.equal(getTool("file-signature")?.category, "cryptography");

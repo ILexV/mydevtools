@@ -63,6 +63,7 @@ export const FILE_ROUTES: readonly FileRoute[] = [
   },
   { extensions: [".xml"], mimeTypes: ["application/xml", "text/xml"], slugs: ["xml-beautifier"] },
   { extensions: [".log", ".clef"], mimeTypes: ["text/x-log"], slugs: ["log-analyzer", "large-file-diff"] },
+  { extensions: [".md", ".markdown"], mimeTypes: ["text/markdown"], slugs: ["markdown-to-pdf"] },
   { extensions: [".txt"], mimeTypes: ["text/plain"], slugs: ["log-analyzer", "text-diff-viewer", "large-file-diff"] },
   {
     extensions: [".zip", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".zst", ".7z"],

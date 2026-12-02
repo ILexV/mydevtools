@@ -158,6 +158,7 @@ const TOOL_CATALOG = [
   { slug: "pdf-merger", monogram: "1+2", category: "pdf", wasm: "pdf", capabilities: { file: "multi", progress: true, cancel: true, download: true } },
   { slug: "pdf-organizer", monogram: "3↔1", category: "pdf", wasm: "pdf", capabilities: { file: "single", progress: true, cancel: true, download: true } },
   { slug: "pdf-to-text", monogram: "txt", category: "pdf", wasm: "pdf", capabilities: { file: "multi", progress: true, cancel: true, download: true } },
+  { slug: "markdown-to-pdf", monogram: "M→P", category: "pdf", wasm: null, capabilities: { file: "optional", download: true } },
 
   // ── qrcode ────────────────────────────────────────────────────────────────
   { slug: "qr-code-generator", monogram: "→QR", category: "qrcode", wasm: "qrcode", capabilities: { file: "optional", download: true } },

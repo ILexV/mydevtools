@@ -23,6 +23,7 @@ const EMBED_FILL_SLUGS: ReadonlySet<string> = new Set([
   "text-diff-viewer",
   "large-file-diff",
   "markdown-preview",
+  "markdown-to-pdf",
   "regex-tester",
   "pdf-organizer",
   "image-batch",

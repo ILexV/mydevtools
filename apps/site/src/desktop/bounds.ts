@@ -37,6 +37,7 @@ const PROFILE_BY_SLUG: Record<string, WindowProfile> = {
   "text-diff-viewer": "wide",
   "large-file-diff": "wide",
   "markdown-preview": "wide",
+  "markdown-to-pdf": "wide",
   "hex-viewer": "wide",
   "archive-explorer": "wide",
   "compression-benchmark": "wide",

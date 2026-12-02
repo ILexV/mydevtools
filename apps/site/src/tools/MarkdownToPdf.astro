@@ -1,0 +1,144 @@
+---
+/**
+ * Markdown to PDF (browser print). Paste or open a Markdown file, see a paper
+ * preview with colored code and real tables, then print to PDF. No pdf WASM:
+ * the sheet is HTML. Strings come from the locale JSON island.
+ */
+import { t } from "@/i18n/messages";
+import type { LocaleCode } from "@/registry/locales";
+import Field from "@/components/tool/Field.astro";
+import FileButton from "@/components/tool/FileButton.astro";
+import ToolPanel from "@/components/tool/ToolPanel.astro";
+import OutputPanel from "@/components/tool/OutputPanel.astro";
+import EmptyState from "@/components/tool/EmptyState.astro";
+import StatusMessage from "@/components/tool/StatusMessage.astro";
+import { MARKDOWN_PDF_CONTENT_CSS } from "@/tools/markdown-pdf";
+
+interface Props {
+  lang: LocaleCode;
+}
+const { lang } = Astro.props as Props;
+const ns = "tools/markdown-to-pdf";
+const s = {
+  editorLabel: t(lang, ns, "EditorLabel"),
+  previewLabel: t(lang, ns, "PreviewLabel"),
+  chooseFile: t(lang, ns, "ChooseFile"),
+  clear: t(lang, ns, "Clear"),
+  paperLabel: t(lang, ns, "PaperLabel"),
+  paperA4: t(lang, ns, "PaperA4"),
+  paperLetter: t(lang, ns, "PaperLetter"),
+  orientationLabel: t(lang, ns, "OrientationLabel"),
+  portrait: t(lang, ns, "Portrait"),
+  landscape: t(lang, ns, "Landscape"),
+  wrapCode: t(lang, ns, "WrapCode"),
+  lineNumbers: t(lang, ns, "LineNumbers"),
+  print: t(lang, ns, "Print"),
+  printHint: t(lang, ns, "PrintHint"),
+  emptyHint: t(lang, ns, "EmptyHint"),
+  previewEmpty: t(lang, ns, "PreviewEmpty"),
+  loadExample: t(lang, "common", "Common_LoadExample"),
+  example: t(lang, ns, "ExampleMarkdown"),
+  renderError: t(lang, ns, "RenderError"),
+  markedLoadFailed: t(lang, ns, "MarkedLoadFailed"),
+  highlightLoadFailed: t(lang, ns, "HighlightLoadFailed"),
+  errorTooLarge: t(lang, ns, "ErrorTooLarge"),
+  errorBinary: t(lang, ns, "ErrorBinary"),
+  errorRead: t(lang, ns, "ErrorRead"),
+  printFailed: t(lang, ns, "PrintFailed"),
+  defaultTitle: t(lang, ns, "DefaultTitle"),
+  printFrame: t(lang, ns, "PrintFrame"),
+};
+const stringsJson = JSON.stringify({
+  example: s.example,
+  renderError: s.renderError,
+  markedLoadFailed: s.markedLoadFailed,
+  highlightLoadFailed: s.highlightLoadFailed,
+  errorTooLarge: s.errorTooLarge,
+  errorBinary: s.errorBinary,
+  errorRead: s.errorRead,
+  printFailed: s.printFailed,
+  defaultTitle: s.defaultTitle,
+  printFrame: s.printFrame,
+}).replace(/</g, "\\u003c");
+---
+
+<div class="ds-stack" data-md-pdf-tool data-lang={lang}>
+  <div class="md-pdf-bar">
+    <FileButton label={s.chooseFile} accept=".md,.markdown,.txt,text/markdown,text/plain" inputProps={{ "data-md-pdf-file": true }} nameProps={{ "data-md-pdf-file-name": true }} />
+    <Field label={s.paperLabel} for="md-pdf-paper">
+      <select id="md-pdf-paper" class="ds-field-select" data-md-pdf-paper>
+        <option value="a4">{s.paperA4}</option>
+        <option value="letter">{s.paperLetter}</option>
+      </select>
+    </Field>
+    <Field label={s.orientationLabel} for="md-pdf-orientation">
+      <select id="md-pdf-orientation" class="ds-field-select" data-md-pdf-orientation>
+        <option value="portrait">{s.portrait}</option>
+        <option value="landscape">{s.landscape}</option>
+      </select>
+    </Field>
+    <label class="ds-check-row md-pdf-check">
+      <input type="checkbox" class="ds-check" data-md-pdf-wrap checked />
+      <span>{s.wrapCode}</span>
+    </label>
+    <label class="ds-check-row md-pdf-check">
+      <input type="checkbox" class="ds-check" data-md-pdf-lines />
+      <span>{s.lineNumbers}</span>
+    </label>
+  </div>
+  <p class="ds-hint" id="md-pdf-print-hint">{s.printHint}</p>
+
+  <div class="ds-workbench ds-workbench-stretch md-pdf-workbench">
+    <ToolPanel title={s.editorLabel} for="md-pdf-input">
+      <Fragment slot="actions">
+        <button type="button" class="ds-btn ds-btn-small ds-btn-ghost" data-md-pdf-clear>{s.clear}</button>
+      </Fragment>
+      <div class="ds-editor is-empty" data-md-pdf-input-host>
+        <textarea
+          id="md-pdf-input"
+          class="ds-field-textarea mono md-pdf-input"
+          data-md-pdf-input
+          aria-describedby="md-pdf-input-empty"
+          spellcheck="false"></textarea>
+        <EmptyState hint={s.emptyHint} hintId="md-pdf-input-empty" exampleLabel={s.loadExample} buttonProps={{ "data-md-pdf-example": true }} />
+      </div>
+    </ToolPanel>
+
+    <OutputPanel panel label={s.previewLabel} emptyHint={s.previewEmpty} data-md-pdf-output-panel>
+      <Fragment slot="actions">
+        <button type="button" class="ds-btn ds-btn-small" data-md-pdf-print disabled>{s.print}</button>
+      </Fragment>
+      <div class="md-pdf md-pdf-preview ds-when-filled is-wrap" data-md-pdf-output role="region" aria-label={s.previewLabel} tabindex="0"></div>
+    </OutputPanel>
+  </div>
+
+  <StatusMessage kind="warning" data-md-pdf-warn />
+  <StatusMessage kind="error" data-md-pdf-error />
+</div>
+
+<script is:inline type="application/json" data-md-pdf-strings set:html={stringsJson} />
+<script>import "@/tools/markdown-to-pdf.client.ts";</script>
+<style is:inline set:html={MARKDOWN_PDF_CONTENT_CSS}></style>
+
+<style>
+  .md-pdf-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.75rem 1rem;
+  }
+  .md-pdf-bar :global(.ds-field-group) { margin: 0; min-width: 8.5rem; }
+  .md-pdf-check { padding-bottom: 0.45rem; }
+  .md-pdf-input { height: 34rem; resize: vertical; }
+  .md-pdf-preview {
+    height: 34rem;
+    overflow: auto;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--mdt-border);
+    border-radius: var(--mdt-radius-sm);
+  }
+  @media (max-width: 899px) {
+    .md-pdf-input, .md-pdf-preview { height: 22rem; }
+  }
+  .md-pdf-workbench > :global(.ds-output.is-empty > .ds-empty-state) { flex: 1; }
+</style>

@@ -68,6 +68,7 @@ export const SOURCES: Record<string, SourceSpec> = {
   "xml-beautifier": { panel: "[data-xml-tool] > .ds-card", actions: "[data-xml-tool] > .ds-card > .ds-panel-head .ds-panel-actions", value: "[data-xml-editor]", read: "codemirror", mediaType: "application/xml" },
   "text-case-converter": { panel: "[data-tcc-tool] > .ds-card", actions: "[data-tcc-tool] > .ds-card > .ds-panel-head .ds-panel-actions", value: "[data-tcc-textarea]", read: "value", mediaType: "text/plain" },
   "markdown-preview": { panel: "[data-md-output-panel]", value: "[data-md-output]", read: "html", mediaType: "text/html" },
+  "markdown-to-pdf": { panel: "[data-md-pdf-output-panel]", value: "[data-md-pdf-output]", read: "html", mediaType: "text/html" },
   "pdf-to-text": { panel: "[data-pdft-result]", value: "[data-pdft-preview]", read: "value", mediaType: "text/plain" },
 };
 

@@ -11,6 +11,7 @@ test("workspace tools fill a desktop window and short tools do not", () => {
   assert.equal(embedsAsWorkspace("hex-viewer"), true);
   assert.equal(embedsAsWorkspace("csv-explorer"), true);
   assert.equal(embedsAsWorkspace("markdown-preview"), true);
+  assert.equal(embedsAsWorkspace("markdown-to-pdf"), true);
   assert.equal(embedsAsWorkspace("json-beautifier"), true);
   assert.equal(embedsAsWorkspace("text-diff-viewer"), true);
   assert.equal(embedsAsWorkspace("uuid-generator"), false);

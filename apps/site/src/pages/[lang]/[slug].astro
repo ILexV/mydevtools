@@ -81,6 +81,7 @@ import PdfCompressor from "@/tools/PdfCompressor.astro";
 import PdfMerger from "@/tools/PdfMerger.astro";
 import PdfOrganizer from "@/tools/PdfOrganizer.astro";
 import PdfToText from "@/tools/PdfToText.astro";
+import MarkdownToPdf from "@/tools/MarkdownToPdf.astro";
 
 assertRegistryValid();
 
@@ -188,6 +189,7 @@ const TOOL_COMPONENTS: Record<string, any> = {
   "pdf-merger": PdfMerger,
   "pdf-organizer": PdfOrganizer,
   "pdf-to-text": PdfToText,
+  "markdown-to-pdf": MarkdownToPdf,
 };
 const ActiveTool = TOOL_COMPONENTS[slug];
 ---

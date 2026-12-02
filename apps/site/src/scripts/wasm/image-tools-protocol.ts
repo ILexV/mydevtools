@@ -18,8 +18,8 @@ export interface ImageDimensions {
 }
 
 /**
- * `webpLossy`: true when a WebP result came from the browser's lossy encoder
- * (quality applied); false for the lossless WASM fallback or non-WebP output.
+ * `webpLossy`: true when the WebP bytes are lossy (browser encoder, or WASM
+ * below quality 100). False for lossless WebP at quality 100 and for other formats.
  */
 export type ImageWorkerResponse =
   | { id: number; ok: true; output: ArrayBuffer; webpLossy: boolean; dims?: ImageDimensions }

@@ -6,11 +6,10 @@
  * synchronous and can't be interrupted cooperatively). The result buffer is
  * transferred back, not copied.
  *
- * Lossy WebP: image-rs only has a lossless WebP encoder (quality ignored, a
- * JPEG photo grows several times). For WebP output we use the browser encoder
- * (`OffscreenCanvas.convertToBlob({ type: "image/webp", quality })`) when it
- * really returns `image/webp` (Safari falls back to PNG — detected by the
- * blob type), otherwise the lossless WASM path; `webpLossy` reports which.
+ * Lossy WebP: the browser encoder (`OffscreenCanvas.convertToBlob`) is used
+ * when it really returns `image/webp`. Otherwise WASM encodes lossy VP8 below
+ * quality 100 (Safari) and lossless VP8L at quality 100. `webpLossy` is true
+ * when the bytes are lossy, so the "quality was not applied" note stays hidden.
  */
 import init, { compress_image, convert_image, process_image, resize_image } from "@/generated/wasm/image_tools/image_tools.js";
 import { classifyWorkerError } from "@/scripts/wasm/worker-protocol";
@@ -69,7 +68,7 @@ async function browserWebp(source: Uint8Array, quality: number, sourceIsPng = fa
     const blob = await canvas.convertToBlob({ type: "image/webp", quality: q });
     return blob.type === "image/webp" ? await blob.arrayBuffer() : null;
   } catch {
-    return null; // e.g. canvas too large for this browser → lossless WASM path
+    return null; // canvas too large or WebP refused → the WASM encoder applies the same quality
   } finally {
     bitmap.close();
   }
@@ -91,8 +90,8 @@ async function rgbaToWebp(rgba: Uint8Array, width: number, height: number, quali
 
 /**
  * Batch op: one WASM decode + fit-inside resize + encode. WebP goes through
- * raw RGBA pixels to the browser's lossy encoder (no PNG round trip), falling
- * back to lossless WASM WebP.
+ * raw RGBA pixels to the browser's lossy encoder (no PNG round trip). If the
+ * browser cannot encode WebP, WASM applies the same quality (lossy below 100).
  */
 async function processJob(req: Extract<ImageWorkerRequest, { op: "process" }>): Promise<{ buf: ArrayBuffer; webpLossy: boolean; dims: ImageDimensions }> {
   const input = new Uint8Array(req.input);
@@ -111,7 +110,8 @@ async function processJob(req: Extract<ImageWorkerRequest, { op: "process" }>): 
     if (lossy) return { buf: lossy, webpLossy: true, dims };
   }
   const { bytes, dims } = run(req.format);
-  return { buf: bytes.buffer as ArrayBuffer, webpLossy: false, dims };
+  const webpLossy = req.format.toLowerCase() === "webp" && req.quality < 100;
+  return { buf: bytes.buffer as ArrayBuffer, webpLossy, dims };
 }
 
 function post(msg: ImageWorkerResponse, transfer: Transferable[] = []): void {
@@ -129,14 +129,17 @@ async function runJob(req: ImageWorkerRequest): Promise<{ buf: ArrayBuffer; webp
       const lossy = await browserWebp(png, RESIZE_WEBP_QUALITY, true);
       if (lossy) return { buf: lossy, webpLossy: true };
     }
-    return { buf: resize_image(input, req.width, req.height, req.format).buffer as ArrayBuffer, webpLossy: false };
+    return {
+      buf: resize_image(input, req.width, req.height, req.format).buffer as ArrayBuffer,
+      webpLossy: webp,
+    };
   }
   if (webp) {
     const lossy = await browserWebp(input, req.quality);
     if (lossy) return { buf: lossy, webpLossy: true };
   }
   const out = req.op === "convert" ? convert_image(input, req.format, req.quality) : compress_image(input, req.format, req.quality);
-  return { buf: out.buffer as ArrayBuffer, webpLossy: false };
+  return { buf: out.buffer as ArrayBuffer, webpLossy: webp && req.quality < 100 };
 }
 
 self.addEventListener("message", async (ev: MessageEvent<ImageWorkerRequest>) => {

@@ -15,11 +15,15 @@ import { createArchiveWorker, type ArchiveWorkerClient } from "@/tools/archive-e
 
 type Strings = Record<string, string> & { Lang: string };
 
+/** min, max, and the level used when the field is empty or out of range.
+ * ZIP and gzip default to 9 (smallest deflate). Zstandard defaults to 9 of
+ * 1–19: much smaller than the old speed default of 3, and short of the slow
+ * end at 19. TAR stores bytes and has no level. */
 const CREATE_LEVELS: Readonly<Record<ArchiveCreateFormat, [number, number, number]>> = {
-  zip: [0, 9, 6],
+  zip: [0, 9, 9],
   tar: [0, 0, 0],
-  "tar.gz": [1, 9, 6],
-  "tar.zst": [1, 19, 3],
+  "tar.gz": [1, 9, 9],
+  "tar.zst": [1, 19, 9],
 };
 
 /** Compressed containers compile the codec module. A plain ZIP or TAR listing does not. */

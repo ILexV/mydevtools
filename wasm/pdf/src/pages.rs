@@ -219,6 +219,9 @@ fn build_output(source: &Document, page_ids: &[ObjectId], plan: &[PlanPage]) -> 
     }
 
     doc.prune_objects();
+    // Same lossless stream pass as merge: smaller files, pixels unchanged.
+    // Photo downsample stays on the compressor, where the level is visible.
+    crate::recompress_streams(&mut doc);
     let mut out = Vec::new();
     doc.save_to(&mut out).map_err(|e| format!("Failed to save PDF: {:?}", e))?;
     Ok(out)

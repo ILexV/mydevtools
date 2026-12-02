@@ -7,9 +7,13 @@
 //! - `strong` ("Smaller"): about 96 DPI, JPEG quality 45
 //! - `lossless`: pixels stay; only the structural pass in `compress_pdf_bytes` runs
 //!
-//! A replacement is kept only when it is at least 5% smaller. Soft masks,
-//! image masks, CMYK, indexed color, bilevel scans (CCITT/JBIG2) and images
-//! below 8 bits per channel are left alone.
+//! A replacement is kept only when it is at least 5% smaller and at least
+//! 256 bytes. Soft masks, image masks, a `/Decode` array, JPEG `/ColorTransform 0`,
+//! CCITT/JBIG2 and predictors 2–9 are left alone. Indexed colour and DeviceCMYK
+//! (Flate or raw, 8-bit) are expanded to RGB before the JPEG encode, and the
+//! image is then marked DeviceRGB. Gray and RGB at 1, 2 or 4 bits per channel
+//! are unpacked to 8-bit. JPEG CMYK is left alone: viewers disagree on whether
+//! those samples are inverted.
 
 use lopdf::content::{Content, Operation};
 use lopdf::{Document, Object, ObjectId, Stream};
@@ -59,30 +63,24 @@ pub fn recompress_images(doc: &mut Document, profile: &CompressProfile) {
         if !is_image(stream) {
             continue;
         }
-        let Some((width, height, channels)) = image_geometry(doc, stream) else {
+        let Some(spec) = image_spec(doc, stream) else {
             continue;
         };
         let filter = image_filter(stream);
-        let attempt = match filter {
-            ImageFilter::Dct if profile.jpeg_quality > 0 && !color_transform_locked(doc, stream) => true,
-            ImageFilter::Flate | ImageFilter::Raw if profile.flate_to_jpeg => true,
+        let attempt = match (filter, &spec.space) {
+            (ImageFilter::Dct, ColorSpaceKind::Gray | ColorSpaceKind::Rgb)
+                if profile.jpeg_quality > 0 && spec.bits == 8 && !color_transform_locked(doc, stream) =>
+            {
+                true
+            }
+            (ImageFilter::Flate | ImageFilter::Raw, _) if profile.flate_to_jpeg => true,
             _ => false,
         };
         if !attempt {
             continue;
         }
-        let (src_w, src_h, samples) = match filter {
-            ImageFilter::Dct => match decode_jpeg(&stream.content, channels) {
-                Some(decoded) => decoded,
-                None => continue,
-            },
-            ImageFilter::Flate | ImageFilter::Raw => {
-                let Some(samples) = decode_raw_image(stream, width, height, channels) else {
-                    continue;
-                };
-                (width, height, samples)
-            }
-            ImageFilter::Skip => continue,
+        let Some((src_w, src_h, channels, samples)) = decode_image(stream, &spec, filter) else {
+            continue;
         };
         if src_w == 0 || src_h == 0 || (src_w as u64) * (src_h as u64) > MAX_PIXELS {
             continue;
@@ -115,6 +113,9 @@ pub fn recompress_images(doc: &mut Document, profile: &CompressProfile) {
         };
         stream.dict.set("Filter", "DCTDecode");
         stream.dict.remove(b"DecodeParms");
+        // Indexed and CMYK were expanded to gray or RGB samples. The JPEG
+        // matches that, so the colour space name has to change with it.
+        stream.dict.set("ColorSpace", if channels == 1 { "DeviceGray" } else { "DeviceRGB" });
         stream.dict.set("Width", dst_w as i64);
         stream.dict.set("Height", dst_h as i64);
         stream.dict.set("BitsPerComponent", 8);
@@ -140,7 +141,27 @@ fn is_image(stream: &Stream) -> bool {
     }
 }
 
-fn image_geometry(doc: &Document, stream: &Stream) -> Option<(u32, u32, usize)> {
+struct ImageSpec {
+    width: u32,
+    height: u32,
+    bits: i64,
+    space: ColorSpaceKind,
+}
+
+enum ColorSpaceKind {
+    Gray,
+    Rgb,
+    Cmyk,
+    Indexed { base: IndexBase, hival: usize, palette: Vec<u8> },
+}
+
+enum IndexBase {
+    Gray,
+    Rgb,
+    Cmyk,
+}
+
+fn image_spec(doc: &Document, stream: &Stream) -> Option<ImageSpec> {
     if stream.dict.get(b"ImageMask").and_then(Object::as_bool).ok() == Some(true) {
         return None;
     }
@@ -148,7 +169,7 @@ fn image_geometry(doc: &Document, stream: &Stream) -> Option<(u32, u32, usize)> 
         return None;
     }
     let bits = stream.dict.get(b"BitsPerComponent").and_then(Object::as_i64).unwrap_or(8);
-    if bits != 8 {
+    if !matches!(bits, 1 | 2 | 4 | 8) {
         return None;
     }
     let width = stream.dict.get(b"Width").and_then(Object::as_i64).ok()?;
@@ -156,21 +177,26 @@ fn image_geometry(doc: &Document, stream: &Stream) -> Option<(u32, u32, usize)> 
     if width <= 0 || height <= 0 || width > u16::MAX as i64 || height > u16::MAX as i64 {
         return None;
     }
-    let channels = stream.dict.get(b"ColorSpace").ok().and_then(|cs| channels_of(doc, cs, 4))?;
-    Some((width as u32, height as u32, channels))
+    let space = stream.dict.get(b"ColorSpace").ok().and_then(|cs| color_space_of(doc, cs, 4))?;
+    if matches!(space, ColorSpaceKind::Cmyk) && bits != 8 {
+        return None;
+    }
+    Some(ImageSpec { width: width as u32, height: height as u32, bits, space })
 }
 
-/// DeviceRGB / DeviceGray, CalRGB / CalGray, and ICC-based RGB or gray.
+/// DeviceRGB / DeviceGray / DeviceCMYK, CalRGB / CalGray, ICC-based gray,
+/// RGB or CMYK, and an Indexed space whose base is one of those.
 /// Named resource colorspaces (`/CS0`) are resolved from any page Resources.
-fn channels_of(doc: &Document, color: &Object, depth: u8) -> Option<usize> {
+fn color_space_of(doc: &Document, color: &Object, depth: u8) -> Option<ColorSpaceKind> {
     if depth == 0 {
         return None;
     }
     match color {
         Object::Name(name) => match name.as_slice() {
-            b"DeviceRGB" | b"RGB" => Some(3),
-            b"DeviceGray" | b"G" => Some(1),
-            other => channels_of(doc, lookup_named_colorspace(doc, other)?, depth - 1),
+            b"DeviceRGB" | b"RGB" => Some(ColorSpaceKind::Rgb),
+            b"DeviceGray" | b"G" => Some(ColorSpaceKind::Gray),
+            b"DeviceCMYK" | b"CMYK" => Some(ColorSpaceKind::Cmyk),
+            other => color_space_of(doc, lookup_named_colorspace(doc, other)?, depth - 1),
         },
         Object::Array(items) => {
             let kind = items.first()?.as_name().ok()?;
@@ -179,17 +205,55 @@ fn channels_of(doc: &Document, color: &Object, depth: u8) -> Option<usize> {
                     let id = items.get(1)?.as_reference().ok()?;
                     let n = doc.get_object(id).ok()?.as_stream().ok()?.dict.get(b"N").ok()?.as_i64().ok()?;
                     match n {
-                        1 => Some(1),
-                        3 => Some(3),
+                        1 => Some(ColorSpaceKind::Gray),
+                        3 => Some(ColorSpaceKind::Rgb),
+                        4 => Some(ColorSpaceKind::Cmyk),
                         _ => None,
                     }
                 }
-                b"CalRGB" => Some(3),
-                b"CalGray" => Some(1),
+                b"CalRGB" => Some(ColorSpaceKind::Rgb),
+                b"CalGray" => Some(ColorSpaceKind::Gray),
+                b"Indexed" => indexed_space(doc, items, depth),
                 _ => None,
             }
         }
-        Object::Reference(id) => channels_of(doc, doc.get_object(*id).ok()?, depth - 1),
+        Object::Reference(id) => color_space_of(doc, doc.get_object(*id).ok()?, depth - 1),
+        _ => None,
+    }
+}
+
+/// `/Indexed base hival lookup`. The lookup is a string or a stream of
+/// `(hival + 1) * components` bytes. A nested Indexed base is refused.
+fn indexed_space(doc: &Document, items: &[Object], depth: u8) -> Option<ColorSpaceKind> {
+    let base_space = color_space_of(doc, items.get(1)?, depth - 1)?;
+    let (base, components) = match base_space {
+        ColorSpaceKind::Gray => (IndexBase::Gray, 1),
+        ColorSpaceKind::Rgb => (IndexBase::Rgb, 3),
+        ColorSpaceKind::Cmyk => (IndexBase::Cmyk, 4),
+        ColorSpaceKind::Indexed { .. } => return None,
+    };
+    let hival = items.get(2)?.as_i64().ok()?;
+    if !(0..=255).contains(&hival) {
+        return None;
+    }
+    let bytes = lookup_bytes(doc, items.get(3)?)?;
+    let need = (hival as usize + 1).checked_mul(components)?;
+    if bytes.len() < need {
+        return None;
+    }
+    Some(ColorSpaceKind::Indexed { base, hival: hival as usize, palette: bytes[..need].to_vec() })
+}
+
+fn lookup_bytes(doc: &Document, obj: &Object) -> Option<Vec<u8>> {
+    match obj {
+        Object::String(bytes, _) => Some(bytes.clone()),
+        Object::Reference(id) => {
+            let stream = doc.get_object(*id).ok()?.as_stream().ok()?;
+            match stream.filters() {
+                Ok(filters) if filters.is_empty() => Some(stream.content.clone()),
+                _ => stream.decompressed_content().ok(),
+            }
+        }
         _ => None,
     }
 }
@@ -285,18 +349,123 @@ fn decode_jpeg(data: &[u8], channels: usize) -> Option<(u32, u32, Vec<u8>)> {
     Some((width, height, pixels))
 }
 
-fn decode_raw_image(stream: &Stream, width: u32, height: u32, channels: usize) -> Option<Vec<u8>> {
-    let expected = (width as usize).checked_mul(height as usize)?.checked_mul(channels)?;
-    let inflated = match image_filter(stream) {
+/// 8-bit gray or RGB samples. Indexed and CMYK are expanded here so the JPEG
+/// encoder only sees 1 or 3 channels.
+fn decode_image(stream: &Stream, spec: &ImageSpec, filter: ImageFilter) -> Option<(u32, u32, usize, Vec<u8>)> {
+    match filter {
+        ImageFilter::Dct => match spec.space {
+            ColorSpaceKind::Gray if spec.bits == 8 => decode_jpeg(&stream.content, 1).map(|(w, h, p)| (w, h, 1, p)),
+            ColorSpaceKind::Rgb if spec.bits == 8 => decode_jpeg(&stream.content, 3).map(|(w, h, p)| (w, h, 3, p)),
+            _ => None,
+        },
+        ImageFilter::Flate | ImageFilter::Raw => expand_samples(stream, spec, filter),
+        ImageFilter::Skip => None,
+    }
+}
+
+fn expand_samples(stream: &Stream, spec: &ImageSpec, filter: ImageFilter) -> Option<(u32, u32, usize, Vec<u8>)> {
+    let components = match spec.space {
+        ColorSpaceKind::Gray | ColorSpaceKind::Indexed { .. } => 1,
+        ColorSpaceKind::Rgb => 3,
+        ColorSpaceKind::Cmyk => 4,
+    };
+    let inflated = match filter {
         ImageFilter::Raw => stream.content.clone(),
         ImageFilter::Flate => inflate(&stream.content)?,
         _ => return None,
     };
-    let samples = unpredict(stream, &inflated, width, channels)?;
-    if samples.len() != expected {
+    let packed = if spec.bits == 8 {
+        unpredict(stream, &inflated, spec.width, components)?
+    } else {
+        if predictor_of(stream) > 1 {
+            return None;
+        }
+        // Indexed values are palette codes, so they are not scaled to 8-bit.
+        let scale = !matches!(spec.space, ColorSpaceKind::Indexed { .. });
+        unpack_bits(&inflated, spec.width, spec.height, components, spec.bits as u8, scale)?
+    };
+    let expected = (spec.width as usize).checked_mul(spec.height as usize)?.checked_mul(components)?;
+    if packed.len() != expected {
         return None;
     }
-    Some(samples)
+    match &spec.space {
+        ColorSpaceKind::Gray => Some((spec.width, spec.height, 1, packed)),
+        ColorSpaceKind::Rgb => Some((spec.width, spec.height, 3, packed)),
+        ColorSpaceKind::Cmyk => Some((spec.width, spec.height, 3, cmyk_to_rgb(&packed))),
+        ColorSpaceKind::Indexed { base, hival, palette } => {
+            let (samples, channels) = expand_index(&packed, base, *hival, palette)?;
+            Some((spec.width, spec.height, channels, samples))
+        }
+    }
+}
+
+/// DeviceCMYK: 0 is no colorant. `R = (255-C) * (255-K) / 255` and the same
+/// for G and B. This is not an ICC conversion.
+fn cmyk_to_rgb(cmyk: &[u8]) -> Vec<u8> {
+    let mut rgb = Vec::with_capacity(cmyk.len() / 4 * 3);
+    for px in cmyk.chunks_exact(4) {
+        let (c, m, y, k) = (px[0] as u16, px[1] as u16, px[2] as u16, px[3] as u16);
+        rgb.push(((255 - c) * (255 - k) / 255) as u8);
+        rgb.push(((255 - m) * (255 - k) / 255) as u8);
+        rgb.push(((255 - y) * (255 - k) / 255) as u8);
+    }
+    rgb
+}
+
+fn expand_index(indices: &[u8], base: &IndexBase, hival: usize, palette: &[u8]) -> Option<(Vec<u8>, usize)> {
+    let components = match base {
+        IndexBase::Gray => 1,
+        IndexBase::Rgb => 3,
+        IndexBase::Cmyk => 4,
+    };
+    let out_channels = if matches!(base, IndexBase::Gray) { 1 } else { 3 };
+    let mut out = Vec::with_capacity(indices.len() * out_channels);
+    for &index in indices {
+        if index as usize > hival {
+            return None;
+        }
+        let start = index as usize * components;
+        let entry = palette.get(start..start + components)?;
+        match base {
+            IndexBase::Gray => out.push(entry[0]),
+            IndexBase::Rgb => out.extend_from_slice(entry),
+            IndexBase::Cmyk => out.extend_from_slice(&cmyk_to_rgb(entry)),
+        }
+    }
+    Some((out, out_channels))
+}
+
+/// PDF packs samples MSB first and pads each row to a byte. `scale` maps the
+/// code onto 0–255 (gray/RGB). Indexed codes stay raw.
+fn unpack_bits(data: &[u8], width: u32, height: u32, components: usize, bits: u8, scale: bool) -> Option<Vec<u8>> {
+    if components == 0 || !matches!(bits, 1 | 2 | 4) {
+        return None;
+    }
+    let width = width as usize;
+    let height = height as usize;
+    let per_row = width.checked_mul(components)?;
+    let stride = per_row.checked_mul(bits as usize)?.div_ceil(8);
+    if data.len() < stride.checked_mul(height)? {
+        return None;
+    }
+    let max = (1u16 << bits) - 1;
+    let mut out = Vec::with_capacity(per_row * height);
+    for y in 0..height {
+        let row = &data[y * stride..];
+        for sample in 0..per_row {
+            let bit_index = sample * bits as usize;
+            let byte = *row.get(bit_index / 8)?;
+            let shift = 8 - bits as usize - (bit_index % 8);
+            let value = (byte >> shift) & (max as u8);
+            let stored = if scale { ((value as u16) * 255 / max) as u8 } else { value };
+            out.push(stored);
+        }
+    }
+    Some(out)
+}
+
+fn predictor_of(stream: &Stream) -> i64 {
+    decode_parms(stream).and_then(|params| params.get(b"Predictor").ok()).and_then(|v| v.as_i64().ok()).unwrap_or(1)
 }
 
 fn inflate(data: &[u8]) -> Option<Vec<u8>> {
@@ -973,5 +1142,169 @@ mod tests {
         let inflated = inflate(&image.content).unwrap();
         let raw = lopdf::filters::png::decode_frame(&inflated, 3, width as usize).unwrap();
         assert_eq!(raw, pixels);
+    }
+
+    fn one_page(image: lopdf::Dictionary, samples: Vec<u8>) -> Vec<u8> {
+        let mut doc = Document::with_version("1.4");
+        let pages_id = doc.new_object_id();
+        let image_id = doc.add_object(Stream::new(image, samples));
+        let content_id = doc.add_object(Stream::new(dictionary! {}, b" ".to_vec()));
+        let page_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "Contents" => content_id,
+            "Resources" => dictionary! { "XObject" => dictionary! { "Im1" => image_id } },
+        });
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![page_id.into()],
+                "Count" => 1,
+                "MediaBox" => vec![0.into(), 0.into(), 200.into(), 200.into()],
+            }),
+        );
+        let catalog_id = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", catalog_id);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    fn find_image(bytes: &[u8]) -> Document {
+        Document::load_mem(bytes).unwrap()
+    }
+
+    fn sole_image(doc: &Document) -> &Stream {
+        doc.objects
+            .values()
+            .find_map(|obj| match obj {
+                Object::Stream(stream) if stream.dict.get(b"Subtype").and_then(Object::as_name_str).ok() == Some("Image") => {
+                    Some(stream)
+                }
+                _ => None,
+            })
+            .expect("image")
+    }
+
+    /// Indexed 8-bit and 4-bit gray are unpacked and stored as JPEG. A `/Decode`
+    /// array still skips the image, including a 1-bit scan.
+    #[test]
+    fn indexed_and_low_bit_images_become_jpeg() {
+        let mut palette = Vec::new();
+        for i in 0..16 {
+            let g = (i * 17) as u8;
+            palette.extend_from_slice(&[g, g, g]);
+        }
+        let mut indices = Vec::with_capacity(200 * 80);
+        for _y in 0..80 {
+            for x in 0..200 {
+                indices.push((x / 13) as u8);
+            }
+        }
+        let mut indexed = dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Image",
+            "Width" => 200,
+            "Height" => 80,
+            "BitsPerComponent" => 8,
+        };
+        indexed.set(
+            "ColorSpace",
+            Object::Array(vec![
+                Object::Name(b"Indexed".to_vec()),
+                Object::Name(b"DeviceRGB".to_vec()),
+                Object::Integer(15),
+                Object::String(palette, lopdf::StringFormat::Literal),
+            ]),
+        );
+        let src = one_page(indexed, indices);
+        let out = crate::compress_pdf_bytes_with_level(&src, "balanced").unwrap();
+        let doc = find_image(&out);
+        let image = sole_image(&doc);
+        assert_eq!(image.dict.get(b"Filter").unwrap().as_name_str().unwrap(), "DCTDecode");
+        assert_eq!(image.dict.get(b"ColorSpace").unwrap().as_name_str().unwrap(), "DeviceRGB");
+        assert!(out.len() + 256 < src.len(), "indexed {} -> {}", src.len(), out.len());
+
+        let mut packed = vec![0u8; 160 * 40];
+        for y in 0..40 {
+            for x in 0..320 {
+                let nibble = ((x * 15) / 319) as u8;
+                let byte = y * 160 + x / 2;
+                if x % 2 == 0 {
+                    packed[byte] |= nibble << 4;
+                } else {
+                    packed[byte] |= nibble;
+                }
+            }
+        }
+        let gray = dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Image",
+            "Width" => 320,
+            "Height" => 40,
+            "ColorSpace" => "DeviceGray",
+            "BitsPerComponent" => 4,
+        };
+        let src = one_page(gray, packed);
+        let out = crate::compress_pdf_bytes_with_level(&src, "balanced").unwrap();
+        let doc = find_image(&out);
+        let image = sole_image(&doc);
+        assert_eq!(image.dict.get(b"Filter").unwrap().as_name_str().unwrap(), "DCTDecode");
+        assert_eq!(image.dict.get(b"BitsPerComponent").unwrap().as_i64().unwrap(), 8);
+        assert_eq!(image.dict.get(b"ColorSpace").unwrap().as_name_str().unwrap(), "DeviceGray");
+
+        let mut bilevel = dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Image",
+            "Width" => 64,
+            "Height" => 8,
+            "ColorSpace" => "DeviceGray",
+            "BitsPerComponent" => 1,
+        };
+        bilevel.set("Decode", vec![Object::Integer(1), Object::Integer(0)]);
+        let src = one_page(bilevel, vec![0xA5; 64]);
+        let out = crate::compress_pdf_bytes_with_level(&src, "strong").unwrap();
+        let doc = find_image(&out);
+        let image = sole_image(&doc);
+        let filters = image.filters().unwrap_or_default();
+        assert!(!filters.iter().any(|f| f == "DCTDecode"), "{filters:?}");
+        assert_eq!(image.dict.get(b"BitsPerComponent").unwrap().as_i64().unwrap(), 1);
+    }
+
+    /// Flate/raw DeviceCMYK becomes a DeviceRGB JPEG. Cyan ink (255,0,0,0)
+    /// stays cyan and black stays black. The written JPEG uses optimized
+    /// Huffman tables, which zune-jpeg reads back as the wrong colours, so
+    /// the colour check is on the samples, not on a decode of the file.
+    #[test]
+    fn flate_cmyk_becomes_device_rgb_jpeg() {
+        assert_eq!(cmyk_to_rgb(&[255, 0, 0, 0]), vec![0, 255, 255]);
+        assert_eq!(cmyk_to_rgb(&[0, 0, 0, 255]), vec![0, 0, 0]);
+        let mut pixels = Vec::with_capacity(96 * 64 * 4);
+        for _y in 0..64 {
+            for x in 0..96 {
+                if x < 48 {
+                    pixels.extend_from_slice(&[255, 0, 0, 0]);
+                } else {
+                    pixels.extend_from_slice(&[0, 0, 0, 255]);
+                }
+            }
+        }
+        let dict = dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Image",
+            "Width" => 96,
+            "Height" => 64,
+            "ColorSpace" => "DeviceCMYK",
+            "BitsPerComponent" => 8,
+        };
+        let src = one_page(dict, pixels);
+        let out = crate::compress_pdf_bytes_with_level(&src, "balanced").unwrap();
+        let doc = find_image(&out);
+        let image = sole_image(&doc);
+        assert_eq!(image.dict.get(b"ColorSpace").unwrap().as_name_str().unwrap(), "DeviceRGB");
+        assert_eq!(image.dict.get(b"Filter").unwrap().as_name_str().unwrap(), "DCTDecode");
+        assert!(image.content.starts_with(&[0xFF, 0xD8]), "not a JPEG");
+        assert!(out.len() + 256 < src.len(), "cmyk {} -> {}", src.len(), out.len());
     }
 }

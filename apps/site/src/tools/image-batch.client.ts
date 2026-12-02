@@ -300,7 +300,7 @@ function init() {
         const r = await activePool.process(slot, source, { maxWidth, maxHeight, format, quality }, ctrl.signal, split.onModuleReady);
         const resized = r.width !== r.sourceWidth || r.height !== r.sourceHeight;
         const keep = keepsOriginal({ keepIfLarger, inputBytes: file.size, outputBytes: r.bytes.length, sameFormat: isSameFormat(file, format), resized });
-        if (format === "webp" && !r.webpLossy) lossless = true;
+        if (format === "webp" && !r.webpLossy && quality < 100) lossless = true;
         item.bytes = keep ? source : r.bytes;
         item.url = URL.createObjectURL(keep ? file : new Blob([r.bytes as BlobPart], { type: mimeFor(format) }));
         Object.assign(row, {

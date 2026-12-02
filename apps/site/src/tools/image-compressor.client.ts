@@ -236,7 +236,7 @@ function init() {
         badgeEl.textContent = formatSizeChange(file.size, blob.size);
         badgeEl.classList.toggle("is-smaller", savingsPercent(file.size, blob.size) > 0);
       }
-      if (webpNote) webpNote.hidden = !(targetFormat === "webp" && !webpLossy);
+      if (webpNote) webpNote.hidden = !(targetFormat === "webp" && !webpLossy && quality < 100);
       resultName = compressedName(file.name, targetFormat);
       // Decode both images before revealing, so the panel doesn't jump.
       if (previewUrl) await compare.show({ url: previewUrl, size: file.size }, { url: resultUrl, size: blob.size });

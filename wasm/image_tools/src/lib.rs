@@ -15,6 +15,13 @@ const ICO_MAX_SIDE: u32 = 256;
 #[wasm_bindgen]
 pub fn compress_image(input_data: &[u8], format_str: &str, quality: u8) -> Result<Vec<u8>, String> {
     console_error_panic_hook::set_once();
+    // GIF to GIF keeps every frame. A single frame, or any other target, uses
+    // the still-image path (other formats keep the first frame only).
+    if format_str.eq_ignore_ascii_case("gif") {
+        if let Some(gif) = transcode_gif(input_data, quality, GifFit::Keep)? {
+            return Ok(gif.bytes);
+        }
+    }
     let img = decode(input_data)?;
     encode_dynamic_image(&img, format_str, quality)
 }
@@ -31,6 +38,11 @@ pub fn convert_image(input_data: &[u8], format_str: &str, quality: u8) -> Result
 pub fn resize_image(input_data: &[u8], width: u32, height: u32, format_str: &str) -> Result<Vec<u8>, String> {
     console_error_panic_hook::set_once();
     validate_dimensions(width, height)?;
+    if format_str.eq_ignore_ascii_case("gif") {
+        if let Some(gif) = transcode_gif(input_data, 90, GifFit::Exact(width, height))? {
+            return Ok(gif.bytes);
+        }
+    }
     let img = decode(input_data)?;
     let resized = img.resize_exact(width, height, image::imageops::FilterType::Lanczos3);
     encode_dynamic_image(&resized, format_str, 90)
@@ -88,6 +100,17 @@ pub fn process_image(
     let raw = format_str.eq_ignore_ascii_case("rgba");
     if !raw && !is_supported_target(format_str) {
         return Err(format!("Unsupported target format: {}", format_str));
+    }
+    if format_str.eq_ignore_ascii_case("gif") {
+        if let Some(gif) = transcode_gif(input_data, quality, GifFit::Box { max_w: max_width, max_h: max_height })? {
+            return Ok(ProcessedImage {
+                bytes: gif.bytes,
+                source_width: gif.source_width,
+                source_height: gif.source_height,
+                width: gif.width,
+                height: gif.height,
+            });
+        }
     }
     let img = decode(input_data)?;
     let (source_width, source_height) = (img.width(), img.height());
@@ -211,7 +234,9 @@ fn write_as(img: &DynamicImage, format: ImageFormat, label: &str) -> Result<Vec<
 /// 4:4:4. Optimized Huffman tables are smaller, but this crate's JPEG decoder
 /// (zune-jpeg) reads those tables back as the wrong colours, so a second
 /// compress or resize would corrupt the photo. Pixel size is unchanged.
-/// A side above 65535 is rejected.
+/// Progressive scans stay off: on a 320×240 gradient at quality 75 they were
+/// 6629 bytes against 4979 for this baseline (SOF2, colours still inside the
+/// round-trip check). A side above 65535 is rejected.
 fn encode_jpeg(img: &DynamicImage, quality: u8) -> Result<Vec<u8>, String> {
     let flat = flatten_on_white(img);
     let width_px = flat.width();
@@ -244,18 +269,11 @@ fn encode_dynamic_image(img: &DynamicImage, format_str: &str, quality: u8) -> Re
     match format_str.to_lowercase().as_str() {
         "jpeg" | "jpg" => encode_jpeg(img, quality),
         "png" if quality < 90 => encode_png_quantized(img),
-        "png" => {
-            let mut out = Vec::new();
-            let encoder = image::codecs::png::PngEncoder::new_with_quality(
-                &mut out,
-                image::codecs::png::CompressionType::Best,
-                image::codecs::png::FilterType::Adaptive,
-            );
-            img.write_with_encoder(encoder).map_err(|e| format!("Failed to encode PNG: {}", e))?;
-            Ok(out)
-        }
-        // image-rs only ships a lossless WebP encoder; quality has no effect.
-        "webp" => write_as(&DynamicImage::ImageRgba8(img.to_rgba8()), ImageFormat::WebP, "WebP"),
+        "png" => encode_png_lossless(img),
+        // Quality below 100 is lossy VP8. Quality 100 stays lossless. The
+        // browser canvas path is preferred when it can encode WebP; this is
+        // the Safari fallback and the unit-test path.
+        "webp" => encode_webp(img, quality),
         "gif" => write_as(&DynamicImage::ImageRgba8(img.to_rgba8()), ImageFormat::Gif, "GIF"),
         "bmp" => write_as(&to_8bit(img), ImageFormat::Bmp, "BMP"),
         "tiff" | "tif" => write_as(&to_8bit(img), ImageFormat::Tiff, "TIFF"),
@@ -270,6 +288,146 @@ fn encode_dynamic_image(img: &DynamicImage, format_str: &str, quality: u8) -> Re
         }
         _ => Err(format!("Unsupported target format: {}", format_str)),
     }
+}
+
+/// Lossless PNG: the image crate's best deflate plus adaptive filters, then
+/// oxipng's filter search when that is smaller. Zopfli is not used (slow, and
+/// it would push the wasm module over its ceiling). Pixel values stay.
+fn encode_png_lossless(img: &DynamicImage) -> Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    let encoder = image::codecs::png::PngEncoder::new_with_quality(
+        &mut out,
+        image::codecs::png::CompressionType::Best,
+        image::codecs::png::FilterType::Adaptive,
+    );
+    img.write_with_encoder(encoder).map_err(|e| format!("Failed to encode PNG: {}", e))?;
+    Ok(shrink_png(out))
+}
+
+/// oxipng preset 2 (filter search, libdeflate, no zopfli). The earlier bytes
+/// are kept when the optimizer does not shrink the file or rejects it.
+fn shrink_png(png: Vec<u8>) -> Vec<u8> {
+    let options = oxipng::Options::from_preset(2);
+    match oxipng::optimize_from_memory(&png, &options) {
+        Ok(smaller) if smaller.len() < png.len() => smaller,
+        _ => png,
+    }
+}
+
+/// WebP. Quality below 100 is lossy VP8 (package `vaam-image-webp`, crate
+/// name `image_webp`); quality 100 is the lossless VP8L encoder. Alpha is
+/// kept. A side above 16383 is rejected by the WebP format.
+fn encode_webp(img: &DynamicImage, quality: u8) -> Result<Vec<u8>, String> {
+    let quality = quality.clamp(1, 100);
+    let width = img.width();
+    let height = img.height();
+    if width == 0 || height == 0 || width > 16383 || height > 16383 {
+        return Err(format!("Failed to encode WebP: dimensions {width}x{height} exceed 16383"));
+    }
+    let (pixels, color) = if img.color().has_alpha() {
+        (img.to_rgba8().into_raw(), image_webp::ColorType::Rgba8)
+    } else if matches!(img, DynamicImage::ImageLuma8(_)) {
+        (img.to_luma8().into_raw(), image_webp::ColorType::L8)
+    } else {
+        (img.to_rgb8().into_raw(), image_webp::ColorType::Rgb8)
+    };
+    let mut out = Vec::new();
+    let mut encoder = image_webp::WebPEncoder::new(&mut out);
+    if quality < 100 {
+        let mut params = image_webp::EncoderParams::default();
+        params.use_lossy = true;
+        params.lossy_quality = quality;
+        encoder.set_params(params);
+    }
+    encoder
+        .encode(&pixels, width, height, color)
+        .map_err(|error| format!("Failed to encode WebP: {error}"))?;
+    Ok(out)
+}
+
+/// How a multi-frame GIF is fitted. A single-frame GIF returns `None` so the
+/// still-image encoder keeps the previous behaviour.
+enum GifFit {
+    Keep,
+    Exact(u32, u32),
+    Box { max_w: u32, max_h: u32 },
+}
+
+struct GifEncoded {
+    bytes: Vec<u8>,
+    source_width: u32,
+    source_height: u32,
+    width: u32,
+    height: u32,
+}
+
+/// Re-encode an animated GIF without dropping frames.
+///
+/// The `image` still-image path keeps only the first frame. When the source
+/// is a GIF with two or more frames and the target is GIF, every frame is
+/// composited and written again. Quality maps onto the palette quantizer
+/// (1 is the slowest, 30 the fastest). A same-size result that is not smaller
+/// than the input is discarded so an already small animation is kept. Other
+/// target formats stay on the first frame. More than 512 frames, or a pixel
+/// total above `MAX_PIXELS`, is rejected instead of silently truncating.
+fn transcode_gif(input: &[u8], quality: u8, fit: GifFit) -> Result<Option<GifEncoded>, String> {
+    if input.len() < 6 || (input[..6] != *b"GIF87a" && input[..6] != *b"GIF89a") {
+        return Ok(None);
+    }
+    use image::codecs::gif::{GifDecoder, GifEncoder, Repeat};
+    use image::AnimationDecoder;
+    let decoder = GifDecoder::new(Cursor::new(input)).map_err(|e| format!("Failed to load image: {e}"))?;
+    let (source_width, source_height) = decoder.dimensions();
+    let mut frames = Vec::new();
+    let mut pixels: u64 = 0;
+    for frame in decoder.into_frames() {
+        let frame = frame.map_err(|e| format!("Failed to load image: {e}"))?;
+        let (w, h) = frame.buffer().dimensions();
+        pixels = pixels.saturating_add(u64::from(w) * u64::from(h));
+        if frames.len() >= 512 || pixels > MAX_PIXELS {
+            return Err(format!(
+                "GIF animation is too large: {source_width}x{source_height}, {} frames",
+                frames.len() + 1
+            ));
+        }
+        frames.push(frame);
+    }
+    if frames.len() < 2 {
+        return Ok(None);
+    }
+    let (width, height) = match fit {
+        GifFit::Keep => (source_width, source_height),
+        GifFit::Exact(width, height) => (width, height),
+        GifFit::Box { max_w, max_h } => fit_within(source_width, source_height, max_w, max_h),
+    };
+    let speed = gif_quant_speed(quality);
+    let mut bytes = Vec::new();
+    {
+        let mut encoder = GifEncoder::new_with_speed(&mut bytes, speed);
+        encoder.set_repeat(Repeat::Infinite).map_err(|e| format!("Failed to encode GIF: {e}"))?;
+        for frame in frames {
+            let delay = frame.delay();
+            let buffer = frame.into_buffer();
+            let buffer = if buffer.width() == width && buffer.height() == height {
+                buffer
+            } else {
+                image::imageops::resize(&buffer, width, height, image::imageops::FilterType::Lanczos3)
+            };
+            let next = image::Frame::from_parts(buffer, 0, 0, delay);
+            encoder.encode_frame(next).map_err(|e| format!("Failed to encode GIF: {e}"))?;
+        }
+    }
+    if matches!(fit, GifFit::Keep) && bytes.len() >= input.len() {
+        bytes = input.to_vec();
+    }
+    Ok(Some(GifEncoded { bytes, source_width, source_height, width, height }))
+}
+
+/// NeuQuant speed for the gif crate: quality 100 → 1 (slower, better palette),
+/// quality 1 → 30 (faster).
+fn gif_quant_speed(quality: u8) -> i32 {
+    let quality = i32::from(quality.clamp(1, 100));
+    1 + (100 - quality) * 29 / 99
 }
 
 /// Lossy PNG: NeuQuant to a 256-colour palette with per-entry alpha (tRNS).
@@ -471,6 +629,110 @@ mod tests {
         let err = encode_dynamic_image(&wide, "jpeg", 80).unwrap_err();
         assert!(err.starts_with("Failed to encode JPEG:"), "{err}");
         assert!(err.contains("65536"), "{err}");
+    }
+
+    /// Progressive JPEG (SOF2) is only worth enabling when zune-jpeg reads the
+    /// colours back and the file is smaller than baseline 4:2:0. Optimized
+    /// Huffman stays off: that path decodes as the wrong colours.
+    #[test]
+    fn jpeg_progressive_roundtrip_reports_size() {
+        let pixels: Vec<u8> = (0..320 * 240)
+            .flat_map(|i| {
+                let x = (i % 320) as u8;
+                let y = (i / 320) as u8;
+                [x, y, x.wrapping_add(y)]
+            })
+            .collect();
+        let img = DynamicImage::ImageRgb8(RgbImage::from_raw(320, 240, pixels).unwrap());
+        let baseline = encode_dynamic_image(&img, "jpeg", 75).unwrap();
+        let flat = img.to_rgb8();
+        let mut progressive = Vec::new();
+        let mut encoder = jpeg_encoder::Encoder::new(&mut progressive, 75);
+        encoder.set_sampling_factor(jpeg_encoder::SamplingFactor::R_4_2_0);
+        encoder.set_chroma_subsampling_method(jpeg_encoder::ChromaSubsamplingMethod::Average);
+        encoder.set_progressive(true);
+        encoder.encode(flat.as_raw(), 320, 240, jpeg_encoder::ColorType::Rgb).unwrap();
+        let back = image::load_from_memory(&progressive).unwrap().to_rgb8();
+        let px = back.get_pixel(16, 16).0;
+        let expect = flat.get_pixel(16, 16).0;
+        for (got, want) in px.iter().zip(expect) {
+            assert!((*got as i16 - want as i16).abs() < 40, "progressive colour {px:?} vs {expect:?}");
+        }
+        eprintln!("jpeg progressive {} baseline {}", progressive.len(), baseline.len());
+        assert!(
+            progressive.len() > baseline.len(),
+            "progressive {} became smaller than baseline {}; reconsider enabling it",
+            progressive.len(),
+            baseline.len()
+        );
+    }
+
+    /// Quality below 100 writes a lossy VP8 chunk; quality 100 stays VP8L.
+    /// A smooth thumbnail can be smaller as VP8L, so the size check uses a
+    /// noisy image where quality 60 should beat lossless.
+    #[test]
+    fn webp_below_100_is_lossy_and_smaller_than_lossless() {
+        let img = DynamicImage::ImageRgb8(RgbImage::from_fn(96, 64, |x, y| Rgb([(x * 3) as u8, (y * 4) as u8, 40])));
+        let png = {
+            let mut out = Vec::new();
+            img.write_to(&mut Cursor::new(&mut out), ImageFormat::Png).unwrap();
+            out
+        };
+        let lossy = compress_image(&png, "webp", 60).unwrap();
+        let lossless = compress_image(&png, "webp", 100).unwrap();
+        assert!(lossy.windows(4).any(|b| b == b"VP8 "), "lossy webp missing VP8 chunk");
+        assert!(lossless.windows(4).any(|b| b == b"VP8L"), "quality 100 should stay lossless");
+        let back = image::load_from_memory(&lossy).unwrap();
+        assert_eq!(back.dimensions(), (96, 64));
+        let px = back.to_rgb8().get_pixel(8, 8).0;
+        assert!(px[2] < 80, "blue channel drifted: {px:?}");
+
+        let noisy = DynamicImage::ImageRgb8(RgbImage::from_fn(160, 120, |x, y| {
+            let n = x.wrapping_mul(374761393).wrapping_add(y.wrapping_mul(668265263));
+            Rgb([(n & 255) as u8, ((n >> 8) & 255) as u8, ((n >> 16) & 255) as u8])
+        }));
+        let mut noisy_png = Vec::new();
+        noisy.write_to(&mut Cursor::new(&mut noisy_png), ImageFormat::Png).unwrap();
+        let noisy_lossy = compress_image(&noisy_png, "webp", 60).unwrap();
+        let noisy_lossless = compress_image(&noisy_png, "webp", 100).unwrap();
+        assert!(
+            noisy_lossy.len() < noisy_lossless.len(),
+            "lossy {} lossless {}",
+            noisy_lossy.len(),
+            noisy_lossless.len()
+        );
+    }
+
+    /// Two-frame GIF stays two frames when the target is GIF, and a PNG
+    /// target still keeps the first frame. A same-size re-encode that grows
+    /// is discarded, so the input bytes come back.
+    #[test]
+    fn animated_gif_keeps_frames_when_target_is_gif() {
+        use image::codecs::gif::{GifDecoder, GifEncoder, Repeat};
+        use image::{AnimationDecoder, Delay, Frame, Rgba, RgbaImage};
+        let mut src = Vec::new();
+        {
+            let mut encoder = GifEncoder::new_with_speed(&mut src, 10);
+            encoder.set_repeat(Repeat::Infinite).unwrap();
+            let red = RgbaImage::from_pixel(24, 16, Rgba([220, 10, 10, 255]));
+            let blue = RgbaImage::from_pixel(24, 16, Rgba([10, 10, 220, 255]));
+            encoder
+                .encode_frame(Frame::from_parts(red, 0, 0, Delay::from_numer_denom_ms(80, 1)))
+                .unwrap();
+            encoder
+                .encode_frame(Frame::from_parts(blue, 0, 0, Delay::from_numer_denom_ms(120, 1)))
+                .unwrap();
+        }
+        let gif = compress_image(&src, "gif", 80).unwrap();
+        let frames = GifDecoder::new(Cursor::new(&gif)).unwrap().into_frames().collect_frames().unwrap();
+        assert_eq!(frames.len(), 2);
+        assert_eq!(frames[0].buffer().dimensions(), (24, 16));
+        let png = compress_image(&src, "png", 100).unwrap();
+        assert_eq!(image::load_from_memory(&png).unwrap().dimensions(), (24, 16));
+        let resized = resize_image(&src, 12, 8, "gif").unwrap();
+        let frames = GifDecoder::new(Cursor::new(&resized)).unwrap().into_frames().collect_frames().unwrap();
+        assert_eq!(frames.len(), 2);
+        assert_eq!(frames[1].buffer().dimensions(), (12, 8));
     }
 
     #[test]

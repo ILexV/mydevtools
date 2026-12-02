@@ -144,8 +144,11 @@ pub fn merge_pdfs_bytes(files: &[Vec<u8>]) -> Result<Vec<u8>, String> {
         }
     }
 
-    // Prune unused objects to keep file size down
+    // Prune unused objects, then deflate streams that were stored or packed
+    // at a faster level. Photos are not resampled: merge does not advertise
+    // image compression, and a silent downsample would change the pages.
     target_doc.prune_objects();
+    recompress_streams(&mut target_doc);
 
     // Save to bytes
     let mut out_buffer = Vec::new();
@@ -254,17 +257,45 @@ pub fn compress_pdf_bytes_with_level(bytes: &[u8], level: &str) -> Result<Vec<u8
     //    newly written JPEG is not flate-wrapped.
     compress_images::recompress_images(&mut doc, &compress_images::profile_for(level));
 
-    // 5. Force re-compression of all streams
+    // 5. Re-encode streams when that makes them shorter. Pixels stay.
+    recompress_streams(&mut doc);
+
+    // 6. Global Object Deduplication (Streams, Dictionaries)
+    deduplicate_objects(&mut doc);
+
+    // 7. Final cleanup and optimization
+    doc.reference_table.cross_reference_type = lopdf::xref::XrefType::CrossReferenceStream;
+    doc.prune_objects();
+    doc.delete_zero_length_streams();
+    doc.renumber_objects();
+
+    // 8. Save
+    let mut out_buffer = Vec::new();
+    match doc.save_to(&mut out_buffer) {
+        Ok(_) => {
+            console_log!(
+                "Compression successful, output size: {} bytes",
+                out_buffer.len()
+            );
+            Ok(out_buffer)
+        }
+        Err(e) => Err(format!("Failed to save PDF: {:?}", e)),
+    }
+}
+
+/// Deflate Flate/LZW streams again, strip JPEG APP markers, and compress
+/// stored streams, keeping a replacement only when it is shorter.
+///
+/// Flate keeps `/DecodeParms` because a PNG predictor is not undone here.
+/// LZW is fully decoded (predictor included) and the new Flate stream is raw,
+/// so its `/DecodeParms` are removed. Page content and image samples stay.
+/// Merge and organize call this without the compressor's metadata strip or
+/// the photo downsample.
+pub(crate) fn recompress_streams(doc: &mut Document) {
     let ids: Vec<ObjectId> = doc.objects.keys().cloned().collect();
     for id in ids {
         if let Ok(Object::Stream(ref mut stream)) = doc.get_object_mut(id) {
             let filters = stream.filters().unwrap_or_default();
-
-            // Handle FlateDecode and LZWDecode re-compression.
-            // Flate: deflate the stored bytes again and keep DecodeParms,
-            // because a PNG predictor is not undone here. LZW: lopdf fully
-            // decodes (predictor included) and the new Flate stream is raw,
-            // so DecodeParms must go. Images are refused by that decoder.
             if filters.len() == 1 && (filters[0] == "FlateDecode" || filters[0] == "LZWDecode") {
                 use flate2::read::ZlibDecoder;
                 use flate2::write::ZlibEncoder;
@@ -298,7 +329,6 @@ pub fn compress_pdf_bytes_with_level(bytes: &[u8], level: &str) -> Result<Vec<u8
                     }
                 }
             } else if filters.len() == 1 && filters[0] == "DCTDecode" {
-                // It's a JPEG. Try to strip APP markers and comments.
                 if let Some(stripped) = strip_jpeg_metadata(&stream.content) {
                     if stripped.len() < stream.content.len() {
                         stream.set_content(stripped);
@@ -308,28 +338,6 @@ pub fn compress_pdf_bytes_with_level(bytes: &[u8], level: &str) -> Result<Vec<u8
                 let _ = stream.compress();
             }
         }
-    }
-
-    // 6. Global Object Deduplication (Streams, Dictionaries)
-    deduplicate_objects(&mut doc);
-
-    // 7. Final cleanup and optimization
-    doc.reference_table.cross_reference_type = lopdf::xref::XrefType::CrossReferenceStream;
-    doc.prune_objects();
-    doc.delete_zero_length_streams();
-    doc.renumber_objects();
-
-    // 8. Save
-    let mut out_buffer = Vec::new();
-    match doc.save_to(&mut out_buffer) {
-        Ok(_) => {
-            console_log!(
-                "Compression successful, output size: {} bytes",
-                out_buffer.len()
-            );
-            Ok(out_buffer)
-        }
-        Err(e) => Err(format!("Failed to save PDF: {:?}", e)),
     }
 }
 
@@ -2428,6 +2436,39 @@ pub(crate) mod tests {
     fn merge_single_file_round_trips() {
         let merged = merge_pdfs_bytes(&[make_pdf(&["Solo"])]).unwrap();
         assert_eq!(page_count(&merged), 1);
+    }
+
+    /// Merge recompresses a stored content stream and leaves the page text
+    /// and the document info dictionary in place. Photos are not resampled
+    /// on this path.
+    #[test]
+    fn merge_recompresses_stored_stream_and_keeps_text() {
+        let mut doc = Document::load_mem(&make_pdf(&["Keep the words"])).unwrap();
+        let page_id = doc.get_pages()[&1];
+        let contents_id = doc
+            .get_dictionary(page_id)
+            .unwrap()
+            .get(b"Contents")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+        if let Ok(Object::Stream(stream)) = doc.get_object_mut(contents_id) {
+            let mut content = stream.content.clone();
+            content.extend(std::iter::repeat(b' ').take(80_000));
+            stream.set_plain_content(content);
+            stream.allows_compression = true;
+        }
+        let mut src = Vec::new();
+        doc.save_to(&mut src).unwrap();
+        let merged = merge_pdfs_bytes(&[src.clone()]).unwrap();
+        assert!(
+            merged.len() + 1_000 < src.len(),
+            "stored stream was not recompressed: {} -> {}",
+            src.len(),
+            merged.len()
+        );
+        assert!(extract_text_bytes(&merged).unwrap().contains("Keep the words"));
+        assert!(Document::load_mem(&merged).unwrap().trailer.get(b"Info").is_ok());
     }
 
     #[test]

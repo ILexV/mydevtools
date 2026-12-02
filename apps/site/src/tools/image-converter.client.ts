@@ -223,7 +223,7 @@ function init() {
       const blob = new Blob([resultBytes as BlobPart], { type: mimeFor(targetFormat) });
       resultUrl = URL.createObjectURL(blob);
       if (outputSizeEl) outputSizeEl.textContent = formatBytes(blob.size, 2);
-      if (webpNote) webpNote.hidden = !(targetFormat === "webp" && !webpLossy);
+      if (webpNote) webpNote.hidden = !(targetFormat === "webp" && !webpLossy && quality < 100);
       resultName = convertedName(file.name, targetFormat);
       // Decode before revealing; a result the browser can't display (TIFF,
       // TGA) keeps the comparison hidden, an undisplayable source shows result only.

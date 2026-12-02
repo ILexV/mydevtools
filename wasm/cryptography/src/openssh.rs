@@ -1601,4 +1601,55 @@ mod tests {
         assert!(line.starts_with("ssh-rsa "));
         assert_eq!(openssh_public_key_algorithm(&line).expect("alg"), OPENSSH_ALG_RSA);
     }
+
+    /// ssh-keygen new-format private keys. Unencrypted Ed25519, ECDSA
+    /// P-256, ECDSA P-384 and RSA-2048 use cipher `none`. The passphrase
+    /// key uses aes256-ctr and bcrypt (16-byte salt, 24 rounds). The
+    /// public line is `ssh-keygen -y`. A wrong passphrase is not asserted
+    /// here: that error builds a JsValue and aborts the host test.
+    #[test]
+    fn openssh_private_keys_match_ssh_keygen() {
+        let cases: &[(&str, &str, Option<&str>)] = &[
+            (
+                "tests/fixtures/openssh_ed25519_sshkeygen.pem",
+                "tests/fixtures/openssh_ed25519_sshkeygen.pub",
+                None,
+            ),
+            (
+                "tests/fixtures/openssh_p256_sshkeygen.pem",
+                "tests/fixtures/openssh_p256_sshkeygen.pub",
+                None,
+            ),
+            (
+                "tests/fixtures/openssh_p384_sshkeygen.pem",
+                "tests/fixtures/openssh_p384_sshkeygen.pub",
+                None,
+            ),
+            (
+                "tests/fixtures/openssh_rsa2048_sshkeygen.pem",
+                "tests/fixtures/openssh_rsa2048_sshkeygen.pub",
+                None,
+            ),
+            (
+                "tests/fixtures/openssh_ed25519_pass_sshkeygen.pem",
+                "tests/fixtures/openssh_ed25519_pass_sshkeygen.pub",
+                Some("test-passphrase"),
+            ),
+        ];
+        for (pem_path, pub_path, pass) in cases {
+            let pem = std::fs::read_to_string(pem_path).unwrap_or_else(|err| panic!("{pem_path}: {err}"));
+            let expected = std::fs::read_to_string(pub_path)
+                .unwrap_or_else(|err| panic!("{pub_path}: {err}"))
+                .trim()
+                .to_string();
+            let line = openssh_private_key_to_public_key_line(&pem, pass.map(str::to_string), None)
+                .unwrap_or_else(|err| panic!("{pem_path}: {err:?}"));
+            assert_eq!(line, expected, "{pem_path}");
+        }
+        let rsa = std::fs::read_to_string("tests/fixtures/openssh_rsa2048_sshkeygen.pem").expect("rsa");
+        assert_eq!(
+            openssh_private_key_warnings(&rsa, None).expect("warnings"),
+            vec!["ssh-rsa uses SHA-1".to_string(), "RSA key size < 3072".to_string()]
+        );
+    }
 }

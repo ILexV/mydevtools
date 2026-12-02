@@ -246,4 +246,37 @@ mod tests {
         assert!(run_regex("a", "").matches.is_empty());
         assert_eq!(run_regex("", "ab").matches.len(), 3);
     }
+
+    /// Python 3.14.4 `re.finditer` on patterns both engines accept.
+    /// Spans agree while every character is in the BMP. An emoji is one
+    /// Python code point and two UTF-16 units, so the later spans shift
+    /// by one. Python matches a backreference and a lookahead; this
+    /// engine reports an error. Python rejects `(?<name>)`; this engine
+    /// accepts it. None of that was retuned.
+    #[test]
+    fn matches_python_re_where_both_accept() {
+        assert_eq!(spans(&run_regex(r"\d+", "a1 b22 c333")), vec![(1, 2, "1"), (4, 6, "22"), (8, 11, "333")]);
+
+        let dated = run_regex(r"(?P<year>\d{4})-(\d{2})", "до 2024-05");
+        assert_eq!(spans(&dated), vec![(3, 10, "2024-05")]);
+        assert_eq!(dated.matches[0].captures[0].name.as_deref(), Some("year"));
+        assert_eq!(dated.matches[0].captures[0].text.as_deref(), Some("2024"));
+        assert_eq!(dated.matches[0].captures[1].text.as_deref(), Some("05"));
+
+        assert_eq!(spans(&run_regex("(?i)HELLO", "hello")), vec![(0, 5, "hello")]);
+
+        // Python spans: (7, 10) мир, (11, 12) emoji, (13, 15) 日本, (16, 18) ok.
+        let text = "Привет мир 😀 日本 ok";
+        assert_eq!(
+            spans(&run_regex(r"ok|мир|日本|😀", text)),
+            vec![(7, 10, "мир"), (11, 13, "😀"), (14, 16, "日本"), (17, 19, "ok")]
+        );
+
+        assert!(run_regex(r"(a)\1", "aa").error.is_some());
+        assert!(run_regex(r"(?=a)", "a").error.is_some());
+        let named = run_regex(r"(?<n>y)", "y");
+        assert_eq!(named.error, None);
+        assert_eq!(spans(&named), vec![(0, 1, "y")]);
+        assert_eq!(named.matches[0].captures[0].name.as_deref(), Some("n"));
+    }
 }

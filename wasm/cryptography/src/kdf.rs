@@ -102,6 +102,32 @@ mod tests {
         assert_eq!(key, expected);
     }
 
+    /// Argon2id v1.3 tags from the PHC reference suite. OpenSSL 3.5.5
+    /// `kdf ARGON2ID` emits the same bytes. Password `password`, salt
+    /// `somesalt`, 256 KiB, 2 passes, 32-byte tag, one lane and two lanes.
+    /// RFC 9106 section 5.3 also sets an 8-byte secret and 12-byte associated
+    /// data. This function has neither field. OpenSSL matches that RFC tag
+    /// only when secret and associated data are set.
+    #[test]
+    fn argon2id_matches_phc_reference() {
+        let password = b"password";
+        let salt = b"somesalt";
+        let cases = [
+            (
+                1u32,
+                "9dfeb910e80bad0311fee20f9c0e2b12c17987b4cac90c2ef54d5b3021c68bfe",
+            ),
+            (
+                2,
+                "6d093c501fd5999645e0ea3bf620d7b8be7fd2db59c20d9fff9539da2bf57037",
+            ),
+        ];
+        for (lanes, expected_hex) in cases {
+            let key = kdf_argon2id(password, salt, 256, 2, lanes).expect("kdf");
+            assert_eq!(key, hex_to_bytes(expected_hex));
+        }
+    }
+
     #[cfg(target_arch = "wasm32")]
     #[test]
     fn argon2id_rejects_short_salt() {

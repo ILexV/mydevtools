@@ -194,7 +194,7 @@
     --mdt-dur-slow: 400ms;
     /* layout */
     --mdt-space: 4px;
-    --mdt-content-max: 73.75rem; /* 1180px */
+    --mdt-content-max: 90rem; /* 1440px */
     --mdt-header-h: 3.75rem;
     /* active category accent (pages/sections override) */
     --mdt-cat: var(--mdt-accent);

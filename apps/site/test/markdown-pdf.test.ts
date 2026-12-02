@@ -81,6 +81,10 @@ test("print document sets paper, wrapping, and a safe title", () => {
   assert.match(portrait, /lang="en"/);
   assert.match(portrait, /<body class="md-pdf">/);
   assert.doesNotMatch(portrait, /<body class="md-pdf is-wrap">/);
+  // Wider than this and Chromium's print dialog draws the date and the title.
+  assert.match(portrait, /margin: 6mm 12mm 7mm/);
+  assert.match(portrait, /@bottom-center \{ content: counter\(page\)/);
+  assert.doesNotMatch(portrait, /margin: 16mm/);
 });
 
 test("a markdown file opens in markdown-to-pdf", () => {

@@ -241,6 +241,15 @@ function htmlLang(lang: string): string {
 }
 
 /**
+ * Insets that keep Chromium's print header off the sheet. The dialog draws
+ * the date and the document title in the top margin, and the page URL plus
+ * its own page number along the bottom, once the margin is about 9mm tall
+ * or about 14mm wide. These values stay under that slot. The CSS page
+ * number still fits in the bottom margin. A wider margin brings the date back.
+ */
+const MARKDOWN_PDF_PAGE_MARGIN = "6mm 12mm 7mm";
+
+/**
  * Standalone HTML page the browser prints to PDF. `bodyHtml` is the sanitized,
  * highlighted article (original heading levels). Paper size, orientation and
  * code wrapping are applied here; line numbers are already in the HTML.
@@ -258,7 +267,7 @@ export function markdownPdfDocument(bodyHtml: string, options: MarkdownPdfOption
 <meta charset="utf-8">
 <title>${title}</title>
 <style>
-@page { size: ${paper} ${orientation}; margin: 16mm 16mm 18mm; @bottom-center { content: counter(page); font-family: ui-sans-serif, system-ui, sans-serif; font-size: 9pt; color: #57606a; } }
+@page { size: ${paper} ${orientation}; margin: ${MARKDOWN_PDF_PAGE_MARGIN}; @bottom-center { content: counter(page); font-family: ui-sans-serif, system-ui, sans-serif; font-size: 9pt; color: #57606a; } }
 html, body { margin: 0; background: #fff; }
 ${MARKDOWN_PDF_CONTENT_CSS}
 </style>

@@ -1162,6 +1162,61 @@ mod tests {
         assert_eq!(cert["warnings"], serde_json::json!(["RSA key size < 3072"]));
     }
 
+    /// OpenSSL 3.5.5 P-256 chain: a CA (serial 1, CN=root.example) signs a
+    /// leaf (serial 2, CN=leaf.example, DNS leaf.example, IP 192.0.2.20).
+    /// `openssl verify -CAfile` accepts the leaf. Leaf-then-root is the
+    /// order `chain_report` calls ordered.
+    #[test]
+    fn chain_parse_openssl_p256_fixture() {
+        let root = std::fs::read_to_string("tests/fixtures/cert_p256_root_openssl.pem").expect("root");
+        let leaf = std::fs::read_to_string("tests/fixtures/cert_p256_leaf_openssl.pem").expect("leaf");
+        let root_json: serde_json::Value = serde_json::from_str(&x509_parse_pem(&root).expect("root")).expect("json");
+        let leaf_json: serde_json::Value = serde_json::from_str(&x509_parse_pem(&leaf).expect("leaf")).expect("json");
+        assert_eq!(root_json["subject"], "CN=root.example");
+        assert_eq!(root_json["issuer"], "CN=root.example");
+        assert_eq!(root_json["serialNumber"], "01");
+        assert_eq!(leaf_json["subject"], "CN=leaf.example");
+        assert_eq!(leaf_json["issuer"], "CN=root.example");
+        assert_eq!(leaf_json["serialNumber"], "02");
+        assert_eq!(leaf_json["subjectAltNames"], serde_json::json!(["DNS:leaf.example", "IP:192.0.2.20"]));
+        assert_eq!(
+            root_json["fingerprintSha256"],
+            "06:BC:B0:EC:07:33:4F:6A:27:F4:B9:2A:21:2D:05:16:D7:81:AA:D3:F2:C3:85:3C:2D:C2:91:34:C7:45:E9:EA"
+        );
+        assert_eq!(
+            leaf_json["fingerprintSha256"],
+            "AC:9D:86:A8:81:AD:80:C4:94:FA:E1:E1:05:24:76:5D:BB:B8:AA:17:AF:EC:0A:05:88:CC:08:7D:B5:95:33:A2"
+        );
+        for json in [&root_json, &leaf_json] {
+            assert_eq!(json["signatureAlgorithmOid"], "1.2.840.10045.4.3.2");
+            assert_eq!(json["publicKeyAlgorithmOid"], "1.2.840.10045.2.1");
+            assert_eq!(json["notBefore"], "Jan  1 00:00:00 2026 +00:00");
+            assert_eq!(json["notAfter"], "Jan  1 00:00:00 2027 +00:00");
+        }
+
+        let forward = chain_value(&format!("{leaf}\n{root}"));
+        assert_eq!(forward["count"], 2);
+        assert_eq!(forward["ordered"], true);
+        assert_eq!(forward["endsInRoot"], true);
+        let certs = forward["certificates"].as_array().unwrap();
+        assert_eq!(certs[0]["subject"], "CN=leaf.example");
+        assert_eq!(certs[0]["signature"], "valid");
+        assert_eq!(certs[0]["issuerIndex"], 1);
+        assert_eq!(certs[0]["isCa"], false);
+        assert_eq!(certs[0]["selfIssued"], false);
+        assert_eq!(certs[1]["subject"], "CN=root.example");
+        assert_eq!(certs[1]["signature"], "valid");
+        assert_eq!(certs[1]["selfIssued"], true);
+        assert_eq!(certs[1]["isCa"], true);
+        assert_eq!(certs[1]["fingerprintSha256"], root_json["fingerprintSha256"]);
+
+        let backward = chain_value(&format!("{root}\n{leaf}"));
+        assert_eq!(backward["ordered"], false);
+        assert_eq!(backward["endsInRoot"], false);
+        assert_eq!(backward["certificates"][1]["issuerIndex"], 0);
+        assert_eq!(backward["certificates"][1]["signature"], "valid");
+    }
+
     #[test]
     fn csr_tampered_signature_is_reported_invalid() {
         let out = csr_ex(X509_ALG_ECDSA_P256, "CN=tamper.example", vec![], vec![], vec![]).expect("csr");

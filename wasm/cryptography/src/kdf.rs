@@ -31,6 +31,9 @@ pub fn kdf_argon2id(
 }
 
 /// Derives a 32-byte key using PBKDF2-HMAC-SHA512.
+///
+/// The result is the first 32 bytes of the derived key. A longer output, such
+/// as the 64-byte SHA-512 test vectors, is not returned.
 #[wasm_bindgen]
 pub fn kdf_pbkdf2_sha512(password: &[u8], salt: &[u8], iterations: u32) -> Result<Vec<u8>, JsValue> {
     if iterations == 0 {
@@ -81,6 +84,23 @@ mod tests {
 
         let key = kdf_pbkdf2_sha512(password, salt, 1).expect("kdf");
         assert_eq!(key, expected);
+    }
+
+    /// First 32 bytes of the PBKDF2-HMAC-SHA512 vectors for password
+    /// "password", salt "salt", and dkLen 64. OpenSSL 3.5.5 `kdf PBKDF2`
+    /// with digest SHA512 emits the same 64 bytes. This function returns
+    /// only the leading 32.
+    #[test]
+    fn pbkdf2_sha512_matches_openssl() {
+        let cases = [
+            (1u32, "867f70cf1ade02cff3752599a3a53dc4af34c7a669815ae5d513554e1c8cf252"),
+            (2, "e1d9c16aa681708a45f5c7c4e215ceb66e011a2e9f0040713f18aefdb866d53c"),
+            (4096, "d197b1b33db0143e018b12f3d1d1479e6cdebdcc97c5c0f87f6902e072f457b5"),
+        ];
+        for (iterations, expected) in cases {
+            let key = kdf_pbkdf2_sha512(b"password", b"salt", iterations).expect("kdf");
+            assert_eq!(key, hex_to_bytes(expected), "c={iterations}");
+        }
     }
 
     #[test]

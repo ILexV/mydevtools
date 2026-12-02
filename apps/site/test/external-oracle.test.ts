@@ -12,7 +12,8 @@
  * XChaCha20-Poly1305 is compared with libsodium and the
  * draft-irtf-cfrg-xchacha AEAD vector. An MDT3 chunk is the same AEAD
  * with nonce prefix‖u64be(counter) and AAD header‖final-flag; Node and
- * libsodium seal those bytes. MetroHash64 and HighwayHash64
+ * libsodium seal those bytes. An MDT2 chunk uses that nonce and an empty
+ * AAD. MetroHash64 and HighwayHash64
  * are compared with the upstream C++ in wasm/hash.
  */
 import { createRequire } from "node:module";
@@ -1116,4 +1117,144 @@ test("MDT3 container chunks match Node and libsodium", (t) => afterWasm(async ()
     const opened = Buffer.from(decryptChunk(copyBytes(packedV2), key, BigInt(counter), isFinal, foreign));
     assertSameBytes(opened, part, `v2 open ${counter}`);
   }
+}));
+
+/**
+ * MDT2 is the legacy container. The chunk nonce is still the prefix plus a
+ * big-endian counter. The AAD is empty, so the header is not authenticated.
+ * Node crypto seals AES-256-GCM and ChaCha20-Poly1305. libsodium seals
+ * XChaCha20-Poly1305. A version-2 header with the MDT2 magic is refused.
+ * The key is supplied; Argon2 is not run here.
+ */
+test("MDT2 container chunks match Node and libsodium with an empty AAD", (t) => afterWasm(async () => {
+  const crypto = await loadDomain("cryptography", "cryptography.js");
+  if (!crypto) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const key = Buffer.from("0123456789abcdef0123456789abcdef");
+  const salt = Buffer.from("salt-oracle!!!!!");
+  const plain = Buffer.from("0123456789XY");
+  const chunkSize = 8;
+  const emptyAad = Buffer.alloc(0);
+  assert.equal(key.length, 32);
+  assert.equal(salt.length, 16);
+
+  const pack = crypto.mod.aead_stream_header_pack as (
+    algorithm: number,
+    kdfId: number,
+    salt: Uint8Array,
+    prefix: Uint8Array,
+    chunkSize: number,
+  ) => Uint8Array;
+  const info = crypto.mod.aead_stream_header_info as (data: Uint8Array) => Uint32Array;
+  const encryptChunk = crypto.mod.aead_stream_encrypt_chunk as (
+    algorithm: number,
+    key: Uint8Array,
+    prefix: Uint8Array,
+    counter: bigint,
+    plaintext: Uint8Array,
+    aad: Uint8Array,
+  ) => Uint8Array;
+  const decryptChunk = crypto.mod.aead_stream_decrypt_chunk as (
+    algorithm: number,
+    key: Uint8Array,
+    prefix: Uint8Array,
+    counter: bigint,
+    ciphertext: Uint8Array,
+    aad: Uint8Array,
+  ) => Uint8Array;
+
+  function headerBytes(algorithm: number, prefix: Buffer): Buffer {
+    const out = Buffer.alloc(15 + salt.length + prefix.length);
+    out.write("MDT2", 0, "ascii");
+    out[4] = 1;
+    out[5] = algorithm;
+    out[6] = 1;
+    out.writeUInt16LE(salt.length, 7);
+    out.writeUInt16LE(prefix.length, 9);
+    out.writeUInt32LE(chunkSize, 11);
+    salt.copy(out, 15);
+    prefix.copy(out, 15 + salt.length);
+    return out;
+  }
+
+  function chunkNonce(prefix: Buffer, counter: number): Buffer {
+    const nonce = Buffer.alloc(prefix.length + 8);
+    prefix.copy(nonce, 0);
+    nonce.writeBigUInt64BE(BigInt(counter), prefix.length);
+    return nonce;
+  }
+
+  function nodeSeal(name: string, nonce: Buffer, aad: Buffer, part: Buffer): Buffer {
+    const cipher = createCipheriv(name, key, nonce, { authTagLength: 16 });
+    cipher.setAAD(aad);
+    return Buffer.concat([cipher.update(part), cipher.final(), cipher.getAuthTag()]);
+  }
+
+  function outsideSeal(nodeName: string | null, prefix: Buffer, counter: number, part: Buffer): Buffer {
+    const nonce = chunkNonce(prefix, counter);
+    if (nodeName) return nodeSeal(nodeName, nonce, emptyAad, part);
+    return libsodiumSeal(key, nonce, emptyAad, part);
+  }
+
+  const parts: [Buffer, number][] = [
+    [plain.subarray(0, chunkSize), 0],
+    [plain.subarray(chunkSize), 1],
+  ];
+  const algorithms: [number, string | null, Buffer, number][] = [
+    [1, "aes-256-gcm", Buffer.from("pre1"), 35],
+    [2, "chacha20-poly1305", Buffer.from("pre2"), 35],
+    [3, null, Buffer.from("prefix-16-bytes!"), 47],
+  ];
+  for (const [algorithm, nodeName, prefix, headerLen] of algorithms) {
+    const expected = headerBytes(algorithm, prefix);
+    assert.equal(expected.length, headerLen, `header ${algorithm}`);
+    const packed = Buffer.from(pack(algorithm, 1, salt, prefix, chunkSize));
+    assertSameBytes(packed, expected, `pack ${algorithm}`);
+    const fields = info(packed);
+    assert.equal(fields[4], chunkSize, `chunk ${algorithm}`);
+    assert.equal(fields[5], headerLen, `length ${algorithm}`);
+    assert.equal(fields[6], 2, `format ${algorithm}`);
+    assert.equal(fields[7], 0);
+    assert.equal(fields[8], 0);
+    assert.equal(fields[9], 0);
+    for (const [part, counter] of parts) {
+      const foreign = outsideSeal(nodeName, prefix, counter, part);
+      const ours = Buffer.from(encryptChunk(algorithm, key, prefix, BigInt(counter), part, emptyAad));
+      assertSameBytes(ours, foreign, `chunk ${algorithm} ${counter}`);
+      const opened = Buffer.from(decryptChunk(algorithm, key, prefix, BigInt(counter), foreign, emptyAad));
+      assertSameBytes(opened, part, `open ${algorithm} ${counter}`);
+      const authenticated = Buffer.concat([expected, Buffer.from([counter === 1 ? 1 : 0])]);
+      const bound = nodeName
+        ? nodeSeal(nodeName, chunkNonce(prefix, counter), authenticated, part)
+        : libsodiumSeal(key, chunkNonce(prefix, counter), authenticated, part);
+      assert.equal(foreign.equals(bound), false, `empty AAD differs ${algorithm} ${counter}`);
+      assert.throws(
+        () => decryptChunk(algorithm, key, prefix, BigInt(counter), foreign, authenticated),
+        `header AAD must not open ${algorithm} ${counter}`,
+      );
+    }
+    const emptyForeign = outsideSeal(nodeName, prefix, 0, Buffer.alloc(0));
+    const emptyOurs = Buffer.from(encryptChunk(algorithm, key, prefix, 0n, Buffer.alloc(0), emptyAad));
+    assert.equal(emptyOurs.length, 16, `empty tag ${algorithm}`);
+    assertSameBytes(emptyOurs, emptyForeign, `empty ${algorithm}`);
+  }
+
+  const packKdf = crypto.mod.aead_stream3_header_pack_kdf as (
+    algorithm: number,
+    salt: Uint8Array,
+    prefix: Uint8Array,
+    chunkSize: number,
+    memKib: number,
+    iterations: number,
+    lanes: number,
+  ) => Uint8Array;
+  const v2 = Buffer.from(packKdf(1, salt, Buffer.from("pre1"), chunkSize, 19 * 1024, 2, 4));
+  v2[0] = 0x4d;
+  v2[1] = 0x44;
+  v2[2] = 0x54;
+  v2[3] = 0x32;
+  assert.equal(v2.subarray(0, 4).toString("ascii"), "MDT2");
+  assert.throws(() => info(v2), /unsupported version/);
 }));

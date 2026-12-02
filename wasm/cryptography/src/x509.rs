@@ -1127,6 +1127,41 @@ mod tests {
         }
     }
 
+    /// OpenSSL 3.5.5 self-signed RSA-2048 CA, SHA-256, serial 1,
+    /// CN=rsa.example, validity 2026-01-01 through 2027-01-01.
+    /// `x509_self_signed_pem` does not generate RSA certificates.
+    /// A 2048-bit key is below the 3072-bit warning threshold.
+    #[test]
+    fn cert_parse_openssl_rsa2048_fixture() {
+        let pem = std::fs::read_to_string("tests/fixtures/cert_rsa2048_openssl.pem").expect("fixture");
+        let v: serde_json::Value = serde_json::from_str(&x509_parse_pem(&pem).expect("parse")).expect("json");
+        assert_eq!(v["subject"], "CN=rsa.example");
+        assert_eq!(v["issuer"], "CN=rsa.example");
+        assert_eq!(v["serialNumber"], "01");
+        assert_eq!(v["notBefore"], "Jan  1 00:00:00 2026 +00:00");
+        assert_eq!(v["notAfter"], "Jan  1 00:00:00 2027 +00:00");
+        assert_eq!(v["signatureAlgorithmOid"], "1.2.840.113549.1.1.11");
+        assert_eq!(v["publicKeyAlgorithmOid"], "1.2.840.113549.1.1.1");
+        assert_eq!(
+            v["subjectAltNames"],
+            serde_json::json!(["DNS:rsa.example", "DNS:www.rsa.example", "IP:192.0.2.10"])
+        );
+        assert_eq!(
+            v["fingerprintSha256"],
+            "28:6B:1E:93:51:51:06:36:9A:9D:2F:5C:EC:A7:51:BF:A3:13:73:70:4A:D4:E1:6F:21:EC:5A:27:95:2F:35:B5"
+        );
+        assert_eq!(v["fingerprintSha1"], "E5:80:38:E3:8F:3A:71:6C:77:65:04:9E:15:16:8F:D0:36:5C:2C:16");
+
+        let report: serde_json::Value = serde_json::from_str(&chain_report(&pem, NOW).expect("chain")).expect("json");
+        assert_eq!(report["endsInRoot"], true);
+        let cert = &report["certificates"][0];
+        assert_eq!(cert["selfIssued"], true);
+        assert_eq!(cert["isCa"], true);
+        assert_eq!(cert["signature"], "valid");
+        assert_eq!(cert["fingerprintSha256"], v["fingerprintSha256"]);
+        assert_eq!(cert["warnings"], serde_json::json!(["RSA key size < 3072"]));
+    }
+
     #[test]
     fn csr_tampered_signature_is_reported_invalid() {
         let out = csr_ex(X509_ALG_ECDSA_P256, "CN=tamper.example", vec![], vec![], vec![]).expect("csr");

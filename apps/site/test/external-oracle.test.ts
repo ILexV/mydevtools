@@ -76,6 +76,9 @@
  * datetime on this UTC host. toISOString always writes milliseconds
  * and Z. Auto treats at most 11 integer digits as seconds. Unix
  * milliseconds use Math.round, which rounds a half toward +∞.
+ * CMYK percentages and WCAG contrast match the published formulas
+ * transcribed independently. Math.round sends 76.5 to 77. Python
+ * round sends that half to 76.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -93,7 +96,7 @@ import { crc32, readZipDirectory, TarReader, zipDataStart, zipMethodCodec } from
 import { decodeHtml, encodeHtml, namedEntities } from "../src/tools/entities.ts";
 import { escapeXmlAttribute, escapeXmlText } from "../src/tools/xml-format.ts";
 import { formatJson, type JsonFormatOptions } from "../src/tools/json-format.ts";
-import { hslToRgb, rgbToHsl } from "../src/tools/color.ts";
+import { cmykToRgb, contrastRatio, formatRatio, hslToRgb, rgbToCmyk, rgbToHsl, wcag, type RGB } from "../src/tools/color.ts";
 import { diffLineHashes, type LineHashes } from "../src/tools/large-file-diff.ts";
 import { convertTemperature, convertValue, isBelowAbsoluteZero, unitData, type Category } from "../src/tools/units.ts";
 import { generateUuid, randomUuidBytes, UUID_RE, v7Timestamp, type UuidCase, type UuidFormat, type UuidVersion } from "../src/tools/uuid.ts";
@@ -4307,6 +4310,211 @@ test("date parse and format match Python datetime", () => {
   assert.equal(format(anchor, "local"), "Wed Jan 01 2020 00:00:00 GMT+0000 (Всемирное координированное время)");
   assert.equal(format(anchor, "local", undefined, "ru"), "среда, 1 января 2020 г. в 00:00:00 UTC");
   assert.equal(format(anchor, "local", undefined, "en"), "Wednesday, January 1, 2020 at 12:00:00 AM UTC");
+});
+
+interface PyCmyk {
+  cmyk: number[][];
+  rgb: number[][];
+  bank: number[][];
+  raw: string[];
+  contrast: string[];
+  fmt: string[];
+}
+
+/**
+ * CMYK from max-channel black, then the other inks over the remainder.
+ * WCAG 2 relative luminance uses the 0.03928 sRGB split and the
+ * coefficients 0.2126 / 0.7152 / 0.0722. Contrast is (L+0.05) / (L+0.05).
+ * half_up matches Math.round. round() is banker's round.
+ */
+function pythonCmyk(
+  rgbs: number[][],
+  cmyks: number[][],
+  pairs: number[][],
+  ratios: number[],
+): PyCmyk {
+  const result = spawnSync("python3", ["-c", `
+import json, math, struct, sys
+payload = json.loads(sys.stdin.read())
+
+def pack(n):
+    return struct.pack(">d", float(n)).hex()
+
+def half_up(x):
+    return math.floor(x + 0.5)
+
+def clamp(v, lo, hi):
+    return min(hi, max(lo, v))
+
+def clamp_byte(v):
+    return clamp(half_up(v), 0, 255)
+
+def bankers_byte(v):
+    return clamp(round(v), 0, 255)
+
+def rgb_to_cmyk(r, g, b):
+    rn, gn, bn = clamp_byte(r) / 255, clamp_byte(g) / 255, clamp_byte(b) / 255
+    k = 1 - max(rn, gn, bn)
+    if k == 1:
+        return [0, 0, 0, 100]
+    return [half_up(((1 - rn - k) / (1 - k)) * 100), half_up(((1 - gn - k) / (1 - k)) * 100), half_up(((1 - bn - k) / (1 - k)) * 100), half_up(k * 100)]
+
+def cmyk_channels(c, m, y, k, byte):
+    def f(v):
+        return 1 - clamp(v, 0, 100) / 100
+    kk = f(k)
+    raw = [255 * f(c) * kk, 255 * f(m) * kk, 255 * f(y) * kk]
+    return [byte(v) for v in raw], [pack(v) for v in raw]
+
+def channel(n):
+    c = clamp_byte(n) / 255
+    return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+def contrast(fg, bg):
+    a = 0.2126 * channel(fg[0]) + 0.7152 * channel(fg[1]) + 0.0722 * channel(fg[2])
+    b = 0.2126 * channel(bg[0]) + 0.7152 * channel(bg[1]) + 0.0722 * channel(bg[2])
+    lighter, darker = max(a, b), min(a, b)
+    return (lighter + 0.05) / (darker + 0.05)
+
+def format_ratio(ratio):
+    text = f"{ratio:.2f}"
+    shown = float(text)
+    if any(ratio < t and shown >= t for t in (3, 4.5, 7)):
+        return f"{math.floor(ratio * 100) / 100:.2f}"
+    return text
+
+rgb_rows = []
+raw_rows = []
+bank_rows = []
+for c, m, y, k in payload["cmyks"]:
+    rgb, raw = cmyk_channels(c, m, y, k, clamp_byte)
+    bank, _ = cmyk_channels(c, m, y, k, bankers_byte)
+    rgb_rows.append(rgb)
+    bank_rows.append(bank)
+    raw_rows.append(raw)
+contrasts = [contrast(pair[:3], pair[3:]) for pair in payload["pairs"]]
+print(json.dumps({
+    "cmyk": [rgb_to_cmyk(*rgb) for rgb in payload["rgbs"]],
+    "rgb": rgb_rows,
+    "bank": bank_rows,
+    "raw": raw_rows,
+    "contrast": [pack(v) for v in contrasts],
+    "fmt": [format_ratio(v) for v in contrasts] + [format_ratio(v) for v in payload["ratios"]],
+}))
+`], {
+    input: JSON.stringify({ rgbs, cmyks, pairs, ratios }),
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as PyCmyk;
+}
+
+/**
+ * CMYK percentages and WCAG contrast match an independent transcription
+ * of the published formulas. 76.5 rounds to 77 here and to 76 in
+ * Python's banker's round. 178.5 rounds to 179 here and to 178 there.
+ * 25.5 rounds to 26 on both sides.
+ */
+test("CMYK and WCAG match the published formulas", () => {
+  const rgbs: number[][] = [];
+  for (let r = 0; r < 256; r += 17) {
+    for (let g = 0; g < 256; g += 17) {
+      for (let b = 0; b < 256; b += 17) rgbs.push([r, g, b]);
+    }
+  }
+  for (const extra of [[0, 0, 0], [255, 255, 255], [255, 0, 0], [0, 255, 0], [0, 0, 255], [128, 128, 128], [0.4, 0, 0], [0.6, 0, 0], [10, 10, 10], [11, 11, 11]]) {
+    rgbs.push(extra);
+  }
+  const cmyks = [
+    [0, 0, 0, 0],
+    [0, 100, 100, 0],
+    [0, 0, 0, 100],
+    [0, 0, 0, 30],
+    [30, 0, 0, 0],
+    [25, 0, 0, 60],
+    [40, 0, 0, 50],
+    [60, 0, 0, 75],
+    [0, 0, 0, 10],
+    [90, 0, 0, 0],
+    [150, -10, 200, -20],
+    [33.3, 0.5, 1, 25.5],
+  ];
+  const colors: RGB[] = [];
+  for (let r = 0; r < 256; r += 85) {
+    for (let g = 0; g < 256; g += 85) {
+      for (let b = 0; b < 256; b += 85) colors.push({ r, g, b });
+    }
+  }
+  for (const hex of ["#777777", "#767676", "#ffffff", "#000000"]) {
+    const n = parseInt(hex.slice(1), 16);
+    colors.push({ r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 });
+  }
+  const pairs: number[][] = [];
+  for (const fg of colors) {
+    for (const bg of colors) pairs.push([fg.r, fg.g, fg.b, bg.r, bg.g, bg.b]);
+  }
+  const ratios = [21, 1, 4.5, 4.4996, 2.9999, 6.996, 3, 7, 1.234, 1.005];
+  const py = pythonCmyk(rgbs, cmyks, pairs, ratios);
+
+  for (let i = 0; i < rgbs.length; i++) {
+    const [r, g, b] = rgbs[i];
+    const got = rgbToCmyk({ r, g, b });
+    assert.deepEqual([got.c, got.m, got.y, got.k], py.cmyk[i], `${r},${g},${b}`);
+  }
+  assert.deepEqual(rgbToCmyk({ r: 0, g: 0, b: 0 }), { c: 0, m: 0, y: 0, k: 100 });
+  assert.deepEqual(rgbToCmyk({ r: 255, g: 0, b: 0 }), { c: 0, m: 100, y: 100, k: 0 });
+  assert.deepEqual(rgbToCmyk({ r: 0.4, g: 0, b: 0 }), { c: 0, m: 0, y: 0, k: 100 });
+
+  for (let i = 0; i < cmyks.length; i++) {
+    const [c, m, y, k] = cmyks[i];
+    const got = cmykToRgb({ c, m, y, k });
+    assert.deepEqual([got.r, got.g, got.b], py.rgb[i], `${c},${m},${y},${k}`);
+  }
+  const half = cmyks.findIndex((row) => row[0] === 25 && row[3] === 60);
+  assert.equal(cmykToRgb({ c: 25, m: 0, y: 0, k: 60 }).r, 77);
+  assert.equal(py.bank[half][0], 76);
+  assert.equal(py.rgb[half][0], 77);
+  assert.equal(py.raw[half][0], packFactor(76.5));
+  const broad = cmyks.findIndex((row) => row[0] === 0 && row[3] === 30);
+  assert.deepEqual(cmykToRgb({ c: 0, m: 0, y: 0, k: 30 }), { r: 179, g: 179, b: 179 });
+  assert.deepEqual(py.bank[broad], [178, 178, 178]);
+  assert.equal(py.raw[broad][0], packFactor(178.5));
+  const quarter = cmyks.findIndex((row) => row[0] === 60 && row[3] === 75);
+  assert.equal(cmykToRgb({ c: 60, m: 0, y: 0, k: 75 }).r, 26);
+  assert.equal(py.bank[quarter][0], 26);
+  assert.equal(py.raw[quarter][0], packFactor(25.5));
+  assert.deepEqual(cmykToRgb({ c: 150, m: -10, y: 200, k: -20 }), { r: 0, g: 255, b: 0 });
+  assert.deepEqual(cmykToRgb({ c: 0, m: 0, y: 0, k: 100 }), { r: 0, g: 0, b: 0 });
+
+  for (let i = 0; i < pairs.length; i++) {
+    const [r1, g1, b1, r2, g2, b2] = pairs[i];
+    const fg = { r: r1, g: g1, b: b1 };
+    const bg = { r: r2, g: g2, b: b2 };
+    const ratio = contrastRatio(fg, bg);
+    assert.equal(packFactor(ratio), py.contrast[i], `${r1},${g1},${b1} on ${r2},${g2},${b2}`);
+    const flags = wcag(fg, bg);
+    assert.equal(flags.ratio, ratio);
+    assert.equal(flags.aaNormal, ratio >= 4.5);
+    assert.equal(flags.aaLarge, ratio >= 3);
+    assert.equal(flags.aaaNormal, ratio >= 7);
+    assert.equal(flags.aaaLarge, ratio >= 4.5);
+    assert.equal(formatRatio(ratio), py.fmt[i]);
+  }
+  assert.equal(contrastRatio({ r: 0, g: 0, b: 0 }, { r: 255, g: 255, b: 255 }), 21);
+  assert.equal(contrastRatio({ r: 255, g: 255, b: 255 }, { r: 255, g: 255, b: 255 }), 1);
+  const gray = contrastRatio({ r: 0x77, g: 0x77, b: 0x77 }, { r: 255, g: 255, b: 255 });
+  assert.equal(formatRatio(gray), "4.48");
+  assert.equal(wcag({ r: 0x77, g: 0x77, b: 0x77 }, { r: 255, g: 255, b: 255 }).aaNormal, false);
+  assert.equal(wcag({ r: 0x77, g: 0x77, b: 0x77 }, { r: 255, g: 255, b: 255 }).aaLarge, true);
+  for (let i = 0; i < ratios.length; i++) {
+    assert.equal(formatRatio(ratios[i]), py.fmt[pairs.length + i], String(ratios[i]));
+  }
+  assert.equal(formatRatio(4.4996), "4.49");
+  assert.equal(formatRatio(4.5), "4.50");
+  assert.equal(formatRatio(7), "7.00");
 });
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {

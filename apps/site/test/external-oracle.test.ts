@@ -24,7 +24,9 @@
  * and NaN / Infinity differ. HSL uses degrees and percentages.
  * colorsys uses HLS order and the range 0..1. Rounding can move a
  * half-step integer by one. Saturation and lightness outside 0..100
- * are clamped here.
+ * are clamped here. The line diff matches SequenceMatcher on short
+ * scripts. Repeated lines make difflib follow the longest match, which
+ * can be a longer edit than Myers.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -43,6 +45,7 @@ import { decodeHtml, encodeHtml, namedEntities } from "../src/tools/entities.ts"
 import { escapeXmlAttribute, escapeXmlText } from "../src/tools/xml-format.ts";
 import { formatJson, type JsonFormatOptions } from "../src/tools/json-format.ts";
 import { hslToRgb, rgbToHsl } from "../src/tools/color.ts";
+import { diffLineHashes, type LineHashes } from "../src/tools/large-file-diff.ts";
 
 const require = createRequire(import.meta.url);
 const GENERATED = fileURLToPath(new URL("../src/generated/wasm/", import.meta.url));
@@ -1635,6 +1638,190 @@ test("HSL conversion matches colorsys within half a unit", () => {
       assert.ok(Math.abs(back[c] - row.py[c]) <= 1e-9, `clamp ${row.s} ${row.l}`);
     }
   }
+});
+
+type DiffOpcode = [string, number, number, number, number];
+
+interface DiffOracle {
+  plain: DiffOpcode[][];
+  junk: DiffOpcode[][];
+}
+
+/** CPython difflib.SequenceMatcher opcodes, with autojunk off and on. */
+function pythonDiff(pairs: [string[], string[]][]): DiffOracle {
+  const result = spawnSync("python3", ["-c", `
+import difflib, json, sys
+pairs = json.loads(sys.stdin.read())
+plain = []
+junk = []
+for a, b in pairs:
+    plain.append(list(difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes()))
+    junk.append(list(difflib.SequenceMatcher(None, a, b, autojunk=True).get_opcodes()))
+print(json.dumps({"plain": plain, "junk": junk}))
+`], { input: JSON.stringify(pairs), encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as DiffOracle;
+}
+
+/** One id space for both sides, so equal text is the only hash collision. */
+function linePair(a: string[], b: string[]): [LineHashes, LineHashes] {
+  const ids = new Map<string, number>();
+  const idOf = (line: string) => {
+    let id = ids.get(line);
+    if (id === undefined) {
+      id = ids.size + 1;
+      ids.set(line, id);
+    }
+    return id;
+  };
+  const hash = (lines: string[]): LineHashes => {
+    const h1 = new Int32Array(lines.length);
+    const h2 = new Int32Array(lines.length);
+    for (let i = 0; i < lines.length; i++) {
+      const id = idOf(lines[i]);
+      h1[i] = id;
+      h2[i] = Math.imul(id, 0x9e3779b1);
+    }
+    return { lines: lines.length, h1, h2 };
+  };
+  return [hash(a), hash(b)];
+}
+
+function ourOpcodes(aLength: number, bLength: number, regions: ReturnType<typeof diffLineHashes>["regions"]): DiffOpcode[] {
+  const out: DiffOpcode[] = [];
+  let ai = 0;
+  let bi = 0;
+  for (let r = 0; r < regions.count; r++) {
+    const a0 = regions.aStart[r];
+    const a1 = regions.aEnd[r];
+    const b0 = regions.bStart[r];
+    const b1 = regions.bEnd[r];
+    if (a0 > ai || b0 > bi) out.push(["equal", ai, a0, bi, b0]);
+    const tag = a0 === a1 ? "insert" : b0 === b1 ? "delete" : "replace";
+    out.push([tag, a0, a1, b0, b1]);
+    ai = a1;
+    bi = b1;
+  }
+  if (ai < aLength || bi < bLength) out.push(["equal", ai, aLength, bi, bLength]);
+  return out;
+}
+
+function editLength(ops: DiffOpcode[]): number {
+  let total = 0;
+  for (const [tag, a0, a1, b0, b1] of ops) {
+    if (tag !== "equal") total += (a1 - a0) + (b1 - b0);
+  }
+  return total;
+}
+
+/**
+ * Short scripts match SequenceMatcher. Two minimal alignments can still
+ * pick different blocks. A run of repeated lines makes the longest match
+ * longer than a shortest edit. autojunk drops a line that is more than
+ * 1% of a file of at least 200 lines. Distinct lines past the anchor
+ * threshold match again.
+ */
+test("line diff matches difflib except on repeated lines", () => {
+  const same: [string[], string[]][] = [
+    [[], []],
+    [[], ["x"]],
+    [["x"], []],
+    [["a", "b"], ["a", "b"]],
+    [["a", "b", "c"], ["a", "B", "c"]],
+    [["q", "a", "b", "x", "c", "d"], ["a", "b", "y", "c", "d", "f"]],
+    [["a", "b", "c"], ["z", "a", "b", "c", "y"]],
+    [["a", "x", "a"], ["a", "a"]],
+  ];
+  const move: [string[], string[]] = [["a", "b", "c", "d"], ["c", "d", "a", "b"]];
+  const swap: [string[], string[]] = [["a", "b", "c", "a"], ["a", "c", "b", "a"]];
+  const repeats: [string[], string[]] = [["x", "y", "x", "y", "z", "x"], ["y", "x", "y", "x", "z"]];
+  const slides: [string[], string[]] = [["a", "b", "c", "a", "b", "b", "a"], ["c", "b", "a", "b", "a", "c"]];
+  const popularLeft = Array.from({ length: 250 }, () => "x");
+  const popularRight = popularLeft.slice();
+  popularRight.splice(100, 0, "y");
+  const popular: [string[], string[]] = [popularLeft, popularRight];
+  const anchoredLeft = Array.from({ length: 3000 }, (_, i) => `row ${i}`);
+  const anchoredRight = anchoredLeft.slice();
+  anchoredRight.splice(100, 1, "changed 100");
+  anchoredRight.splice(1500, 0, "inserted");
+  anchoredRight.splice(2500, 3);
+  const anchored: [string[], string[]] = [anchoredLeft, anchoredRight];
+  const pairs = [...same, move, swap, repeats, slides, popular, anchored];
+  const py = pythonDiff(pairs);
+
+  for (let i = 0; i < same.length; i++) {
+    const [a, b] = same[i];
+    const [left, right] = linePair(a, b);
+    const result = diffLineHashes(left, right);
+    const ours = ourOpcodes(a.length, b.length, result.regions);
+    assert.deepEqual(ours, py.plain[i], `plain ${i}`);
+    assert.deepEqual(ours, py.junk[i], `junk ${i}`);
+    assert.equal(result.approximate, false);
+    assert.equal(result.removed + result.added, editLength(ours));
+  }
+
+  const differ: { pair: [string[], string[]]; ours: DiffOpcode[]; plain: DiffOpcode[]; junk: DiffOpcode[] }[] = [
+    {
+      pair: move,
+      ours: [["delete", 0, 2, 0, 0], ["equal", 2, 4, 0, 2], ["insert", 4, 4, 2, 4]],
+      plain: [["insert", 0, 0, 0, 2], ["equal", 0, 2, 2, 4], ["delete", 2, 4, 4, 4]],
+      junk: [["insert", 0, 0, 0, 2], ["equal", 0, 2, 2, 4], ["delete", 2, 4, 4, 4]],
+    },
+    {
+      pair: swap,
+      ours: [["equal", 0, 1, 0, 1], ["delete", 1, 2, 1, 1], ["equal", 2, 3, 1, 2], ["insert", 3, 3, 2, 3], ["equal", 3, 4, 3, 4]],
+      plain: [["equal", 0, 1, 0, 1], ["insert", 1, 1, 1, 2], ["equal", 1, 2, 2, 3], ["delete", 2, 3, 3, 3], ["equal", 3, 4, 3, 4]],
+      junk: [["equal", 0, 1, 0, 1], ["insert", 1, 1, 1, 2], ["equal", 1, 2, 2, 3], ["delete", 2, 3, 3, 3], ["equal", 3, 4, 3, 4]],
+    },
+    {
+      pair: repeats,
+      ours: [["delete", 0, 1, 0, 0], ["equal", 1, 4, 0, 3], ["insert", 4, 4, 3, 4], ["equal", 4, 5, 4, 5], ["delete", 5, 6, 5, 5]],
+      plain: [["insert", 0, 0, 0, 1], ["equal", 0, 3, 1, 4], ["delete", 3, 4, 4, 4], ["equal", 4, 5, 4, 5], ["delete", 5, 6, 5, 5]],
+      junk: [["insert", 0, 0, 0, 1], ["equal", 0, 3, 1, 4], ["delete", 3, 4, 4, 4], ["equal", 4, 5, 4, 5], ["delete", 5, 6, 5, 5]],
+    },
+    {
+      pair: slides,
+      ours: [["replace", 0, 1, 0, 1], ["equal", 1, 2, 1, 2], ["delete", 2, 3, 2, 2], ["equal", 3, 5, 2, 4], ["delete", 5, 6, 4, 4], ["equal", 6, 7, 4, 5], ["insert", 7, 7, 5, 6]],
+      plain: [["insert", 0, 0, 0, 2], ["equal", 0, 2, 2, 4], ["insert", 2, 2, 4, 5], ["equal", 2, 3, 5, 6], ["delete", 3, 7, 6, 6]],
+      junk: [["insert", 0, 0, 0, 2], ["equal", 0, 2, 2, 4], ["insert", 2, 2, 4, 5], ["equal", 2, 3, 5, 6], ["delete", 3, 7, 6, 6]],
+    },
+    {
+      pair: popular,
+      ours: [["equal", 0, 100, 0, 100], ["insert", 100, 100, 100, 101], ["equal", 100, 250, 101, 251]],
+      plain: [["insert", 0, 0, 0, 101], ["equal", 0, 150, 101, 251], ["delete", 150, 250, 251, 251]],
+      junk: [["equal", 0, 100, 0, 100], ["replace", 100, 250, 100, 251]],
+    },
+  ];
+  for (let i = 0; i < differ.length; i++) {
+    const row = differ[i];
+    const at = same.length + i;
+    const [a, b] = row.pair;
+    const [left, right] = linePair(a, b);
+    const result = diffLineHashes(left, right);
+    assert.deepEqual(ourOpcodes(a.length, b.length, result.regions), row.ours, `ours ${i}`);
+    assert.deepEqual(py.plain[at], row.plain, `plain ${i}`);
+    assert.deepEqual(py.junk[at], row.junk, `junk ${i}`);
+    assert.equal(result.approximate, false);
+    assert.equal(result.removed + result.added, editLength(row.ours));
+  }
+  assert.equal(editLength(differ[3].ours), 5);
+  assert.equal(editLength(differ[3].plain), 7);
+  assert.equal(editLength(differ[4].ours), 1);
+  assert.equal(editLength(differ[4].plain), 201);
+  assert.equal(editLength(differ[4].junk), 301);
+
+  const anchorAt = pairs.length - 1;
+  const [a, b] = anchored;
+  const [left, right] = linePair(a, b);
+  const result = diffLineHashes(left, right);
+  const ours = ourOpcodes(a.length, b.length, result.regions);
+  assert.deepEqual(ours, py.plain[anchorAt]);
+  assert.deepEqual(ours, py.junk[anchorAt]);
+  assert.equal(result.approximate, false);
+  assert.equal(result.regions.count, 3);
+  assert.equal(result.removed + result.added, 6);
 });
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {

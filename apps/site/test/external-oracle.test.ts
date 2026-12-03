@@ -35,7 +35,10 @@
  * The same factors in CPython match. International length, the
  * avoirdupois pound, and the metric tonne match the exact definitions
  * as doubles. Ounce, stone, the US short ton, and the US volume
- * measures are rounded decimals.
+ * measures are rounded decimals. UUID bytes use the RFC 4122 variant
+ * and a big-endian 48-bit Unix millisecond timestamp for version 7.
+ * Python uuid.UUID reads that layout. uuid7 keeps a 42-bit counter;
+ * this page keeps a 12-bit counter in rand_a.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -56,6 +59,7 @@ import { formatJson, type JsonFormatOptions } from "../src/tools/json-format.ts"
 import { hslToRgb, rgbToHsl } from "../src/tools/color.ts";
 import { diffLineHashes, type LineHashes } from "../src/tools/large-file-diff.ts";
 import { convertTemperature, convertValue, isBelowAbsoluteZero, unitData, type Category } from "../src/tools/units.ts";
+import { generateUuid, randomUuidBytes, UUID_RE, v7Timestamp, type UuidCase, type UuidFormat, type UuidVersion } from "../src/tools/uuid.ts";
 
 const require = createRequire(import.meta.url);
 const GENERATED = fileURLToPath(new URL("../src/generated/wasm/", import.meta.url));
@@ -2156,6 +2160,237 @@ test("factor unit conversion matches value times factor ratio", () => {
   assert.equal(convertValue(5, "zz", "m", "length"), 5);
   assert.equal(convertValue(5, "m", "zz", "length"), 5);
   assert.equal(Object.is(convertValue(-0, "zz", "m", "length"), -0), true);
+});
+
+interface UuidView {
+  hex: string;
+  str: string;
+  urn: string;
+  version: number | null;
+  variant: string;
+  bytes: string;
+  le: string;
+  ts48: number;
+  error?: string;
+}
+
+interface UuidOracle {
+  parsed: UuidView[];
+  samples: UuidView[];
+  v4: UuidView[];
+  same: { delta: number; tailDiffer: boolean; version: number; variant: string };
+  rollback: { base: number; rolled: number; counter: number };
+}
+
+/**
+ * CPython uuid.UUID field order, plus uuid4 and uuid7. The same-ms pair
+ * shows the 42-bit counter. Rollback moves CPython's private v7 clock
+ * ahead of the wall clock and reads the next uuid7.
+ */
+function pythonUuid(samples: string[], texts: string[]): UuidOracle {
+  const result = spawnSync("python3", ["-c", `
+import json, uuid
+payload = json.loads(__import__("sys").stdin.read())
+
+def view(u):
+    return {
+        "hex": u.hex,
+        "str": str(u),
+        "urn": u.urn,
+        "version": u.version,
+        "variant": u.variant,
+        "bytes": u.bytes.hex(),
+        "le": u.bytes_le.hex(),
+        "ts48": int.from_bytes(u.bytes[:6], "big"),
+    }
+
+def parse_text(text):
+    try:
+        return view(uuid.UUID(text))
+    except ValueError:
+        return {"error": "ValueError"}
+
+def counter42(u):
+    raw = u.bytes
+    hi = ((raw[6] & 0x0F) << 8) | raw[7]
+    lo = ((raw[8] & 0x3F) << 24) | (raw[9] << 16) | (raw[10] << 8) | raw[11]
+    return (hi << 30) | lo
+
+same = None
+for _ in range(1000):
+    left = uuid.uuid7()
+    right = uuid.uuid7()
+    if left.bytes[:6] == right.bytes[:6]:
+        same = (left, right)
+        break
+if same is None:
+    raise SystemExit("no same-ms uuid7 pair")
+
+base = uuid.uuid7()
+base_ts = int.from_bytes(base.bytes[:6], "big")
+uuid._last_timestamp_v7 = base_ts + 5000
+uuid._last_counter_v7 = 0
+rolled = uuid.uuid7()
+
+print(json.dumps({
+    "parsed": [parse_text(text) for text in payload["texts"]],
+    "samples": [view(uuid.UUID(bytes=bytes.fromhex(h))) for h in payload["samples"]],
+    "v4": [view(uuid.uuid4()) for _ in range(2)],
+    "same": {
+        "delta": counter42(same[1]) - counter42(same[0]),
+        "tailDiffer": same[0].bytes[12:] != same[1].bytes[12:],
+        "version": same[0].version,
+        "variant": same[0].variant,
+    },
+    "rollback": {
+        "base": base_ts,
+        "rolled": int.from_bytes(rolled.bytes[:6], "big"),
+        "counter": counter42(rolled),
+    },
+}))
+`], {
+    input: JSON.stringify({ samples, texts }),
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as UuidOracle;
+}
+
+function hexUuid(bytes: Uint8Array): string {
+  return Array.from(bytes, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+function hyphenUuid(bytes: Uint8Array): string {
+  const h = hexUuid(bytes);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/** 12-bit rand_a. This page's whole v7 counter lives here. */
+function counter12(bytes: Uint8Array): number {
+  return ((bytes[6] & 0x0f) << 8) | bytes[7];
+}
+
+/** 42-bit counter Python uuid7 stores in rand_a and the following 30 bits. */
+function counter42(bytes: Uint8Array): bigint {
+  const hi = BigInt(counter12(bytes));
+  const lo = BigInt(((bytes[8] & 0x3f) << 24) | (bytes[9] << 16) | (bytes[10] << 8) | bytes[11]);
+  return (hi << 30n) | lo;
+}
+
+/**
+ * RFC 4122 variant and version nibble match uuid.UUID. Version 7 stores
+ * Unix milliseconds in the first 48 bits. The page counter is 12 bits;
+ * CPython uuid7's counter is 42 bits. A backward clock keeps our
+ * millisecond and advances CPython's by 1 ms.
+ */
+test("UUID layout matches Python uuid version, variant, and timestamp", () => {
+  const formats = ["hyphenated", "plain", "braces", "urn"] as const;
+  const casings = ["lower", "upper"] as const;
+  const versions = ["v4", "v7"] as const;
+  const before = Date.now();
+  const made: { version: UuidVersion; format: UuidFormat; casing: UuidCase; text: string }[] = [];
+  for (const version of versions) {
+    for (const format of formats) {
+      for (const casing of casings) {
+        made.push({ version, format, casing, text: generateUuid(version, format, casing) });
+      }
+    }
+  }
+  const after = Date.now();
+  const fixedMs = 0x0fedcba98765;
+  const first = randomUuidBytes("v7", fixedMs);
+  const second = randomUuidBytes("v7", fixedMs);
+  const rolled = randomUuidBytes("v7", fixedMs - 5000);
+  const v4a = randomUuidBytes("v4");
+  const v4b = randomUuidBytes("v4");
+  const fixed = "0189f7e2-3c4a-7000-8000-000000000000";
+  const fixedUpper = "{0189F7E2-3C4A-7000-8000-000000000000}";
+  const fixedUrn = "urn:uuid:0189F7E2-3C4A-7000-8000-000000000000";
+  const leText = "e2f78901-4a3c-0070-8000-000000000000";
+  const texts = [...made.map((row) => row.text), fixed, fixedUpper, fixedUrn, leText, "not-a-uuid"];
+  const samples = [first, second, rolled, v4a, v4b].map(hexUuid);
+  const py = pythonUuid(samples, texts);
+
+  for (let i = 0; i < made.length; i++) {
+    const row = made[i];
+    const view = py.parsed[i];
+    const version = row.version === "v4" ? 4 : 7;
+    assert.equal(view.version, version, row.text);
+    assert.equal(view.variant, "specified in RFC 4122", row.text);
+    assert.match(view.str, UUID_RE);
+    const body = row.casing === "upper" ? view.str.toUpperCase() : view.str;
+    if (row.format === "hyphenated") assert.equal(row.text, body);
+    if (row.format === "plain") assert.equal(row.text, row.casing === "upper" ? view.hex.toUpperCase() : view.hex);
+    if (row.format === "braces") assert.equal(row.text, `{${body}}`);
+    if (row.format === "urn") assert.equal(row.text, `urn:uuid:${body}`);
+    assert.equal(view.urn, `urn:uuid:${view.str}`);
+    assert.equal(view.hex, view.str.replaceAll("-", ""));
+    if (row.version === "v7") {
+      assert.equal(v7Timestamp(row.text), view.ts48);
+      assert.ok(view.ts48 >= before && view.ts48 <= after + 1, String(view.ts48));
+    } else {
+      assert.equal(v7Timestamp(row.text), null);
+    }
+  }
+
+  const parsedFixed = py.parsed[made.length];
+  const parsedBraces = py.parsed[made.length + 1];
+  const parsedUrn = py.parsed[made.length + 2];
+  const parsedLe = py.parsed[made.length + 3];
+  const parsedBad = py.parsed[made.length + 4];
+  assert.equal(parsedFixed.ts48, 0x0189f7e23c4a);
+  assert.equal(parsedFixed.ts48, 1692080946250);
+  assert.equal(parsedFixed.version, 7);
+  assert.equal(v7Timestamp(fixed), parsedFixed.ts48);
+  assert.equal(parsedBraces.hex, parsedFixed.hex);
+  assert.equal(v7Timestamp(fixedUpper), parsedFixed.ts48);
+  assert.equal(parsedUrn.urn, `urn:uuid:${parsedFixed.str}`);
+  assert.equal(v7Timestamp(fixedUrn), parsedFixed.ts48);
+  assert.equal(parsedLe.bytes, "e2f789014a3c00708000000000000000");
+  assert.notEqual(parsedLe.ts48, parsedFixed.ts48);
+  assert.notEqual(parsedLe.version, 7);
+  assert.equal(v7Timestamp(leText), null);
+  assert.equal(parsedBad.error, "ValueError");
+  assert.equal(v7Timestamp("not-a-uuid"), null);
+
+  const pageBytes = [first, second, rolled, v4a, v4b];
+  for (let i = 0; i < pageBytes.length; i++) {
+    const bytes = pageBytes[i];
+    const view = py.samples[i];
+    assert.equal(view.bytes, hexUuid(bytes));
+    assert.equal(view.str, hyphenUuid(bytes));
+    assert.equal(view.variant, "specified in RFC 4122");
+    assert.equal(bytes[8] >> 6, 0b10);
+  }
+  for (const view of py.samples.slice(0, 3)) {
+    assert.equal(view.version, 7);
+    assert.equal(view.ts48, fixedMs);
+    assert.notEqual(view.le, view.bytes);
+  }
+  assert.equal(py.samples[3].version, 4);
+  assert.equal(py.samples[4].version, 4);
+  assert.equal(v7Timestamp(hyphenUuid(v4a)), null);
+  assert.equal(counter12(first) <= 0x7ff, true);
+  assert.equal(counter12(second), counter12(first) + 1);
+  assert.equal(counter12(rolled), counter12(first) + 2);
+  assert.notEqual(counter42(second) - counter42(first), 1n);
+  assert.notEqual(hexUuid(first).slice(18), hexUuid(second).slice(18));
+
+  for (const view of py.v4) {
+    assert.equal(view.version, 4);
+    assert.equal(view.variant, "specified in RFC 4122");
+    assert.equal(v7Timestamp(view.str), null);
+    assert.match(view.str, UUID_RE);
+  }
+  assert.equal(py.same.delta, 1);
+  assert.equal(py.same.tailDiffer, true);
+  assert.equal(py.same.version, 7);
+  assert.equal(py.same.variant, "specified in RFC 4122");
+  assert.equal(py.rollback.rolled, py.rollback.base + 5001);
+  assert.equal(py.rollback.counter, 1);
 });
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {

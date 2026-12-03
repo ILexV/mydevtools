@@ -49,9 +49,9 @@
   "Lab_Sample2": "café ☕ 東京 🚀",
   "Lab_Sample3": "?q=dev tools&page=2",
   "Drop_Title": "Suelte un archivo para abrirlo",
-  "Drop_Hint": "Elija una herramienta que abra este archivo. El archivo se queda en este navegador.",
+  "Drop_Hint": "Elija una herramienta que abra este archivo. El archivo se queda en este navegador. Un archivo grande no se copia cuando el navegador conserva una referencia.",
   "Drop_OpenWith": "Abrir con",
-  "Drop_TooLarge": "Esta suelta supera {0} y no se copia. Suéltela en el escritorio.",
+  "Drop_TooLarge": "Este archivo supera {0} y el navegador no conservó una referencia, así que no se copia. Use el botón de elegir archivo cuando conserve el archivo, o suéltelo en el escritorio.",
   "Drop_None": "Ninguna herramienta específica acepta este archivo. Hash, hex y el cifrado sí aceptan cualquier archivo.",
   "Drop_Failed": "No se pudo entregar el archivo a esa herramienta. Inténtelo de nuevo."
 }

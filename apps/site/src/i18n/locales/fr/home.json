@@ -49,9 +49,9 @@
   "Lab_Sample2": "café ☕ 東京 🚀",
   "Lab_Sample3": "?q=dev tools&page=2",
   "Drop_Title": "Déposez un fichier pour l’ouvrir",
-  "Drop_Hint": "Choisissez un outil qui ouvre ce fichier. Le fichier reste dans ce navigateur.",
+  "Drop_Hint": "Choisissez un outil qui ouvre ce fichier. Le fichier reste dans ce navigateur. Un gros fichier n’est pas copié lorsque le navigateur garde un descripteur de fichier.",
   "Drop_OpenWith": "Ouvrir avec",
-  "Drop_TooLarge": "Ce dépôt dépasse {0} et n’est pas copié. Déposez-le sur le bureau.",
+  "Drop_TooLarge": "Ce fichier dépasse {0} et le navigateur n’a pas gardé de descripteur, donc il n’est pas copié. Utilisez le bouton de choix de fichier lorsqu’il garde le fichier, ou déposez-le sur le bureau.",
   "Drop_None": "Aucun outil spécialisé n’accepte ce fichier. Le hash, l’hex et le chiffrement acceptent tout fichier.",
   "Drop_Failed": "Le fichier n’a pas pu être remis à cet outil. Réessayez."
 }

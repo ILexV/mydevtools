@@ -3,7 +3,9 @@
  * lists tools for the dropped files. Choosing one parks the file for this
  * session and opens that tool. Handles are stored when the browser provides
  * them, so a large file is not copied; otherwise the bytes are parked only
- * under the hand-off cap.
+ * under the hand-off cap. The choose-file button uses showOpenFilePicker when
+ * it exists, so that path keeps a handle too. A drop without a handle is still
+ * refused past the cap.
  */
 
 import { openWithVisibleCount, toolsForFiles } from "@/desktop/file-routes";
@@ -137,6 +139,8 @@ function init(): void {
     showMenu(next);
   };
 
+  bindSystemFilePicker();
+
   input.addEventListener("change", () => {
     handles = [];
     void take([...(input.files ?? [])], null);
@@ -148,6 +152,37 @@ function init(): void {
     root.classList.add("is-dragover");
   });
   root.addEventListener("dragleave", () => root.classList.remove("is-dragover"));
+  /**
+   * Choose-file uses the system file picker when the browser has one.
+   * The picker must start in this click, before any await, so the large file
+   * stays a handle and is not copied. Without the API the native file input
+   * remains, and a file past the cap is still refused.
+   */
+  function bindSystemFilePicker(): void {
+    // The function declaration is hoisted, so the init guards are not visible here.
+    if (!input || !strings) return;
+    const picker = (window as Window & {
+      showOpenFilePicker?: (options?: { multiple?: boolean }) => Promise<FileSystemFileHandle[]>;
+    }).showOpenFilePicker;
+    const label = input.closest("label");
+    if (!picker || !label) return;
+    label.addEventListener("click", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      const pending = picker.call(window, { multiple: true });
+      void pending.then(async (picked) => {
+        handles = picked;
+        const next: File[] = [];
+        for (const handle of picked) next.push(await handle.getFile());
+        if (next.length === 0) return;
+        showMenu(next);
+      }).catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        showError(strings.failed);
+      });
+    }, true);
+  }
+
   root.addEventListener("drop", (event) => {
     if (!event.dataTransfer?.types.includes("Files")) return;
     event.preventDefault();

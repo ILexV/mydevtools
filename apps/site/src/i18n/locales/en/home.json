@@ -49,9 +49,9 @@
   "Lab_Sample2": "café ☕ 東京 🚀",
   "Lab_Sample3": "?q=dev tools&page=2",
   "Drop_Title": "Drop a file to open it",
-  "Drop_Hint": "Choose a tool that can open this file. The file stays in this browser.",
+  "Drop_Hint": "Choose a tool that can open this file. The file stays in this browser. A large file is not copied when this browser keeps a file handle.",
   "Drop_OpenWith": "Open with",
-  "Drop_TooLarge": "This drop is larger than {0}, so it is not copied. Drop it on the desktop instead.",
+  "Drop_TooLarge": "This file is larger than {0} and this browser did not keep a file handle, so it is not copied. Use the choose-file button where that keeps the file, or drop it on the desktop.",
   "Drop_None": "No specialized tool matches this file. Hash, hex and encryption still take any file.",
   "Drop_Failed": "The file could not be handed to that tool. Try again."
 }

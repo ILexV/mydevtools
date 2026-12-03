@@ -20,6 +20,7 @@ import {
   withPreparing,
 } from "@/scripts/tool-ui";
 import { formatString } from "@/lib/format";
+import { attachResultOpenWith } from "@/scripts/result-open-with";
 import { createAutomaticToolUse } from "@/scripts/analytics/automatic-use";
 import {
   assessQrContrast,
@@ -125,6 +126,8 @@ function init() {
   let currentStyle = "square";
   let currentPngUrl: string | null = null;
   let currentSvgUrl: string | null = null;
+  let pngBlob: Blob | null = null;
+  let svgBlob: Blob | null = null;
   let hasImage = false;
   let lastModules: number | null = null;
   let composing = false;
@@ -159,11 +162,33 @@ function init() {
     }
   }
 
+  /** A stable host so the PNG and SVG menus do not share one container. */
+  function openHost(anchor: HTMLElement): HTMLElement {
+    const next = anchor.nextElementSibling;
+    if (next instanceof HTMLElement && next.dataset.resultOpenHost === "1") return next;
+    const host = document.createElement("span");
+    host.dataset.resultOpenHost = "1";
+    anchor.after(host);
+    return host;
+  }
+
+  /** "Open with" for the PNG, and for the SVG when that download exists. */
+  function syncQrOpenWith(): void {
+    const pngHost = openHost(downloadPng!);
+    const svgHost = openHost(downloadSvg!);
+    if (pngBlob) attachResultOpenWith(pngHost, "qrcode.png", "image/png", () => pngBlob!);
+    else pngHost.replaceChildren();
+    if (svgBlob) attachResultOpenWith(svgHost, "qrcode.svg", "image/svg+xml", () => svgBlob!);
+    else svgHost.replaceChildren();
+  }
+
   /** Empty input / failed generation: drop the image, downloads and their object URLs. */
   function clearPreview() {
     if (currentPngUrl) URL.revokeObjectURL(currentPngUrl);
     if (currentSvgUrl) URL.revokeObjectURL(currentSvgUrl);
     currentPngUrl = currentSvgUrl = null;
+    pngBlob = svgBlob = null;
+    syncQrOpenWith();
     previewImg!.removeAttribute("src");
     previewImg!.hidden = true;
     placeholder!.hidden = false;
@@ -397,8 +422,11 @@ function init() {
       // Commit: swap object URLs (release the replaced ones once the new image is decoded).
       const oldPng = currentPngUrl;
       const oldSvg = currentSvgUrl;
-      currentPngUrl = URL.createObjectURL(new Blob([pngBytes.slice()], { type: "image/png" }));
-      currentSvgUrl = wantSvg && svg ? URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })) : null;
+      pngBlob = new Blob([pngBytes.slice()], { type: "image/png" });
+      svgBlob = wantSvg && svg ? new Blob([svg], { type: "image/svg+xml" }) : null;
+      currentPngUrl = URL.createObjectURL(pngBlob);
+      currentSvgUrl = svgBlob ? URL.createObjectURL(svgBlob) : null;
+      syncQrOpenWith();
       previewImg!.src = currentPngUrl;
       previewImg!.hidden = false;
       placeholder!.hidden = true;

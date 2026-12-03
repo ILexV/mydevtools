@@ -79,28 +79,40 @@ const linuxExactSize = linux ? new Intl.NumberFormat(numberLocale).format(linux.
       </aside>
     </section>
 
-    {linux && (
-      <section class="agent-section" aria-labelledby="linux-title">
-        <div class="section-heading">
-          <span class="section-icon"><Icon name="download" size={20} /></span>
-          <div>
-            <h2 id="linux-title">{label("LinuxTitle")}</h2>
-            <p>{label("LinuxHint")}</p>
+    <section class="agent-section" aria-labelledby="linux-title">
+      <div class="section-heading">
+        <span class="section-icon"><Icon name="download" size={20} /></span>
+        <div>
+          <h2 id="linux-title">{label("LinuxTitle")}</h2>
+          <p>{label("LinuxHint")}</p>
+        </div>
+      </div>
+      {linux && (
+        <>
+          <div class="agent-actions">
+            <a class="ds-btn ds-btn-primary agent-download" href={linuxHref} download={linux.file} data-local-agent-linux>
+              <Icon name="download" size={17} />{label("LinuxDownloadButton")}
+            </a>
           </div>
-        </div>
-        <div class="agent-actions">
-          <a class="ds-btn ds-btn-primary agent-download" href={linuxHref} download={linux.file} data-local-agent-linux>
-            <Icon name="download" size={17} />{label("LinuxDownloadButton")}
-          </a>
-        </div>
-        <dl class="release-details">
-          <div><dt>{label("VersionLabel")}</dt><dd>{release.version}</dd></div>
-          <div><dt>{label("PlatformLabel")}</dt><dd>{label("LinuxPlatformValue")}</dd></div>
-          <div><dt>{label("SizeLabel")}</dt><dd>{linuxSize} ({linuxExactSize} B)</dd></div>
-          <div class="release-hash"><dt>{label("Sha256Label")}</dt><dd>{linux.sha256}</dd></div>
-        </dl>
-      </section>
-    )}
+          <dl class="release-details">
+            <div><dt>{label("VersionLabel")}</dt><dd>{release.version}</dd></div>
+            <div><dt>{label("PlatformLabel")}</dt><dd>{label("LinuxPlatformValue")}</dd></div>
+            <div><dt>{label("SizeLabel")}</dt><dd>{linuxSize} ({linuxExactSize} B)</dd></div>
+            <div class="release-hash"><dt>{label("Sha256Label")}</dt><dd>{linux.sha256}</dd></div>
+          </dl>
+        </>
+      )}
+      <div class="linux-notes">
+        <section class="ds-panel info-card" aria-labelledby="linux-setup-title">
+          <h2 id="linux-setup-title">{label("LinuxSetupTitle")}</h2>
+          <p>{label("LinuxSetupBody")}</p>
+        </section>
+        <section class="ds-panel info-card" aria-labelledby="linux-vault-title">
+          <h2 id="linux-vault-title">{label("LinuxVaultTitle")}</h2>
+          <p>{label("LinuxVaultBody")}</p>
+        </section>
+      </div>
+    </section>
 
     <section class="agent-section" aria-labelledby="setup-title">
       <div class="section-heading">
@@ -235,6 +247,8 @@ const linuxExactSize = linux ? new Intl.NumberFormat(numberLocale).format(linux.
   .release-details .release-hash { display: block; }
   .release-hash dd { margin-top: 0.35rem; padding: 0.65rem; text-align: start; overflow-wrap: anywhere; background: var(--mdt-surface-inset); border-radius: var(--mdt-radius-xs); font-size: var(--mdt-fs-micro); }
   .agent-section { margin-block: 3rem; }
+  .linux-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1.6rem; }
+  .linux-notes .info-card h2 { margin-top: 0; }
   .section-heading { align-items: flex-start; gap: 1rem; max-width: 48rem; }
   .section-icon { width: 2.5rem; height: 2.5rem; border-radius: var(--mdt-radius-sm); }
   .section-heading h2, .capability h2 { font-size: var(--mdt-fs-h2); }
@@ -264,7 +278,7 @@ const linuxExactSize = linux ? new Intl.NumberFormat(numberLocale).format(linux.
   }
   @media (max-width: 40rem) {
     .agent-page { width: min(100% - 1.25rem, var(--mdt-content-max)); padding-top: 2rem; }
-    .agent-grid { grid-template-columns: 1fr; }
+    .agent-grid, .linux-notes { grid-template-columns: 1fr; }
     .release-details div { display: block; }
     .release-details dd { margin-top: 0.15rem; text-align: start; }
   }

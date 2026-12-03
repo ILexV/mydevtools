@@ -19,6 +19,7 @@ import {
 } from "@/scripts/wasm/aead-file-client";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
 import { formatBytes, formatString } from "@/lib/format";
+import { attachResultOpenWith } from "@/scripts/result-open-with";
 import { revealOutput, separateWasmLoad, setFileProgressVisible, syncEmptyState } from "@/scripts/tool-ui";
 import {
   AEAD_KDF_LIMITS,
@@ -231,6 +232,7 @@ function init() {
     headerField.textContent = "";
     resultField.textContent = "";
     downloadButton.disabled = true;
+    downloadButton.parentElement?.querySelector("[data-result-open-with]")?.remove();
     if (outputPanel) syncEmptyState(outputPanel, true);
   }
 
@@ -328,6 +330,8 @@ function init() {
       }
       resultField.textContent = `${outName} • ${formatBytes(blob.size, 2)}`;
       downloadButton.disabled = false;
+      const openHost = downloadButton.parentElement;
+      if (openHost) attachResultOpenWith(openHost, outName, blob.type || "application/octet-stream", () => blob);
       if (outputPanel) syncEmptyState(outputPanel, false);
       showNotes(notes);
       revealOutput(outputPanel);

@@ -75,5 +75,5 @@
   "Seo_DetailedDescription": "支持的类型是 A、AAAA、CNAME、MX、NS、TXT、SOA 和 PTR。只有 PTR 接受 IP 地址，并由代理反写成 in-addr.arpa 或 ip6.arpa。应答区按解析器返回的内容显示，地址记录旁的 CNAME 也会保留。空的 NOERROR 表示没有记录，NXDOMAIN 表示 DNS 中没有该名称。查询走操作系统解析器，因此分割 DNS 和本机搜索列表仍然有效。它不会发到 MyDevTools 服务器，也不是公共 DNS-over-HTTPS。所选记录类型留在此浏览器中。名称和记录不会保存。",
   "Seo_Examples": "- `example.com` 类型 A 显示这台计算机解析器给出的 IPv4 地址。\n- `example.com` 类型 MX 显示邮件服务器及其优先级。\n- `1.1.1.1` 类型 PTR 查询反向名称。",
   "Seo_HowToSteps": "### 步骤 1：启动本地代理\n下载并启动代理，复制配对码。\n\n### 步骤 2：配对 DNS 查询\n粘贴配对码并连接。此页请求 dns.lookup，并保留此浏览器已有的能力。\n\n### 步骤 3：查询一个名称\n输入主机名，选择 A、AAAA、CNAME、MX、NS、TXT、SOA 或 PTR，然后按查询。PTR 请输入 IP 地址。\n\n### 步骤 4：阅读应答\n表格列出名称、类型、TTL、MX 优先级和数据。可以把应答复制为文本。重新加载页面会清掉它。",
-  "Seo_Tips": "- 丢失或被拒绝的查询是错误。空的 NOERROR 应答不是失败。\n- 不读取 hosts 文件。只有 DNS 解析器作答。\n- 同时最多四个查询。这不是扫描网络，也不是枚举记录类型。\n- 已发布的 Windows 下载可能比此页旧。DNS 查询需要宣告 dns.lookup 的代理。"
+  "Seo_Tips": "- 丢失或被拒绝的查询是错误。空的 NOERROR 应答不是失败。\n- 不读取 hosts 文件。只有 DNS 解析器作答。\n- 同时最多四个查询。这不是扫描网络，也不是枚举记录类型。\n- 已发布的 Windows 安装程序和 Linux 二进制文件可能比这一页旧。DNS 查询需要宣告 dns.lookup 的代理。"
 }

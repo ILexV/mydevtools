@@ -2,7 +2,7 @@
  * Shared browser controller for the text-or-file encoders (base32, base58,
  * hex): encode/decode text via `encoding-client`, files via the worker
  * (`encoding-file-client`, progress + cancel), drag & drop, swap/clear,
- * copy/download, localized errors with caret placement, preview/full output,
+ * copy/download, "Open with" for the downloadable result (not stored), localized errors with caret placement, preview/full output,
  * workbench empty states (input overlay + "Load example", compact output
  * placeholder). Each tool's `*.client.ts` passes its prefix (`data-<prefix>-*`
  * hooks), option reader, file extension and example text. Shell markup:
@@ -31,6 +31,7 @@ import {
   type EncodingOptions,
 } from "@/scripts/wasm/encoding-client";
 import { encodeFile, decodeFile } from "@/scripts/wasm/encoding-file-client";
+import { attachResultOpenWith } from "@/scripts/result-open-with";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
 import { charIndexToUtf16, classifyEncodingError, encodingInputTooLarge, ENCODING_PREVIEW_CHARS, outputFileName, previewText, type EncodingErrorKey } from "@/tools/encoding-ui";
 
@@ -198,6 +199,14 @@ export function initEncodingTool(config: EncodingToolConfig): void {
     lastDownload = dl;
     if (downloadBtn) downloadBtn.disabled = !dl;
     syncOutput();
+    const host = downloadBtn?.parentElement;
+    if (!host) return;
+    if (!dl) {
+      host.querySelector("[data-result-open-with]")?.remove();
+      return;
+    }
+    const blob = dl.blob;
+    attachResultOpenWith(host, dl.name, blob.type || "application/octet-stream", () => blob);
   }
 
   function setBusy(busy: boolean, trigger?: HTMLButtonElement | null) {

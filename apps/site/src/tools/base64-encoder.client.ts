@@ -24,6 +24,7 @@ import { encodeFile, decodeFile } from "@/scripts/wasm/encoding-file-client";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
 import { detectFileType, isLikelyText } from "@/tools/base64";
 import { charIndexToUtf16, classifyEncodingError, ENCODING_PREVIEW_CHARS, outputFileName, previewText, type EncodingErrorKey } from "@/tools/encoding-ui";
+import { attachResultOpenWith } from "@/scripts/result-open-with";
 import { onReady } from "@/tools/encoding-tool";
 
 interface Strings {
@@ -187,6 +188,14 @@ function init() {
     lastDownload = dl;
     if (downloadBtn) downloadBtn.disabled = !dl;
     syncOutput();
+    const host = downloadBtn?.parentElement;
+    if (!host) return;
+    if (!dl) {
+      host.querySelector("[data-result-open-with]")?.remove();
+      return;
+    }
+    const blob = dl.blob;
+    attachResultOpenWith(host, dl.name, blob.type || "application/octet-stream", () => blob);
   }
 
   function clearDetect() {

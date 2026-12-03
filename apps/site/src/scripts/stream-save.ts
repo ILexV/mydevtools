@@ -27,11 +27,17 @@ export interface StreamSaveResult<T> {
   value: T;
   bytesWritten: number;
   mode: "file-system" | "blob";
+  /** Fallback bytes, kept so another tool can open the download without a second copy. */
+  blob?: Blob;
+  /** Picker destination. Another tool can open this handle instead of copying the file. */
+  handle?: FileSystemFileHandle;
 }
 
 interface WritableDestination {
   readonly mode: "file-system" | "blob";
   readonly bytesWritten: number;
+  blob: Blob | null;
+  handle: FileSystemFileHandle | null;
   write(bytes: Uint8Array): Promise<void>;
   close(): Promise<void>;
   abort(reason: unknown): Promise<void>;
@@ -122,6 +128,8 @@ async function createDestination(options: StreamSaveOptions): Promise<WritableDe
     let finished = false;
     return {
       mode: "file-system",
+      blob: null,
+      handle: handle as FileSystemFileHandle,
       get bytesWritten() { return bytesWritten; },
       async write(bytes) {
         if (finished) throw new StreamSaveError("storage-failed", "The destination is closed");
@@ -152,8 +160,11 @@ async function createDestination(options: StreamSaveOptions): Promise<WritableDe
   const parts: BlobPart[] = [];
   let bytesWritten = 0;
   let finished = false;
+  let blob: Blob | null = null;
   return {
     mode: "blob",
+    get blob() { return blob; },
+    handle: null,
     get bytesWritten() { return bytesWritten; },
     async write(bytes) {
       if (finished) throw new StreamSaveError("storage-failed", "The destination is closed");
@@ -166,7 +177,8 @@ async function createDestination(options: StreamSaveOptions): Promise<WritableDe
     async close() {
       if (finished) return;
       try {
-        downloadBlob(new Blob(parts, { type: options.mimeType }), options.suggestedName);
+        blob = new Blob(parts, { type: options.mimeType });
+        downloadBlob(blob, options.suggestedName);
         finished = true;
         parts.length = 0;
       } catch (error) {
@@ -183,7 +195,9 @@ async function createDestination(options: StreamSaveOptions): Promise<WritableDe
 
 /**
  * Save incrementally to a user-selected file, or to an explicitly bounded Blob
- * fallback. A failed or canceled producer aborts a partial picker destination.
+ * fallback. The result keeps the picker handle or the fallback blob so another
+ * tool can open that same file without copying it again. A failed or canceled
+ * producer aborts a partial picker destination.
  */
 export async function saveStreamedFile<T>(
   options: StreamSaveOptions,
@@ -209,7 +223,13 @@ export async function saveStreamedFile<T>(
     const value = await Promise.race([produce({ write: (bytes) => destination.write(bytes) }), abortPromise]);
     if (options.signal?.aborted) throw new StreamSaveError("aborted", "Saving was canceled");
     await destination.close();
-    return { value, bytesWritten: destination.bytesWritten, mode: destination.mode };
+    return {
+      value,
+      bytesWritten: destination.bytesWritten,
+      mode: destination.mode,
+      ...(destination.blob ? { blob: destination.blob } : {}),
+      ...(destination.handle ? { handle: destination.handle } : {}),
+    };
   } catch (error) {
     await destination.abort(error);
     if (error instanceof StreamSaveError) throw error;

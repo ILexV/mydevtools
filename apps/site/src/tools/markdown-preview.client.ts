@@ -16,6 +16,7 @@ import { demoteHeadings, sanitizeHtml } from "@/tools/markdown-sanitize";
 import { readOpenText } from "@/scripts/read-open-text";
 import { bindDropzone, bindEmptyState, bindLoadExample, copyWithFeedback, setFieldValue, syncEmptyState } from "@/scripts/tool-ui";
 import { createAutomaticToolUse } from "@/scripts/analytics/automatic-use";
+import { attachResultOpenWith } from "@/scripts/result-open-with";
 
 interface MarkedGlobal {
   parse(src: string, options?: Record<string, unknown>): string;
@@ -164,6 +165,7 @@ function init(): void {
         output.appendChild(p);
       }
       errorDiv.hidden = true;
+      syncHtmlOpen();
       if (window.marked) operation?.complete();
       else operation?.fail("processing_error");
     } catch (error) {
@@ -220,10 +222,9 @@ function init(): void {
     errorDiv.hidden = false;
   }
 
-  /** Legacy download: standalone HTML document with inline print styles. */
-  function downloadAsHTML(): void {
-    const htmlContent =
-      '<!DOCTYPE html>\n' +
+  /** Standalone HTML document the download and "Open with" both use. */
+  function htmlDocument(): string {
+    return '<!DOCTYPE html>\n' +
       '<html lang="en">\n' +
       '<head>\n' +
       '    <meta charset="UTF-8">\n' +
@@ -282,8 +283,22 @@ function init(): void {
       exportHtml +
       '\n</body>\n' +
       '</html>';
+  }
 
-    const blob = new Blob([htmlContent], { type: "text/html" });
+  /** "Open with" for the HTML file. Empty markdown removes the menu. The file is not stored. */
+  function syncHtmlOpen(): void {
+    const host = downloadBtn?.parentElement;
+    if (!host) return;
+    if (!exportHtml) {
+      host.querySelector("[data-result-open-with]")?.remove();
+      return;
+    }
+    attachResultOpenWith(host, "markdown-preview.html", "text/html", () => new Blob([htmlDocument()], { type: "text/html" }));
+  }
+
+  /** Legacy download: standalone HTML document with inline print styles. */
+  function downloadAsHTML(): void {
+    const blob = new Blob([htmlDocument()], { type: "text/html" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;

@@ -49,9 +49,9 @@
   "Lab_Sample2": "café ☕ 東京 🚀",
   "Lab_Sample3": "?q=dev tools&page=2",
   "Drop_Title": "Datei ablegen und öffnen",
-  "Drop_Hint": "Wählen Sie ein Werkzeug, das diese Datei öffnet. Die Datei bleibt in diesem Browser.",
+  "Drop_Hint": "Wählen Sie ein Werkzeug, das diese Datei öffnet. Die Datei bleibt in diesem Browser. Eine große Datei wird nicht kopiert, wenn der Browser einen Dateiverweis behält.",
   "Drop_OpenWith": "Öffnen mit",
-  "Drop_TooLarge": "Diese Ablage ist größer als {0} und wird nicht kopiert. Legen Sie sie auf dem Desktop ab.",
+  "Drop_TooLarge": "Diese Datei ist größer als {0}, und der Browser hat keinen Dateiverweis behalten, deshalb wird sie nicht kopiert. Nutzen Sie die Schaltfläche zum Auswählen, wenn sie die Datei behält, oder legen Sie sie auf dem Desktop ab.",
   "Drop_None": "Kein Spezialwerkzeug passt zu dieser Datei. Hash, Hex und Verschlüsselung nehmen jede Datei.",
   "Drop_Failed": "Die Datei konnte nicht an das Werkzeug übergeben werden. Versuchen Sie es erneut."
 }

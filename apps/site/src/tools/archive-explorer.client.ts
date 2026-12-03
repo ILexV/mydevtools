@@ -6,7 +6,8 @@
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { createExplorerTable, type ExplorerTable } from "@/scripts/explorer-table";
 import { bindDropzone, engineLost, forgetEngine, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible, syncEmptyState } from "@/scripts/tool-ui";
-import { saveWorkerStreamedFile, StreamSaveError } from "@/scripts/stream-save";
+import { attachResultOpenWith } from "@/scripts/result-open-with";
+import { saveWorkerStreamedFile, StreamSaveError, type StreamSaveResult } from "@/scripts/stream-save";
 import { localizeResourceError, localizeResourceLimit } from "@/scripts/wasm/worker-protocol";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
 import { ARCHIVE_EXPORT_FALLBACK_BYTES, ZIP_METHOD_NAMES } from "@/tools/archive-format";
@@ -450,6 +451,24 @@ function init(): void {
     }
   }
 
+  /**
+   * Offers the saved archive or extracted file in other tools. A picker handle
+   * is handed off as a handle; the in-memory fallback keeps its blob. Nothing
+   * is written to localStorage.
+   */
+  function offerSavedFile(host: HTMLElement | null, name: string, type: string, saved: StreamSaveResult<unknown>): void {
+    if (!host) return;
+    if (saved.handle) {
+      const handle = saved.handle;
+      attachResultOpenWith(host, name, type, () => new Blob([], { type }), () => handle);
+      return;
+    }
+    if (saved.blob) {
+      const blob = saved.blob;
+      attachResultOpenWith(host, name, type, () => blob);
+    }
+  }
+
   function renderExtractResult(result: ExtractSummary): void {
     if (!extractResult) return;
     const skipped = result.skippedUnsafe + result.skippedLinks + result.skippedEncrypted + result.skippedUnsupported + result.failed;
@@ -495,22 +514,30 @@ function init(): void {
     };
     try {
       let result: ExtractSummary;
+      // Attach only after this extract is still the current one, so a newer run does not keep the old file.
+      let attachSaved: (() => void) | null = null;
       if (directory) {
         result = await api.extract(sessionId, target, { directory }, controller.signal, onExtractProgress, split.onModuleReady);
       } else {
         const stem = file.name.replace(/\.(tar\.)?[^.]+$/u, "") || "archive";
+        const suggestedName = target === "file" ? selectedName || "file" : `${stem}-selected.zip`;
+        const mimeType = target === "file" ? "application/octet-stream" : "application/zip";
+        const saveHost = extractZip?.closest<HTMLElement>(".ds-action-row") ?? null;
+        saveHost?.querySelector("[data-result-open-with]")?.remove();
         const saved = await saveWorkerStreamedFile({
-          suggestedName: target === "file" ? selectedName || "file" : `${stem}-selected.zip`,
-          mimeType: target === "file" ? "application/octet-stream" : "application/zip",
+          suggestedName,
+          mimeType,
           extensions: target === "file" ? undefined : ["zip"],
           fallbackMaxBytes: ARCHIVE_EXPORT_FALLBACK_BYTES,
           signal: controller.signal,
         }, (stream, workerSignal) => api.extract(sessionId, target, { stream }, workerSignal, onExtractProgress, split.onModuleReady));
         result = saved.value;
+        attachSaved = () => offerSavedFile(saveHost, suggestedName, mimeType, saved);
       }
       if (token !== generation) return;
       activeAbort = null;
       setBusy(false);
+      attachSaved?.();
       renderExtractResult(result);
       showStatus(strings.StatusExtracted);
     } catch (error) {
@@ -586,10 +613,14 @@ function init(): void {
         showStatus(strings.StatusCreating);
       },
     });
+    const suggestedName = `${stem}.${formatValue}`;
+    const mimeType = formatValue === "zip" ? "application/zip" : formatValue === "tar" ? "application/x-tar" : formatValue === "tar.gz" ? "application/gzip" : "application/zstd";
+    const saveHost = createButton?.closest<HTMLElement>(".ds-action-row") ?? null;
+    saveHost?.querySelector("[data-result-open-with]")?.remove();
     try {
       const saved = await saveWorkerStreamedFile({
-        suggestedName: `${stem}.${formatValue}`,
-        mimeType: formatValue === "zip" ? "application/zip" : formatValue === "tar" ? "application/x-tar" : formatValue === "tar.gz" ? "application/gzip" : "application/zstd",
+        suggestedName,
+        mimeType,
         extensions: [formatValue.split(".").pop()!],
         fallbackMaxBytes: ARCHIVE_EXPORT_FALLBACK_BYTES,
         signal: controller.signal,
@@ -601,6 +632,7 @@ function init(): void {
       activeAbort = null;
       setBusy(false);
       const { entries, inputBytes, outputBytes } = saved.value;
+      offerSavedFile(saveHost, suggestedName, mimeType, saved);
       showStatus(`${strings.StatusCreated} ${formatString(strings.CreatedLine, format(entries), formatBytes(inputBytes), formatBytes(outputBytes))}`);
       operation.complete();
     } catch (error) {

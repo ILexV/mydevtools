@@ -5,6 +5,7 @@
  */
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { createExplorerTable, type ExplorerTable } from "@/scripts/explorer-table";
+import { attachResultOpenWith } from "@/scripts/result-open-with";
 import { bindDropzone, setDropzoneHasFile, syncEmptyState } from "@/scripts/tool-ui";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
 import { localizeResourceError, localizeResourceLimit } from "@/scripts/wasm/worker-protocol";
@@ -551,8 +552,11 @@ function init(): void {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       const stem = current.file.name.replace(/\.[^.]+$/u, "") || "bytes";
+      const exportName = `${stem}-${range.start.toString(16)}-${range.end.toString(16)}.bin`;
+      const openHost = downloadButton.parentElement;
+      if (openHost) attachResultOpenWith(openHost, exportName, "application/octet-stream", () => blob);
       link.href = url;
-      link.download = `${stem}-${range.start.toString(16)}-${range.end.toString(16)}.bin`;
+      link.download = exportName;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       showStatus(strings.StatusExported);

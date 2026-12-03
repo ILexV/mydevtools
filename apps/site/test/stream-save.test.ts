@@ -52,6 +52,7 @@ test("Blob fallback snapshots chunks before a producer reuses its buffer", async
     assert.equal(result.bytesWritten, 2);
     assert.ok(capture.downloaded);
     assert.equal(await capture.downloaded.text(), "ab");
+    assert.equal(await result.blob?.text(), "ab");
   } finally {
     if (windowDescriptor) Object.defineProperty(globalThis, "window", windowDescriptor);
     else Reflect.deleteProperty(globalThis, "window");
@@ -87,13 +88,16 @@ test("native picker receives a MIME type without parameters", async () => {
       },
     });
 
-    await saveStreamedFile({
+    const saved = await saveStreamedFile({
       suggestedName: "rows.csv",
       mimeType: "text/csv;charset=utf-8",
       extensions: ["csv"],
       fallbackMaxBytes: 16,
     }, async (sink) => sink.write(new TextEncoder().encode("a\r\n")));
 
+    assert.equal(saved.mode, "file-system");
+    assert.ok(saved.handle);
+    assert.equal(saved.blob, undefined);
     assert.ok(capture.pickerOptions);
     assert.deepEqual(Object.keys(capture.pickerOptions.types?.[0]?.accept ?? {}), ["text/csv"]);
     assert.equal(new TextDecoder().decode(chunks[0]), "a\r\n");

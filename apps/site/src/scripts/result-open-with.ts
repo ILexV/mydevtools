@@ -43,15 +43,26 @@ interface ResultSource {
   name: string;
   type: string;
   getBlob: () => Blob;
+  /** Set when the result was saved through the file picker, so the hand-off keeps the handle. */
+  getHandle?: () => FileSystemFileHandle | null;
 }
 
 const sources = new WeakMap<HTMLDetailsElement, ResultSource>();
 
 /**
- * Puts an "Open with" menu in `container`. The blob is read when the menu
- * opens, so a later result replaces the previous one without a second button.
+ * Puts an "Open with" menu in `container`. The menu is filled from the file
+ * name and type, and the bytes are read only when a tool is chosen. Pass
+ * `getHandle` when the result is already a file-system handle (a saved archive):
+ * the hand-off then stores that handle and does not copy the bytes. A later
+ * result replaces the previous one without a second button.
  */
-export function attachResultOpenWith(container: HTMLElement, name: string, type: string, getBlob: () => Blob): void {
+export function attachResultOpenWith(
+  container: HTMLElement,
+  name: string,
+  type: string,
+  getBlob: () => Blob,
+  getHandle?: () => FileSystemFileHandle | null,
+): void {
   let details = container.querySelector<HTMLDetailsElement>("[data-result-open-with]");
   let menu = details?.querySelector<HTMLElement>(".mdt-transfer-menu") ?? null;
   if (!details || !menu) {
@@ -72,9 +83,8 @@ export function attachResultOpenWith(container: HTMLElement, name: string, type:
       const source = sources.get(host);
       if (!source) return;
       list.replaceChildren();
-      const blob = source.getBlob();
-      const file = new File([blob], source.name, { type: source.type || blob.type || "application/octet-stream" });
-      const matches = toolsForFiles([file], AVAILABLE).filter((slug) => slug !== currentSlug());
+      const matches = toolsForFiles([{ name: source.name, type: source.type }], AVAILABLE)
+        .filter((slug) => slug !== currentSlug());
       const slugs = matches.slice(0, openWithVisibleCount(matches.length));
       for (const slug of slugs) {
         const button = document.createElement("button");
@@ -83,7 +93,7 @@ export function attachResultOpenWith(container: HTMLElement, name: string, type:
         button.textContent = toolTitle(slug);
         button.addEventListener("click", () => {
           host.open = false;
-          void openResultIn(slug, file, list);
+          void openResultIn(slug, source, list);
         });
         list.append(button);
       }
@@ -92,7 +102,7 @@ export function attachResultOpenWith(container: HTMLElement, name: string, type:
       placeResultMenu(host, list);
     });
   }
-  sources.set(details, { name, type, getBlob });
+  sources.set(details, { name, type, getBlob, getHandle });
 }
 
 /** Opens the result menu on the side that has room and keeps it inside the viewport. */
@@ -120,25 +130,44 @@ function currentSlug(): string {
   return document.querySelector("[data-visit-slug]")?.getAttribute("data-slug") ?? "";
 }
 
-async function openResultIn(slug: string, file: File, menu: HTMLElement): Promise<void> {
+function showHandoffLimit(menu: HTMLElement, size: number): void {
+  menu.replaceChildren();
+  const note = document.createElement("p");
+  note.className = "mdt-transfer-option";
+  note.textContent = wholeFileLimitMessage(size, HANDOFF_MAX_BLOB_BYTES);
+  menu.append(note);
+  const details = menu.closest("details");
+  if (details) details.open = true;
+}
+
+function goToTool(slug: string, key: string): void {
+  const href = toolHref(slug);
+  const url = new URL(href, location.origin);
+  url.searchParams.set("handoff", key);
+  location.assign(`${url.pathname}${url.search}`);
+}
+
+/** Hands the result to another tool. A saved file handle is parked as-is; bytes are copied only under the hand-off cap. */
+async function openResultIn(slug: string, source: ResultSource, menu: HTMLElement): Promise<void> {
   const embedded = window.parent !== window && new URLSearchParams(location.search).get("embed") === "1";
-  if (handoffBlobTooLarge(file.size)) {
-    menu.replaceChildren();
-    const note = document.createElement("p");
-    note.className = "mdt-transfer-option";
-    note.textContent = wholeFileLimitMessage(file.size, HANDOFF_MAX_BLOB_BYTES);
-    menu.append(note);
-    const details = menu.closest("details");
-    if (details) details.open = true;
+  const handle = source.getHandle?.() ?? null;
+  if (handle && !embedded) {
+    const key = await parkHandoff({ handles: [handle] });
+    goToTool(slug, key);
     return;
   }
+  const blob = handle ? await handle.getFile() : source.getBlob();
+  if (handoffBlobTooLarge(blob.size)) {
+    showHandoffLimit(menu, blob.size);
+    return;
+  }
+  const file = blob instanceof File
+    ? blob
+    : new File([blob], source.name, { type: source.type || blob.type || "application/octet-stream" });
   if (embedded) {
     window.parent.postMessage({ type: "mdt:open-with-files", slug, files: [file] }, location.origin);
     return;
   }
   const key = await parkHandoff({ files: [file] });
-  const href = toolHref(slug);
-  const url = new URL(href, location.origin);
-  url.searchParams.set("handoff", key);
-  location.assign(`${url.pathname}${url.search}`);
+  goToTool(slug, key);
 }

@@ -78,7 +78,9 @@
  * milliseconds use Math.round, which rounds a half toward +∞.
  * CMYK percentages and WCAG contrast match the published formulas
  * transcribed independently. Math.round sends 76.5 to 77. Python
- * round sends that half to 76.
+ * round sends that half to 76. Regex spans match re.finditer while
+ * every character is in the BMP. An emoji is two UTF-16 units.
+ * Backreferences and look-around are errors here. Python matches them.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -4515,6 +4517,201 @@ test("CMYK and WCAG match the published formulas", () => {
   assert.equal(formatRatio(4.4996), "4.49");
   assert.equal(formatRatio(4.5), "4.50");
   assert.equal(formatRatio(7), "7.00");
+});
+
+interface RegexCapture {
+  index: number;
+  name?: string | null;
+  matched: boolean;
+  text?: string | null;
+  start?: number | null;
+  end?: number | null;
+}
+
+interface RegexRun {
+  matches: { text: string; start: number; end: number; captures: RegexCapture[] }[];
+  error?: string | null;
+  truncated: boolean;
+  groups: (string | null)[];
+}
+
+interface PyRegexMatch {
+  text: string;
+  start: number;
+  end: number;
+  caps: { text: string | null; start: number | null; end: number | null }[];
+}
+
+interface PyRegex {
+  rows: { ok: boolean; matches?: PyRegexMatch[]; groups?: Record<string, number>; n?: number; error?: string }[];
+  cap: number;
+}
+
+/**
+ * re.finditer spans are Unicode code points. A missing group is None.
+ * Patterns Python rejects come back as PatternError text.
+ * cap is the match count of "a" over 10005 a's.
+ */
+function pythonRegex(cases: [string, string][]): PyRegex {
+  const result = spawnSync("python3", ["-c", `
+import json, re, sys
+payload = json.loads(sys.stdin.read())
+rows = []
+for pattern, text in payload["cases"]:
+    try:
+        cre = re.compile(pattern)
+        matches = []
+        for m in cre.finditer(text):
+            caps = []
+            for i in range(1, cre.groups + 1):
+                g = m.group(i)
+                span = m.span(i)
+                caps.append({"text": g, "start": None if g is None else span[0], "end": None if g is None else span[1]})
+            matches.append({"text": m.group(0), "start": m.start(), "end": m.end(), "caps": caps})
+        rows.append({"ok": True, "matches": matches, "groups": dict(cre.groupindex), "n": cre.groups})
+    except re.error as e:
+        rows.append({"ok": False, "error": f"{type(e).__name__}: {e}"})
+cap = sum(1 for _ in re.finditer("a", "a" * 10005))
+print(json.dumps({"rows": rows, "cap": cap}))
+`], {
+    input: JSON.stringify({ cases }),
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as PyRegex;
+}
+
+/**
+ * BMP spans match re.finditer. Emoji offsets are UTF-16 units.
+ * Backreferences and look-around are errors here and matches there.
+ * (?<name>) is accepted here and rejected by re. A 10_000 match cap
+ * stops a longer run. ^(a+)+$ finishes with no match.
+ */
+test("regex matches Python re on patterns both accept", async (t) => {
+  const regex = await loadDomain("regex_tool", "regex_tool.js");
+  if (!regex) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const testRegex = regex.mod.test_regex as (pattern: string, text: string) => RegexRun;
+  const emoji = "Привет мир 😀 日本 ok";
+  const cases: [string, string][] = [
+    ["\\d+", "a1 b22 c333"],
+    ["(?P<year>\\d{4})-(\\d{2})", "до 2024-05"],
+    ["(?i)HELLO", "hello"],
+    ["(?m)^x", "x\nx"],
+    ["^x", "x\nx"],
+    ["(?s)a.b", "a\nb"],
+    ["a.b", "a\nb"],
+    ["a(b)?(c*)", "a"],
+    ["a(b)?(c*)", "ac"],
+    ["a(b)?(c*)", "ab"],
+    ["x*", "ab"],
+    ["", "ab"],
+    ["a", ""],
+    ["^(a+)+$", `${"a".repeat(12)}!`],
+    ["ok|мир|日本|😀", emoji],
+    ["(a)\\1", "aa"],
+    ["(?=a)", "a"],
+    ["(?<n>y)", "y"],
+    ["(unclosed", "text"],
+  ];
+  const shared = 14;
+  const py = pythonRegex(cases);
+  for (let i = 0; i < shared; i++) {
+    const [pattern, text] = cases[i];
+    const ours = testRegex(pattern, text);
+    const row = py.rows[i];
+    assert.equal(row.ok, true, pattern);
+    assert.equal(ours.error ?? null, null, pattern);
+    assert.equal(ours.truncated, false, pattern);
+    assert.equal(ours.matches.length, row.matches!.length, pattern);
+    for (let m = 0; m < ours.matches.length; m++) {
+      const got = ours.matches[m];
+      const exp = row.matches![m];
+      assert.equal(got.text, exp.text, pattern);
+      assert.equal(got.start, exp.start, pattern);
+      assert.equal(got.end, exp.end, pattern);
+      assert.equal(got.captures.length, exp.caps.length, pattern);
+      for (let c = 0; c < got.captures.length; c++) {
+        const cap = got.captures[c];
+        const other = exp.caps[c];
+        const textOf = cap.matched ? (cap.text ?? "") : null;
+        assert.equal(textOf, other.text, `${pattern} group ${c}`);
+        if (other.text === null) {
+          assert.equal(cap.matched, false);
+          assert.equal(cap.start ?? null, null);
+          assert.equal(cap.end ?? null, null);
+        } else {
+          assert.equal(cap.start, other.start);
+          assert.equal(cap.end, other.end);
+        }
+      }
+    }
+  }
+
+  const dated = testRegex("(?P<year>\\d{4})-(\\d{2})", "до 2024-05");
+  assert.equal(dated.matches[0].captures[0].name, "year");
+  assert.equal(dated.matches[0].captures[1].name ?? null, null);
+  assert.equal(dated.groups.length, 2);
+  assert.equal(dated.groups[0], "year");
+  assert.equal(dated.groups[1] ?? null, null);
+  assert.equal(py.rows[1].groups?.year, 1);
+  assert.equal(py.rows[1].n, 2);
+  const emptyGroup = testRegex("a(b)?(c*)", "a");
+  assert.equal(emptyGroup.matches[0].captures[0].matched, false);
+  assert.equal(emptyGroup.matches[0].captures[1].text, "");
+
+  const found = testRegex("ok|мир|日本|😀", emoji);
+  assert.deepEqual(found.matches.map((m) => [m.start, m.end, m.text]), [
+    [7, 10, "мир"], [11, 13, "😀"], [14, 16, "日本"], [17, 19, "ok"],
+  ]);
+  assert.deepEqual(py.rows[shared].matches!.map((m) => [m.start, m.end, m.text]), [
+    [7, 10, "мир"], [11, 12, "😀"], [13, 15, "日本"], [16, 18, "ok"],
+  ]);
+
+  const backref = testRegex("(a)\\1", "aa");
+  assert.equal(backref.matches.length, 0);
+  assert.equal(backref.error, "regex parse error:\n    (a)\\1\n       ^^\nerror: backreferences are not supported");
+  const pyBack = py.rows[shared + 1];
+  assert.equal(pyBack.matches![0].text, "aa");
+  assert.deepEqual([pyBack.matches![0].start, pyBack.matches![0].end], [0, 2]);
+
+  const ahead = testRegex("(?=a)", "a");
+  assert.equal(ahead.error, "regex parse error:\n    (?=a)\n    ^^^\nerror: look-around, including look-ahead and look-behind, is not supported");
+  const pyAhead = py.rows[shared + 2];
+  assert.equal(pyAhead.matches![0].text, "");
+  assert.deepEqual([pyAhead.matches![0].start, pyAhead.matches![0].end], [0, 0]);
+
+  const named = testRegex("(?<n>y)", "y");
+  assert.equal(named.error ?? null, null);
+  assert.equal(named.matches[0].captures[0].name, "n");
+  assert.deepEqual(named.groups, ["n"]);
+  assert.equal(py.rows[shared + 3].ok, false);
+  assert.equal(py.rows[shared + 3].error, "PatternError: unknown extension ?<n at position 1");
+
+  const unclosed = testRegex("(unclosed", "text");
+  assert.equal(unclosed.matches.length, 0);
+  assert.equal(unclosed.groups.length, 0);
+  assert.match(unclosed.error ?? "", /unclosed group/);
+  assert.equal(py.rows[shared + 4].error, "PatternError: missing ), unterminated subpattern at position 0");
+
+  const capped = testRegex("a", "a".repeat(10005));
+  assert.equal(capped.matches.length, 10000);
+  assert.equal(capped.truncated, true);
+  assert.equal(capped.matches[0].start, 0);
+  assert.equal(capped.matches[9999].end, 10000);
+  assert.equal(py.cap, 10005);
+
+  const linear = testRegex("^(a+)+$", `${"a".repeat(200)}!`);
+  assert.equal(linear.error ?? null, null);
+  assert.equal(linear.matches.length, 0);
+  assert.equal(linear.truncated, false);
+  assert.equal(linear.groups.length, 1);
+  assert.equal(linear.groups[0] ?? null, null);
 });
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {

@@ -42,6 +42,11 @@
  * local-time calendar scan. Both day fields restricted means OR.
  * A field that starts with * stays unrestricted for that rule.
  * L and ? are extensions a strict five-field parse rejects.
+ * Base64 standard with padding matches b64encode. Url-safe with
+ * padding matches urlsafe_b64encode. Padding none drops the trailing
+ * equals signs. Optional still writes them. A line wrap inserts
+ * newlines and leaves the last line bare. encodebytes adds one
+ * trailing newline after a non-empty value.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -2737,6 +2742,130 @@ test("cron next runs match a Python calendar scan", () => {
   assert.deepEqual(aliasView.fields?.[3].values, [5]);
   assert.deepEqual(aliasView.fields?.[4].values, [1, 2, 3, 4, 5]);
   assert.equal(py.alias.error, "invalidField");
+});
+
+interface B64Row {
+  b64: string;
+  url: string;
+  mime: string;
+  b2aNl: string;
+}
+
+/** b64encode, urlsafe_b64encode, MIME encodebytes, and b2a_base64 with its one newline. */
+function pythonBase64(hexs: string[]): B64Row[] {
+  const result = spawnSync("python3", ["-c", `
+import base64, binascii, json, sys
+rows = []
+for hexstr in json.loads(sys.stdin.read()):
+    raw = bytes.fromhex(hexstr)
+    rows.append({
+        "b64": base64.b64encode(raw).decode("ascii"),
+        "url": base64.urlsafe_b64encode(raw).decode("ascii"),
+        "mime": base64.encodebytes(raw).decode("ascii"),
+        "b2aNl": binascii.b2a_base64(raw, newline=True).decode("ascii"),
+    })
+print(json.dumps(rows))
+`], {
+    input: JSON.stringify(hexs),
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as B64Row[];
+}
+
+/** Split an encoded string every `width` characters. Width 0 leaves it on one line. No trailing newline. */
+function chunkBase64(text: string, width: number): string {
+  if (width <= 0) return text;
+  const parts: string[] = [];
+  for (let i = 0; i < text.length; i += width) parts.push(text.slice(i, i + width));
+  return parts.join("\n");
+}
+
+/**
+ * Standard padded output matches b64encode. Url-safe padded output
+ * matches urlsafe_b64encode. Padding none strips trailing '='.
+ * Optional still writes the padding. Line wrap is a bare join.
+ * encodebytes adds a trailing newline when the output is not empty.
+ * b2a_base64 adds one newline and does not wrap at 76.
+ */
+test("base64 encode matches Python b64encode", async (t) => {
+  const encoding = await loadDomain("encoding", "encoding.js");
+  if (!encoding) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const encode = encoding.mod.base64_encode as (
+    bytes: Uint8Array,
+    alphabet: string,
+    padding: string,
+    lineWrap?: number | null,
+  ) => string;
+  const inputs: Uint8Array[] = [
+    ...["", "f", "fo", "foo", "foob", "fooba", "foobar", "Hello, World!", "ёжик", "🎉", "a\0b"].map((text) => Buffer.from(text)),
+    Uint8Array.from([0xfb, 0xff, 0xbf]),
+    Uint8Array.from([0xff, 0xfe]),
+    Uint8Array.from({ length: 256 }, (_, i) => i),
+    new Uint8Array(57).fill(0x61),
+    new Uint8Array(58).fill(0x61),
+    new Uint8Array(100),
+    new Uint8Array(200),
+  ];
+  for (let n = 1; n <= 8; n++) inputs.push(new Uint8Array(n).fill(0x61));
+  const rows = pythonBase64(inputs.map((bytes) => Buffer.from(bytes).toString("hex")));
+
+  for (let i = 0; i < inputs.length; i++) {
+    const bytes = inputs[i];
+    const row = rows[i];
+    const label = `${i}:${row.b64.slice(0, 16)}`;
+    assert.equal(encode(bytes, "standard", "required", null), row.b64, label);
+    assert.equal(encode(bytes, "standard", "optional", undefined), row.b64, label);
+    assert.equal(encode(bytes, "standard", "none", null), row.b64.replace(/=+$/, ""), label);
+    assert.equal(encode(bytes, "urlsafe", "required", null), row.url, label);
+    assert.equal(encode(bytes, "urlsafe", "optional", null), row.url, label);
+    assert.equal(encode(bytes, "urlsafe", "none", null), row.url.replace(/=+$/, ""), label);
+    for (const width of [0, 1, 4, 64, 76]) {
+      assert.equal(encode(bytes, "standard", "required", width), chunkBase64(row.b64, width), `${label} wrap ${width}`);
+    }
+    const wrapped = encode(bytes, "standard", "required", 76);
+    assert.equal(row.mime, row.b64 === "" ? "" : `${wrapped}\n`, `${label} mime`);
+    assert.equal(row.b2aNl, `${row.b64}\n`, `${label} b2a`);
+  }
+
+  assert.equal(encode(Buffer.from("foobar"), "standard", "required", null), "Zm9vYmFy");
+  assert.equal(encode(Buffer.from("fo"), "standard", "required", null), "Zm8=");
+  assert.equal(encode(Buffer.from("fo"), "standard", "optional", null), "Zm8=");
+  assert.equal(encode(Buffer.from("fo"), "standard", "none", null), "Zm8");
+  assert.equal(encode(Uint8Array.from([0xfb, 0xff, 0xbf]), "standard", "required", null), "+/+/");
+  assert.equal(encode(Uint8Array.from([0xfb, 0xff, 0xbf]), "urlsafe", "required", null), "-_-_");
+  assert.equal(encode(Uint8Array.from([0xfb, 0xff, 0xbf]), "urlsafe", "none", null), "-_-_");
+  assert.equal(encode(Buffer.from("f"), "standard", "required", 3), "Zg=\n=");
+  const exact = encode(new Uint8Array(57).fill(0x61), "standard", "required", null);
+  assert.equal(exact.length, 76);
+  assert.equal(encode(new Uint8Array(57).fill(0x61), "standard", "required", 76), exact);
+  const long = encode(new Uint8Array(200), "standard", "required", 76);
+  assert.equal(long.endsWith("\n"), false);
+  assert.equal(long.split("\n")[0].length, 76);
+  assert.equal(encode(new Uint8Array(), "standard", "required", 76), "");
+
+  const badAlphabet = (): string => {
+    try {
+      return encode(Uint8Array.of(1), "url", "required", null);
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+  };
+  const badPadding = (): string => {
+    try {
+      return encode(Uint8Array.of(1), "standard", "Required", null);
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+  };
+  assert.equal(badAlphabet(), "Invalid alphabet");
+  assert.equal(badPadding(), "Invalid padding mode");
 });
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {

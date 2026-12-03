@@ -64,6 +64,9 @@
  * The decoder is case-insensitive. Optional and none accept a
  * missing pad. Crockford maps I, L, and O and ignores hyphens.
  * z-base-32 never requires padding.
+ * Base58 matches an integer divmod over the Bitcoin, Flickr, and
+ * Ripple alphabets. There is no checksum. A leading zero byte is
+ * the alphabet's first character.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -3646,6 +3649,109 @@ test("base32 decode matches Python b32decode", async (t) => {
   assert.equal(read("MY======", "rfc4648", "PAD", false), "Invalid padding mode");
   assert.equal(read("", "rfc4648", "required", true), "");
   assert.equal(read("M Y======", "rfc4648", "required", true), "66");
+});
+
+interface PyB58 {
+  bitcoin: string;
+  flickr: string;
+  ripple: string;
+  check: string;
+}
+
+/** Base58 by repeated division by 58. The check field appends a double-SHA256 checksum. */
+function pythonBase58(hexes: string[]): PyB58[] {
+  const result = spawnSync("python3", ["-c", `
+import hashlib, json, sys
+ALPH = {
+    "bitcoin": "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz",
+    "flickr": "123456789abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ",
+    "ripple": "rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz",
+}
+def b58(data, alphabet):
+    n = int.from_bytes(data, "big")
+    chars = []
+    while n:
+        n, r = divmod(n, 58)
+        chars.append(alphabet[r])
+    pad = 0
+    for byte in data:
+        if byte == 0:
+            pad += 1
+        else:
+            break
+    return alphabet[0] * pad + "".join(reversed(chars))
+out = []
+for text in json.loads(sys.stdin.read()):
+    data = bytes.fromhex(text)
+    digest = hashlib.sha256(hashlib.sha256(data).digest()).digest()[:4]
+    out.append({
+        "bitcoin": b58(data, ALPH["bitcoin"]),
+        "flickr": b58(data, ALPH["flickr"]),
+        "ripple": b58(data, ALPH["ripple"]),
+        "check": b58(data + digest, ALPH["bitcoin"]),
+    })
+print(json.dumps(out))
+`], {
+    input: JSON.stringify(hexes),
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as PyB58[];
+}
+
+/**
+ * Bitcoin, Flickr, and Ripple spellings match a divmod scan.
+ * A leading zero byte repeats the first alphabet character.
+ * Base58Check appends a 4-byte double SHA-256 and is a different string.
+ */
+test("base58 encode matches a Python divmod scan", async (t) => {
+  const encoding = await loadDomain("encoding", "encoding.js");
+  if (!encoding) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const encode = encoding.mod.base58_encode as (bytes: Uint8Array, alphabet: string) => string;
+  const call = (bytes: Uint8Array, alphabet: string) => {
+    try {
+      return encode(bytes, alphabet);
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+  };
+  const inputs: Uint8Array[] = [
+    ...["", "Hello", "Hello, World!", "ёжик", "🎉", "a\0b"].map((text) => Buffer.from(text)),
+    Uint8Array.of(0x00),
+    Uint8Array.of(0x00, 0x00),
+    Uint8Array.of(0x00, 0x01),
+    Uint8Array.of(0xff),
+    Uint8Array.from({ length: 32 }, (_, i) => i),
+    Uint8Array.from({ length: 256 }, (_, i) => i),
+  ];
+  const py = pythonBase58(inputs.map((bytes) => Buffer.from(bytes).toString("hex")));
+
+  inputs.forEach((bytes, index) => {
+    const row = py[index];
+    assert.equal(call(bytes, "bitcoin"), row.bitcoin, row.bitcoin.slice(0, 16));
+    assert.equal(call(bytes, "flickr"), row.flickr);
+    assert.equal(call(bytes, "ripple"), row.ripple);
+    assert.notEqual(row.check, row.bitcoin);
+  });
+
+  assert.equal(call(new Uint8Array(), "bitcoin"), "");
+  assert.equal(call(Uint8Array.of(0x00), "bitcoin"), "1");
+  assert.equal(call(Uint8Array.of(0x00, 0x00), "bitcoin"), "11");
+  assert.equal(call(Uint8Array.of(0x00), "flickr"), "1");
+  assert.equal(call(Uint8Array.of(0x00), "ripple"), "r");
+  assert.equal(call(Uint8Array.of(0x00, 0x00), "ripple"), "rr");
+  assert.equal(call(Buffer.from("Hello"), "bitcoin"), "9Ajdvzr");
+  assert.equal(call(Buffer.from("Hello"), "flickr"), "9aJCVZR");
+  assert.equal(call(Buffer.from("Hello"), "ripple"), "9wjdvzi");
+  assert.equal(py.find((row) => row.bitcoin === "9Ajdvzr")?.check, "vSxRbq6XzDhP");
+  assert.equal(py.find((row) => row.bitcoin === "")?.check, "3QJmnh");
+  assert.equal(call(Buffer.from("a"), "nope"), "Invalid alphabet");
 });
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {

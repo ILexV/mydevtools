@@ -72,6 +72,10 @@
  * IPv4 and IPv6 network, mask, and host range match ipaddress
  * with strict=False. is_private here is only RFC 1918. An IPv4-mapped
  * address stays eight hex groups. A split lists at most 256 rows.
+ * Date unix seconds, the European form, and toUTCString match
+ * datetime on this UTC host. toISOString always writes milliseconds
+ * and Z. Auto treats at most 11 integer digits as seconds. Unix
+ * milliseconds use Math.round, which rounds a half toward +∞.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -94,6 +98,7 @@ import { diffLineHashes, type LineHashes } from "../src/tools/large-file-diff.ts
 import { convertTemperature, convertValue, isBelowAbsoluteZero, unitData, type Category } from "../src/tools/units.ts";
 import { generateUuid, randomUuidBytes, UUID_RE, v7Timestamp, type UuidCase, type UuidFormat, type UuidVersion } from "../src/tools/uuid.ts";
 import { CRON_FIELDS, CronError, cronNextRuns, parseCron, type CronNameAliases } from "../src/tools/cron-core.ts";
+import { format, parse, type InputType } from "../src/tools/dates.ts";
 
 const require = createRequire(import.meta.url);
 const GENERATED = fileURLToPath(new URL("../src/generated/wasm/", import.meta.url));
@@ -4155,6 +4160,153 @@ test("IP calculator matches Python ipaddress", async (t) => {
   assert.equal(fail(calc6, "fe80::1%eth0"), "Invalid IPv6 address");
   assert.equal(py.v4.length, v4.length);
   assert.match(py.v4[0].strictErr, /host bits set/);
+});
+
+interface PyDate {
+  s: number;
+  iso: string;
+  euro: string;
+  utc: string;
+  unix: string;
+  ms: string;
+}
+
+interface PyDates {
+  rows: PyDate[];
+  round: Record<string, number>;
+  overflow: Record<string, string>;
+}
+
+/**
+ * datetime.fromtimestamp in UTC, C-locale English weekday names.
+ * Milliseconds come from the timedelta, not from a binary float.
+ * round() is banker's round. Years outside 1..9999 are the error text.
+ */
+function pythonDates(secs: number[], overflow: number[], halves: number[]): PyDates {
+  const result = spawnSync("python3", ["-c", `
+import json, sys
+from datetime import datetime, timezone
+payload = json.loads(sys.stdin.read())
+epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+def epoch_ms(dt):
+    delta = dt - epoch
+    return delta.days * 86400000 + delta.seconds * 1000 + delta.microseconds // 1000
+
+rows = []
+for s in payload["secs"]:
+    dt = datetime.fromtimestamp(s, timezone.utc)
+    rows.append({
+        "s": s,
+        "iso": dt.isoformat(),
+        "euro": dt.strftime("%d.%m.%Y %H:%M:%S"),
+        "utc": dt.strftime("%a, %d %b %Y %H:%M:%S GMT"),
+        "unix": str(int(dt.timestamp())),
+        "ms": str(epoch_ms(dt)),
+    })
+overflow = {}
+for s in payload["overflow"]:
+    try:
+        datetime.fromtimestamp(s, timezone.utc)
+        overflow[str(s)] = "ok"
+    except Exception as e:
+        overflow[str(s)] = f"{type(e).__name__}: {e}"
+print(json.dumps({
+    "rows": rows,
+    "round": {str(x): round(x) for x in payload["halves"]},
+    "overflow": overflow,
+}))
+`], {
+    input: JSON.stringify({ secs, overflow, halves }),
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as PyDates;
+}
+
+function dateStamp(value: string, type: InputType): string | null {
+  const date = parse(value, type);
+  if (date === null) return null;
+  if (Number.isNaN(date.getTime())) return "invalid";
+  return date.toISOString();
+}
+
+/**
+ * Unix seconds, European dates, and toUTCString match datetime.
+ * toISOString keeps milliseconds and Z. Auto uses seconds through
+ * 11 digits. Math.round half-up differs from banker's round.
+ * This host's zone offset is zero, so local components are UTC.
+ */
+test("date parse and format match Python datetime", () => {
+  assert.equal(new Date().getTimezoneOffset(), 0);
+  const secs = [0, 1, -1, 0.5, 1.5, 2.5, -1.5, 1700000000, 1700000000.5, 1577836800, 99999999999, 100000000000];
+  const py = pythonDates(secs, [1700000000000, 999999999999], [0.5, 1.5, 2.5, -1.5, 1700000000.5]);
+  for (const row of py.rows) {
+    const date = parse(String(row.s), "unix-sec");
+    assert.ok(date);
+    assert.equal(date.getTime(), Number(row.ms), String(row.s));
+    assert.equal(Date.parse(row.iso), date.getTime());
+    assert.notEqual(format(date, "iso"), row.iso);
+    assert.match(format(date, "iso")!, /(?:\.000|\.\d{3})Z$/);
+    assert.match(row.iso, /\+00:00$/);
+    assert.equal(format(date, "euro"), row.euro);
+    assert.equal(format(date, "utc"), row.utc);
+    assert.equal(format(date, "rfc"), row.utc.replace(/GMT$/, "+0000"));
+    assert.equal(format(date, "unix-ms"), row.ms);
+    if (row.s >= 0) assert.equal(format(date, "unix-sec"), row.unix, String(row.s));
+  }
+
+  const neg = parse("-1.5", "unix-sec");
+  assert.ok(neg);
+  assert.equal(format(neg, "unix-sec"), "-2");
+  assert.equal(py.rows.find((row) => row.s === -1.5)?.unix, "-1");
+
+  assert.equal(dateStamp("", "auto"), null);
+  assert.equal(dateStamp("   ", "unix-ms"), null);
+  assert.equal(dateStamp("  1700000000  ", "auto"), "2023-11-14T22:13:20.000Z");
+  assert.equal(dateStamp("+1", "auto"), "1970-01-01T00:00:01.000Z");
+  assert.equal(dateStamp("-0", "unix-sec"), "1970-01-01T00:00:00.000Z");
+  assert.equal(dateStamp("99999999999", "auto"), dateStamp("99999999999", "unix-sec"));
+  assert.equal(dateStamp("100000000000", "auto"), dateStamp("100000000000", "unix-ms"));
+  assert.equal(dateStamp("100000000000", "auto"), "1973-03-03T09:46:40.000Z");
+  assert.equal(dateStamp("1700000000000", "auto"), "2023-11-14T22:13:20.000Z");
+  assert.equal(dateStamp("1700000000000", "unix-sec"), "+055840-11-08T22:13:20.000Z");
+  assert.equal(dateStamp("999999999999", "unix-sec"), "+033658-09-27T01:46:39.000Z");
+  assert.equal(py.overflow["1700000000000"], "ValueError: year must be in 1..9999, not 55840");
+  assert.equal(py.overflow["999999999999"], "ValueError: year must be in 1..9999, not 33658");
+
+  assert.equal(parse("0.5", "unix-ms")!.getTime(), 1);
+  assert.equal(parse("1.5", "unix-ms")!.getTime(), 2);
+  assert.equal(parse("2.5", "unix-ms")!.getTime(), 3);
+  assert.equal(parse("-1.5", "unix-ms")!.getTime(), -1);
+  assert.equal(parse("1700000000.5", "unix-ms")!.getTime(), 1700000001);
+  assert.deepEqual(py.round, { "0.5": 0, "1.5": 2, "2.5": 2, "-1.5": -2, "1700000000.5": 1700000000 });
+
+  assert.equal(dateStamp("0", "iso"), "2000-01-01T00:00:00.000Z");
+  assert.equal(dateStamp("1", "iso"), "2001-01-01T00:00:00.000Z");
+  assert.equal(dateStamp("-1", "iso"), "2001-01-01T00:00:00.000Z");
+  assert.equal(dateStamp("0.5", "iso"), "2000-05-01T00:00:00.000Z");
+  assert.equal(dateStamp("2020-01-01", "iso"), "2020-01-01T00:00:00.000Z");
+  assert.equal(dateStamp("2020-01-01T00:00:00Z", "auto"), "2020-01-01T00:00:00.000Z");
+  assert.equal(dateStamp("2020-01-01 00:00:00", "iso"), "2020-01-01T00:00:00.000Z");
+  assert.equal(dateStamp("01.01.2020", "auto"), "2020-01-01T00:00:00.000Z");
+  assert.equal(dateStamp("02.03.2020", "auto"), "2020-02-03T00:00:00.000Z");
+  assert.equal(dateStamp("13.01.2020", "auto"), "invalid");
+  assert.equal(dateStamp("2020-13-01", "iso"), "invalid");
+  assert.equal(dateStamp("1e3", "auto"), "invalid");
+  assert.equal(dateStamp("not a date", "iso"), "invalid");
+  assert.equal(format(new Date(NaN), "euro"), null);
+
+  const anchor = parse("1577836800", "unix-sec");
+  assert.ok(anchor);
+  assert.equal(format(anchor, "custom", "yyyy-MM-dd HH:mm:ss"), "2020-01-01 00:00:00");
+  assert.equal(format(anchor, "custom"), "01.01.2020");
+  assert.equal(format(anchor, "local"), "Wed Jan 01 2020 00:00:00 GMT+0000 (Всемирное координированное время)");
+  assert.equal(format(anchor, "local", undefined, "ru"), "среда, 1 января 2020 г. в 00:00:00 UTC");
+  assert.equal(format(anchor, "local", undefined, "en"), "Wednesday, January 1, 2020 at 12:00:00 AM UTC");
 });
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {

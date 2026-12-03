@@ -69,6 +69,9 @@
  * the alphabet's first character. base58_decode of those spellings
  * matches the same scan. A checksum stays in the bytes. The three
  * alphabets share a symbol set and assign different values.
+ * IPv4 and IPv6 network, mask, and host range match ipaddress
+ * with strict=False. is_private here is only RFC 1918. An IPv4-mapped
+ * address stays eight hex groups. A split lists at most 256 rows.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -3894,6 +3897,264 @@ test("base58 decode matches a Python divmod scan", async (t) => {
   assert.equal(read("r", "ripple", false), "00");
   assert.equal(read("9 Ajdvzr", "bitcoin", true), "48656c6c6f");
   assert.notEqual(read("vSxRbq6XzDhP", "bitcoin", false), "48656c6c6f");
+});
+
+interface PyIp {
+  ok: boolean;
+  err: string;
+  ip: string;
+  prefix: number;
+  netmask: string;
+  wildcard: string;
+  network: string;
+  broadcast: string;
+  hostMin: string;
+  hostMax: string;
+  total: string;
+  usable: string;
+  exploded: string;
+  networkExploded: string;
+  priv: boolean;
+  loop: boolean;
+  link: boolean;
+  multi: boolean;
+  reserved: boolean;
+  global: boolean;
+  strictErr: string;
+}
+
+/** ipaddress with strict=False. Host ends are arithmetic, not a full hosts() list. */
+function pythonIp(v4: string[], v6: string[]): { v4: PyIp[]; v6: PyIp[] } {
+  const result = spawnSync("python3", ["-c", `
+import ipaddress, json, sys
+def ends(net):
+    if net.version == 6:
+        return str(net.network_address), str(net.broadcast_address), str(net.num_addresses)
+    if net.prefixlen == 32:
+        return str(net.network_address), str(net.network_address), "1"
+    if net.prefixlen == 31:
+        return str(net.network_address), str(net.broadcast_address), "2"
+    return str(net.network_address + 1), str(net.broadcast_address - 1), str(net.num_addresses - 2)
+def parse4(text):
+    raw = text.strip()
+    try:
+        if " " in raw and "/" not in raw:
+            ip, mask = raw.split()
+            addr = ipaddress.IPv4Address(ip)
+            net = ipaddress.IPv4Network((ip, mask), strict=False)
+        elif "/" in raw:
+            ip = raw.split("/", 1)[0]
+            addr = ipaddress.IPv4Address(ip.strip())
+            net = ipaddress.ip_network(raw.replace(" ", ""), strict=False)
+        else:
+            addr = ipaddress.IPv4Address(raw)
+            net = ipaddress.ip_network(raw + "/32", strict=False)
+        host_min, host_max, usable = ends(net)
+        strict = ""
+        try:
+            ipaddress.ip_network(f"{addr}/{net.prefixlen}", strict=True)
+        except Exception as e:
+            strict = type(e).__name__ + ": " + str(e)
+        return {"ok": True, "err": "", "ip": str(addr), "prefix": net.prefixlen, "netmask": str(net.netmask), "wildcard": str(net.hostmask), "network": str(net.network_address), "broadcast": str(net.broadcast_address), "hostMin": host_min, "hostMax": host_max, "total": str(net.num_addresses), "usable": usable, "exploded": "", "networkExploded": "", "priv": addr.is_private, "loop": addr.is_loopback, "link": addr.is_link_local, "multi": addr.is_multicast, "reserved": addr.is_reserved, "global": addr.is_global, "strictErr": strict}
+    except Exception as e:
+        return {"ok": False, "err": type(e).__name__ + ": " + str(e)}
+def parse6(text):
+    raw = text.strip()
+    try:
+        if "/" in raw:
+            ip = raw.split("/", 1)[0]
+            addr = ipaddress.IPv6Address(ip.strip())
+            net = ipaddress.ip_network(raw.replace(" ", ""), strict=False)
+        else:
+            addr = ipaddress.IPv6Address(raw)
+            net = ipaddress.ip_network(raw + "/128", strict=False)
+        return {"ok": True, "err": "", "ip": str(addr), "prefix": net.prefixlen, "netmask": str(net.netmask), "wildcard": "", "network": str(net.network_address), "broadcast": str(net.broadcast_address), "hostMin": str(net.network_address), "hostMax": str(net.broadcast_address), "total": str(net.num_addresses), "usable": str(net.num_addresses), "exploded": addr.exploded, "networkExploded": net.network_address.exploded, "priv": addr.is_private, "loop": addr.is_loopback, "link": addr.is_link_local, "multi": addr.is_multicast, "reserved": addr.is_reserved, "global": addr.is_global, "strictErr": ""}
+    except Exception as e:
+        return {"ok": False, "err": type(e).__name__ + ": " + str(e)}
+payload = json.loads(sys.stdin.read())
+print(json.dumps({"v4": [parse4(s) for s in payload["v4"]], "v6": [parse6(s) for s in payload["v6"]]}))
+`], {
+    input: JSON.stringify({ v4, v6 }),
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as { v4: PyIp[]; v6: PyIp[] };
+}
+
+/**
+ * Network, mask, wildcard, broadcast, and host range match
+ * ipaddress.IPv4Network(..., strict=False). is_private here is RFC 1918
+ * only. IPv6 counts match num_addresses, including 2^128 as a decimal
+ * string. The exploded form of an IPv4-mapped address stays in hex.
+ */
+test("IP calculator matches Python ipaddress", async (t) => {
+  const ipcalc = await loadDomain("ipcalc", "ipcalc.js");
+  if (!ipcalc) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const calc4 = ipcalc.mod.calc_ipv4 as (input: string) => {
+    ip: string; prefix: number; netmask: string; wildcard: string; network: string;
+    broadcast: string; host_min: string; host_max: string; total_hosts: number;
+    usable_hosts: number; class: string; is_private: boolean; scope: string;
+  };
+  const calc6 = ipcalc.mod.calc_ipv6 as (input: string) => {
+    ip: string; ip_expanded: string; prefix: number; netmask: string; network: string;
+    network_expanded: string; first: string; last: string; address_count: string; scope: string;
+  };
+  const split4 = ipcalc.mod.split_ipv4 as (input: string, prefix: number) => {
+    parent: string; count: string; addresses_per_subnet: string; usable_per_subnet: string;
+    truncated: boolean; subnets: { cidr: string; first: string; last: string; broadcast: string }[];
+  };
+  const split6 = ipcalc.mod.split_ipv6 as (input: string, prefix: number) => {
+    parent: string; count: string; addresses_per_subnet: string; truncated: boolean;
+    subnets: { cidr: string; first: string; last: string }[];
+  };
+  const fail = (fn: (input: string) => unknown, input: string) => {
+    try {
+      fn(input);
+      return "";
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+  };
+  const v4 = [
+    "192.168.1.10/24", "10.0.0.1/8", "10.10.10.0/31", "10.10.10.1/32", "1.2.3.4/0",
+    "172.16.5.5/12", "100.64.1.1/10", "127.0.0.1/8", "169.254.1.1/16", "192.0.2.1/24",
+    "224.0.0.1/4", "240.0.0.1/4", "8.8.8.8/32", "192.168.1.1 255.255.255.0", "10.0.0.1 / 8",
+    "192.168.1.1", "0.0.0.0/8",
+  ];
+  const v6 = [
+    "2001:db8:abcd:12::1/64", "::/0", "fe80::1/10", "::1/128",
+    "2001:0DB8:0000:0000:0000:0000:0000:0001/128", "ff02::1/16", "fc00::1/7",
+    "::ffff:192.0.2.1/96", "2606:4700::1111", "2001:db8::1", " fe80::1 / 64 ",
+  ];
+  const py = pythonIp(v4, v6);
+  v4.forEach((input, index) => {
+    const row = py.v4[index];
+    const got = calc4(input);
+    assert.equal(row.ok, true, row.err);
+    assert.equal(got.ip, row.ip, input);
+    assert.equal(got.prefix, row.prefix);
+    assert.equal(got.netmask, row.netmask);
+    assert.equal(got.wildcard, row.wildcard);
+    assert.equal(got.network, row.network);
+    assert.equal(got.broadcast, row.broadcast);
+    assert.equal(got.host_min, row.hostMin);
+    assert.equal(got.host_max, row.hostMax);
+    assert.equal(String(got.total_hosts), row.total);
+    assert.equal(String(got.usable_hosts), row.usable);
+  });
+  v6.forEach((input, index) => {
+    const row = py.v6[index];
+    const got = calc6(input);
+    assert.equal(row.ok, true, row.err);
+    assert.equal(got.ip, row.ip, input);
+    assert.equal(got.prefix, row.prefix);
+    assert.equal(got.netmask, row.netmask);
+    assert.equal(got.network, row.network);
+    assert.equal(got.first, row.hostMin);
+    assert.equal(got.last, row.broadcast);
+    assert.equal(got.address_count, row.total);
+    if (!input.includes("ffff:192")) {
+      assert.equal(got.ip_expanded, row.exploded, input);
+      assert.equal(got.network_expanded, row.networkExploded);
+    }
+  });
+
+  const slash24 = calc4("192.168.1.10/24");
+  assert.equal(slash24.network, "192.168.1.0");
+  assert.equal(slash24.broadcast, "192.168.1.255");
+  assert.equal(slash24.host_min, "192.168.1.1");
+  assert.equal(slash24.host_max, "192.168.1.254");
+  assert.equal(slash24.usable_hosts, 254);
+  assert.equal(slash24.class, "C");
+  assert.equal(slash24.is_private, true);
+  assert.equal(slash24.scope, "private");
+  assert.equal(py.v4[0].priv, true);
+  assert.equal(py.v4[0].strictErr, "ValueError: 192.168.1.10/24 has host bits set");
+  assert.equal(calc4("10.10.10.0/31").usable_hosts, 2);
+  assert.equal(calc4("10.10.10.1/32").usable_hosts, 1);
+  assert.equal(String(calc4("1.2.3.4/0").total_hosts), "4294967296");
+  assert.equal(calc4("100.64.1.1/10").scope, "shared");
+  assert.equal(calc4("100.64.1.1/10").is_private, false);
+  assert.equal(py.v4[v4.indexOf("100.64.1.1/10")].priv, false);
+  assert.equal(py.v4[v4.indexOf("100.64.1.1/10")].global, false);
+  assert.equal(calc4("127.0.0.1/8").is_private, false);
+  assert.equal(calc4("127.0.0.1/8").scope, "loopback");
+  assert.equal(py.v4[v4.indexOf("127.0.0.1/8")].priv, true);
+  assert.equal(py.v4[v4.indexOf("127.0.0.1/8")].loop, true);
+  assert.equal(calc4("169.254.1.1/16").scope, "link-local");
+  assert.equal(py.v4[v4.indexOf("169.254.1.1/16")].priv, true);
+  assert.equal(calc4("192.0.2.1/24").scope, "documentation");
+  assert.equal(py.v4[v4.indexOf("192.0.2.1/24")].priv, true);
+  assert.equal(calc4("224.0.0.1/4").class, "D (Multicast)");
+  assert.equal(calc4("224.0.0.1/4").scope, "multicast");
+  assert.equal(py.v4[v4.indexOf("224.0.0.1/4")].multi, true);
+  assert.equal(py.v4[v4.indexOf("224.0.0.1/4")].global, true);
+  assert.equal(calc4("240.0.0.1/4").class, "E (Reserved)");
+  assert.equal(calc4("240.0.0.1/4").scope, "reserved");
+  assert.equal(calc4("0.0.0.0/8").scope, "reserved");
+  assert.equal(calc4("0.0.0.0/8").is_private, false);
+  assert.equal(py.v4[v4.indexOf("0.0.0.0/8")].priv, true);
+  assert.equal(calc4("8.8.8.8/32").scope, "public");
+  assert.equal(calc4("8.8.8.8/32").class, "A");
+
+  const mapped = calc6("::ffff:192.0.2.1/96");
+  assert.equal(mapped.ip, "::ffff:192.0.2.1");
+  assert.equal(mapped.ip_expanded, "0000:0000:0000:0000:0000:ffff:c000:0201");
+  assert.equal(py.v6[v6.indexOf("::ffff:192.0.2.1/96")].exploded, "0000:0000:0000:0000:0000:ffff:192.0.2.1");
+  assert.equal(mapped.network_expanded, "0000:0000:0000:0000:0000:ffff:0000:0000");
+  assert.equal(mapped.scope, "ipv4-mapped");
+  assert.equal(mapped.address_count, "4294967296");
+  assert.equal(calc6("::/0").address_count, "340282366920938463463374607431768211456");
+  assert.equal(calc6("::/0").scope, "unspecified");
+  assert.equal(calc6("::1/128").scope, "loopback");
+  assert.equal(py.v6[v6.indexOf("::1/128")].loop, true);
+  assert.equal(py.v6[v6.indexOf("::1/128")].reserved, true);
+  assert.equal(calc6("2001:db8::1").ip, "2001:db8::1");
+  assert.equal(calc6("2001:0DB8:0000:0000:0000:0000:0000:0001/128").ip, "2001:db8::1");
+  assert.equal(calc6("2606:4700::1111").scope, "global");
+  assert.equal(calc6("fec0::1").scope, "reserved");
+
+  const parts = split4("192.168.1.10/24", 28);
+  assert.equal(parts.parent, "192.168.1.0/24");
+  assert.equal(parts.count, "16");
+  assert.equal(parts.addresses_per_subnet, "16");
+  assert.equal(parts.usable_per_subnet, "14");
+  assert.equal(parts.truncated, false);
+  assert.equal(parts.subnets.length, 16);
+  assert.equal(parts.subnets[0].cidr, "192.168.1.0/28");
+  assert.equal(parts.subnets[0].first, "192.168.1.1");
+  assert.equal(parts.subnets[0].last, "192.168.1.14");
+  assert.equal(parts.subnets[0].broadcast, "192.168.1.15");
+  assert.equal(parts.subnets[15].cidr, "192.168.1.240/28");
+  const full = split4("10.0.0.0/16", 24);
+  assert.equal(full.count, "256");
+  assert.equal(full.truncated, false);
+  assert.equal(full.subnets.length, 256);
+  const cut = split6("2001:db8::/48", 64);
+  assert.equal(cut.count, "65536");
+  assert.equal(cut.truncated, true);
+  assert.equal(cut.subnets.length, 256);
+  assert.equal(cut.subnets[0].cidr, "2001:db8::/64");
+  assert.equal(cut.addresses_per_subnet, "18446744073709551616");
+  assert.equal(split6("::/0", 8).count, "256");
+  assert.equal(split6("::/0", 8).truncated, false);
+  assert.equal(fail((input) => split4(input, 16), "10.0.0.0/24"), "Invalid split prefix");
+  assert.equal(fail((input) => split4(input, 33), "10.0.0.0/24"), "Invalid split prefix");
+  assert.equal(fail((input) => split6(input, 48), "2001:db8::/64"), "Invalid split prefix");
+  assert.equal(fail(calc4, "10.0.0.1/33"), "Invalid prefix length (0-32)");
+  assert.equal(fail(calc4, "999.0.0.1/8"), "Invalid IPv4 address");
+  assert.equal(fail(calc4, "10.0.0.1 255.0.0.1"), "Invalid netmask");
+  assert.equal(fail(calc4, ""), "Invalid format (expected IP/Prefix or IP Mask)");
+  assert.equal(fail(calc6, "2001:db8::1/129"), "Invalid prefix length (0-128)");
+  assert.equal(fail(calc6, "fe80::1%eth0"), "Invalid IPv6 address");
+  assert.equal(py.v4.length, v4.length);
+  assert.match(py.v4[0].strictErr, /host bits set/);
 });
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {

@@ -50,7 +50,10 @@
  * standard text matches b64decode. Padded url-safe text matches
  * urlsafe_b64decode. Optional and none accept a missing pad.
  * Whitespace is its own flag. A non-zero leftover sextet is rejected.
- * validate=False drops characters outside the alphabet.
+ * validate=False drops characters outside the alphabet. Hex encode
+ * matches bytes.hex, hexlify, and b2a_hex. Upper case matches
+ * hex().upper(). A separator is a stdlib argument this function
+ * does not take.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -3091,6 +3094,113 @@ function literalExpectStrict(text: string, alphabet: string, padding: string): s
   if (text === "Zm8") return "Error: Incorrect padding";
   return "";
 }
+
+interface HexRow {
+  hex: string;
+  upper: string;
+  hexlify: string;
+  b2a: string;
+  colon: string;
+  colon2: string;
+  colonLeft: string;
+  hexlifyColon: string;
+}
+
+/** bytes.hex, hexlify, and b2a_hex, plus the separator forms those calls can write. */
+function pythonHex(hexs: string[]): { rows: HexRow[]; ints: Record<string, string> } {
+  const result = spawnSync("python3", ["-c", `
+import binascii, json, sys
+rows = []
+for hexstr in json.loads(sys.stdin.read()):
+    raw = bytes.fromhex(hexstr)
+    rows.append({
+        "hex": raw.hex(),
+        "upper": raw.hex().upper(),
+        "hexlify": binascii.hexlify(raw).decode("ascii"),
+        "b2a": binascii.b2a_hex(raw).decode("ascii"),
+        "colon": raw.hex(":"),
+        "colon2": raw.hex(":", 2),
+        "colonLeft": raw.hex(":", -2),
+        "hexlifyColon": binascii.hexlify(raw, ":").decode("ascii"),
+    })
+print(json.dumps({"rows": rows, "ints": {str(n): hex(n) for n in (0, 10, 255)}}))
+`], {
+    input: JSON.stringify(hexs),
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as { rows: HexRow[]; ints: Record<string, string> };
+}
+
+/**
+ * Lower case matches bytes.hex, hexlify, and b2a_hex. Upper case
+ * matches hex().upper(). Each byte is two digits. hex(":") and
+ * hexlify(sep) insert a separator this function does not take.
+ * The builtin hex() of an integer writes a 0x prefix.
+ */
+test("hex encode matches Python bytes.hex and hexlify", async (t) => {
+  const encoding = await loadDomain("encoding", "encoding.js");
+  if (!encoding) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const encode = encoding.mod.hex_encode as (bytes: Uint8Array, upper: boolean) => string;
+  const inputs: Uint8Array[] = [
+    ...["", "Hello", "Hello, World!", "ёжик", "🎉", "a\0b", "café ☕ #42"].map((text) => Buffer.from(text)),
+    Uint8Array.of(0x00),
+    Uint8Array.of(0x0a),
+    Uint8Array.of(0xff),
+    Uint8Array.of(0x0a, 0xff),
+    Uint8Array.from({ length: 256 }, (_, i) => i),
+    new Uint8Array(200).fill(0x61),
+  ];
+  const py = pythonHex(inputs.map((bytes) => Buffer.from(bytes).toString("hex")));
+
+  inputs.forEach((bytes, index) => {
+    const row = py.rows[index];
+    const lower = encode(bytes, false);
+    const upper = encode(bytes, true);
+    const pairs = row.hex.match(/.{2}/g) ?? [];
+    assert.equal(lower, row.hex, row.hex.slice(0, 16));
+    assert.equal(lower, row.hexlify);
+    assert.equal(lower, row.b2a);
+    assert.equal(upper, row.upper);
+    assert.equal(upper, lower.toUpperCase());
+    assert.equal(lower.length, bytes.length * 2);
+    assert.equal(row.colon, pairs.join(":"));
+    assert.equal(row.hexlifyColon, row.colon);
+    if (bytes.length <= 1) assert.equal(row.colon, row.hex);
+    else assert.notEqual(lower, row.colon);
+  });
+
+  assert.equal(encode(Buffer.from("Hello"), false), "48656c6c6f");
+  assert.equal(encode(Buffer.from("Hello"), true), "48656C6C6F");
+  const hello = py.rows.find((row) => row.hex === "48656c6c6f");
+  assert.equal(hello?.colon, "48:65:6c:6c:6f");
+  assert.equal(hello?.colon2, "48:656c:6c6f");
+  assert.equal(hello?.colonLeft, "4865:6c6c:6f");
+  assert.equal(encode(new Uint8Array(), false), "");
+  assert.equal(encode(Uint8Array.of(0x00), false), "00");
+  assert.equal(encode(Uint8Array.of(0x0a), false), "0a");
+  assert.equal(encode(Uint8Array.of(0x0a), true), "0A");
+  assert.equal(encode(Uint8Array.of(0xff), false), "ff");
+  assert.equal(encode(Uint8Array.of(0xff), true), "FF");
+  const all = encode(Uint8Array.from({ length: 256 }, (_, i) => i), false);
+  assert.equal(all.length, 512);
+  assert.equal(all.slice(0, 6), "000102");
+  assert.equal(all.slice(-6), "fdfeff");
+  assert.equal(encode(Uint8Array.from({ length: 256 }, (_, i) => i), true).slice(-6), "FDFEFF");
+  assert.equal(py.ints["0"], "0x0");
+  assert.equal(py.ints["10"], "0xa");
+  assert.equal(py.ints["255"], "0xff");
+  assert.equal(encode(Uint8Array.of(0), false), "00");
+  assert.equal(encode(Uint8Array.of(10), false), "0a");
+  assert.equal(encode(Uint8Array.of(10), true), "0A");
+  assert.equal(encode(Uint8Array.of(255), false), "ff");
+});
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {
   return async (offset, length) => bytes.subarray(offset, offset + length);

@@ -835,6 +835,134 @@ test("text case matches Python upper and lower on one word", async (t) => {
   assert.equal(sentencePy.cap, "Hello world. how are you?");
 });
 
+interface CodecJob {
+  op: "enc" | "dec";
+  codec: string;
+  text?: string;
+  hex?: string;
+}
+
+interface CodecResult {
+  ok: boolean;
+  hex?: string;
+  text?: string;
+}
+
+/** CPython 3 codecs. `utf-16-le` and `utf-16-be` do not add a BOM. */
+function pythonCodec(jobs: CodecJob[]): CodecResult[] {
+  const result = spawnSync("python3", ["-c", `
+import json, sys
+jobs = json.loads(sys.stdin.read())
+out = []
+for job in jobs:
+    try:
+        if job["op"] == "enc":
+            data = job["text"].encode(job["codec"])
+            out.append({"ok": True, "hex": data.hex()})
+        else:
+            text = bytes.fromhex(job["hex"]).decode(job["codec"])
+            out.append({"ok": True, "text": text})
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        out.append({"ok": False})
+print(json.dumps(out, ensure_ascii=False))
+`], { input: JSON.stringify(jobs), encoding: "utf8" });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as CodecResult[];
+}
+
+function tryEncode(encode: (text: string, charset: string) => Uint8Array, text: string, charset: string): CodecResult {
+  try {
+    return { ok: true, hex: Buffer.from(encode(text, charset)).toString("hex") };
+  } catch {
+    return { ok: false };
+  }
+}
+
+function tryDecode(decode: (bytes: Uint8Array, charset: string) => string, hex: string, charset: string): CodecResult {
+  try {
+    const bytes = Uint8Array.from(Buffer.from(hex, "hex"));
+    return { ok: true, text: decode(bytes, charset) };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/**
+ * Charset bytes against CPython. Names here are utf-8, utf-16le, utf-16be,
+ * ascii, and latin1. Python's matching codecs are utf-8, utf-16-le,
+ * utf-16-be, ascii, and latin-1. utf-16le is not the BOM form `utf-16`.
+ * ASCII and Latin-1 refuse a code point they cannot store. UTF-8 and
+ * UTF-16 refuse a truncated or unpaired sequence. Latin-1 maps every byte.
+ */
+test("charset bytes match Python codecs", async (t) => {
+  const encoding = await loadDomain("encoding", "encoding.js");
+  if (!encoding) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const encode = encoding.mod.encode_text_to_bytes as (text: string, charset: string) => Uint8Array;
+  const decode = encoding.mod.decode_bytes_to_text as (bytes: Uint8Array, charset: string) => string;
+  const pairs: [string, string][] = [
+    ["utf-8", "utf-8"],
+    ["utf-16le", "utf-16-le"],
+    ["utf-16be", "utf-16-be"],
+    ["ascii", "ascii"],
+    ["latin1", "latin-1"],
+  ];
+  const texts = ["", "Hello", "ёжик", "Héllo", "🎉", "a\u0000b", "\uFEFF世界", "ÿ"];
+  for (const [ours, codec] of pairs) {
+    for (const text of texts) {
+      const wasm = tryEncode(encode, text, ours);
+      const py = pythonCodec([{ op: "enc", codec, text }])[0];
+      assert.equal(wasm.ok, py.ok, `${ours} ${JSON.stringify(text)}`);
+      if (wasm.ok && py.ok) {
+        assert.equal(wasm.hex, py.hex, `${ours} ${JSON.stringify(text)}`);
+        assert.equal(tryDecode(decode, wasm.hex!, ours).text, text);
+        assert.equal(pythonCodec([{ op: "dec", codec, hex: py.hex }])[0].text, text);
+      }
+    }
+  }
+
+  const latin = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0")).join("");
+  const latinText = tryDecode(decode, latin, "latin1");
+  const latinPy = pythonCodec([{ op: "dec", codec: "latin-1", hex: latin }])[0];
+  assert.equal(latinText.ok && latinPy.ok, true);
+  assert.equal(latinText.text, latinPy.text);
+  assert.equal(tryEncode(encode, latinText.text!, "latin1").hex, latin);
+
+  const ascii = Array.from({ length: 128 }, (_, i) => i.toString(16).padStart(2, "0")).join("");
+  const asciiText = tryDecode(decode, ascii, "ascii");
+  assert.equal(asciiText.text, pythonCodec([{ op: "dec", codec: "ascii", hex: ascii }])[0].text);
+  assert.equal(tryEncode(encode, asciiText.text!, "ascii").hex, ascii);
+
+  const rejected: [string, string][] = [
+    ["utf-8", "ff"],
+    ["utf-8", "c080"],
+    ["utf-8", "eda080"],
+    ["utf-16le", "00d8"],
+    ["utf-16le", "41"],
+    ["utf-16be", "d800"],
+    ["ascii", "80"],
+  ];
+  for (const [charset, hex] of rejected) {
+    const codec = charset === "utf-16le" ? "utf-16-le" : charset === "utf-16be" ? "utf-16-be" : charset;
+    assert.equal(tryDecode(decode, hex, charset).ok, false, charset + hex);
+    assert.equal(pythonCodec([{ op: "dec", codec, hex }])[0].ok, false, codec + hex);
+  }
+  assert.equal(tryEncode(encode, "é", "ascii").ok, false);
+  assert.equal(pythonCodec([{ op: "enc", codec: "ascii", text: "é" }])[0].ok, false);
+  assert.equal(tryEncode(encode, "€", "latin1").ok, false);
+  assert.equal(pythonCodec([{ op: "enc", codec: "latin-1", text: "€" }])[0].ok, false);
+
+  const bom = pythonCodec([{ op: "enc", codec: "utf-16", text: "ёжик" }])[0];
+  const le = tryEncode(encode, "ёжик", "utf-16le");
+  assert.equal(bom.ok && le.ok, true);
+  assert.equal(bom.hex!.startsWith("fffe"), true);
+  assert.notEqual(le.hex, bom.hex);
+});
+
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {
   return async (offset, length) => bytes.subarray(offset, offset + length);
 }

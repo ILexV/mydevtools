@@ -963,6 +963,114 @@ test("charset bytes match Python codecs", async (t) => {
   assert.notEqual(le.hex, bom.hex);
 });
 
+interface UrlOracle {
+  samples: { comp: string; uri: string; form: string; formPlus: string }[];
+  allComp: string;
+  allUri: string;
+  allForm: string;
+  plain: string[];
+  plus: string[];
+  kept: string[];
+}
+
+/**
+ * urllib.parse.quote_from_bytes with the encodeURIComponent and encodeURI
+ * safe sets, quote_plus for form (safe `-_.*`, which still leaves `~`),
+ * and unquote_to_bytes. Invalid percent sequences are left in place.
+ */
+function pythonUrl(texts: string[], decodes: string[], bad: string[]): UrlOracle {
+  const result = spawnSync("python3", ["-c", `
+import json, sys
+from urllib.parse import quote_from_bytes, quote_plus, unquote_to_bytes
+texts, decodes, bad = json.loads(sys.stdin.read())
+comp = "-_.!~*'()"
+uri = ";,/?:@&=+\$#-_.!~*'()"
+form = "-_.*"
+def q(raw, safe):
+    return quote_from_bytes(raw.encode(), safe=safe)
+samples = []
+for text in texts:
+    samples.append({
+        "comp": q(text, comp),
+        "uri": q(text, uri),
+        "form": q(text, form).replace("%20", "+"),
+        "formPlus": quote_plus(text, safe=form),
+    })
+raw = bytes(range(256))
+print(json.dumps({
+    "samples": samples,
+    "allComp": quote_from_bytes(raw, safe=comp),
+    "allUri": quote_from_bytes(raw, safe=uri),
+    "allForm": quote_from_bytes(raw, safe=form).replace("%20", "+"),
+    "plain": [unquote_to_bytes(s).hex() for s in decodes],
+    "plus": [unquote_to_bytes(s.replace("+", " ")).hex() for s in decodes],
+    "kept": [unquote_to_bytes(s).decode("utf-8", "surrogateescape") for s in bad],
+}, ensure_ascii=False))
+`], { input: JSON.stringify([texts, decodes, bad]), encoding: "utf8" });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as UrlOracle;
+}
+
+function formValue(value: string): string {
+  const params = new URLSearchParams();
+  params.set("k", value);
+  return params.toString().slice(2);
+}
+
+/**
+ * component matches encodeURIComponent and urllib quote. uri matches
+ * encodeURI. form matches URLSearchParams: space is `+`, `*` stays, `~`
+ * is `%7E`. Python quote_plus leaves `~` because it is always safe.
+ * A bad percent sequence is rejected here; urllib keeps those characters.
+ */
+test("URL encode matches encodeURIComponent, encodeURI, and URLSearchParams", async (t) => {
+  const encoding = await loadDomain("encoding", "encoding.js");
+  if (!encoding) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const encode = encoding.mod.url_encode as (bytes: Uint8Array, mode: string) => string;
+  const decode = encoding.mod.url_decode as (input: string, mode: string) => Uint8Array;
+  const texts = ["", "Hello World!", "a b&c=d/é?#", "ёжик", "🎉", "it's (ok)", "*~'-._", "a+b", "100%", "€"];
+  const decodes = ["Hello%20World%21", "a+b", "a%20b", "%e2%82%ac", "%E2%82%AC", "é", "100%25", "a%2Fb"];
+  const bad = ["%zz", "%4", "%+1", "%", "%2"];
+  const py = pythonUrl(texts, decodes, bad);
+  for (let i = 0; i < texts.length; i++) {
+    const bytes = Buffer.from(texts[i], "utf8");
+    const component = encode(bytes, "component");
+    const uri = encode(bytes, "uri");
+    const form = encode(bytes, "form");
+    assert.equal(component, encodeURIComponent(texts[i]), `js component ${texts[i]}`);
+    assert.equal(component, py.samples[i].comp, `py component ${texts[i]}`);
+    assert.equal(uri, encodeURI(texts[i]), `js uri ${texts[i]}`);
+    assert.equal(uri, py.samples[i].uri, `py uri ${texts[i]}`);
+    assert.equal(form, formValue(texts[i]), `form ${texts[i]}`);
+    assert.equal(form, py.samples[i].form.replaceAll("~", "%7E"), `py form ${texts[i]}`);
+  }
+  assert.equal(encode(Buffer.from("*~'-._"), "form"), "*%7E%27-._");
+  assert.equal(py.samples[texts.indexOf("*~'-._")].formPlus, "*~%27-._");
+
+  const all = Uint8Array.from({ length: 256 }, (_, i) => i);
+  assert.equal(encode(all, "component"), py.allComp);
+  assert.equal(encode(all, "uri"), py.allUri);
+  assert.equal(encode(all, "form"), py.allForm.replaceAll("~", "%7E"));
+
+  for (let i = 0; i < decodes.length; i++) {
+    const input = decodes[i];
+    assert.equal(Buffer.from(decode(input, "component")).toString("hex"), py.plain[i], input);
+    assert.equal(Buffer.from(decode(input, "uri")).toString("hex"), py.plain[i], input);
+    assert.equal(Buffer.from(decode(input, "form")).toString("hex"), py.plus[i], input);
+  }
+  for (const input of bad) {
+    for (const mode of ["component", "uri", "form"]) {
+      assert.throws(() => decode(input, mode), `${mode} ${input}`);
+    }
+  }
+  assert.deepEqual(py.kept, bad.map((input) => input === "%+1" ? "%+1" : input));
+});
+
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {
   return async (offset, length) => bytes.subarray(offset, offset + length);
 }

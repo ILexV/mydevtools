@@ -19,7 +19,9 @@
  * tool's named set and on numeric references that end with a semicolon.
  * XML text matches saxutils.escape. Attribute values match escape with
  * extra quote entities. quoteattr also wraps the value and escapes
- * tab, newline, and carriage return.
+ * tab, newline, and carriage return. formatJson matches json.dumps for
+ * ordinary values. Number spelling, a lone surrogate, emoji key order,
+ * and NaN / Infinity differ.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -36,6 +38,7 @@ import { formatParquetCell } from "../src/tools/parquet-explorer.ts";
 import { crc32, readZipDirectory, TarReader, zipDataStart, zipMethodCodec } from "../src/tools/archive-format.ts";
 import { decodeHtml, encodeHtml, namedEntities } from "../src/tools/entities.ts";
 import { escapeXmlAttribute, escapeXmlText } from "../src/tools/xml-format.ts";
+import { formatJson, type JsonFormatOptions } from "../src/tools/json-format.ts";
 
 const require = createRequire(import.meta.url);
 const GENERATED = fileURLToPath(new URL("../src/generated/wasm/", import.meta.url));
@@ -1294,6 +1297,209 @@ test("XML escaping matches saxutils.escape", () => {
   assert.equal(escapeXmlText(`&<>"'`), `&amp;&lt;&gt;"'`);
   assert.equal(py.literalSpace, "a b c d");
   assert.equal(py.numericSpace, "a\nb\tc\rd");
+});
+
+interface JsonOracle {
+  compact: string[];
+  indent2: string[];
+  indent4: string[];
+  tab: string[];
+  sort: string[];
+  spaced: string[];
+  ascii: string[];
+  surrogateAscii: string;
+  surrogateUtf8: boolean;
+  constants: string[];
+  bad: string[];
+}
+
+/** CPython json.dumps. Compact form uses separators (`,`, `:`). */
+function pythonJson(texts: string[], surrogate: string, constants: string[], bad: string[]): JsonOracle {
+  const result = spawnSync("python3", ["-c", `
+import json, sys
+texts, surrogate, constants, bad = json.loads(sys.stdin.read())
+sep = (",", ":")
+
+def pack(value):
+    return {
+        "compact": json.dumps(value, ensure_ascii=False, separators=sep),
+        "indent2": json.dumps(value, ensure_ascii=False, indent=2),
+        "indent4": json.dumps(value, ensure_ascii=False, indent=4),
+        "tab": json.dumps(value, ensure_ascii=False, indent="\t"),
+        "sort": json.dumps(value, ensure_ascii=False, separators=sep, sort_keys=True),
+        "spaced": json.dumps(value, ensure_ascii=False),
+        "ascii": json.dumps(value, ensure_ascii=True, separators=sep),
+    }
+
+rows = [pack(json.loads(text)) for text in texts]
+sur = json.loads(surrogate)
+try:
+    json.dumps(sur, ensure_ascii=False).encode("utf-8")
+    surrogate_utf8 = True
+except UnicodeEncodeError:
+    surrogate_utf8 = False
+errs = []
+for text in bad:
+    try:
+        json.loads(text)
+        errs.append("ok")
+    except Exception as err:
+        errs.append(type(err).__name__)
+keys = rows[0].keys()
+out = {key: [row[key] for row in rows] for key in keys}
+out["surrogateAscii"] = json.dumps(sur, ensure_ascii=True, separators=sep)
+out["surrogateUtf8"] = surrogate_utf8
+out["constants"] = [json.dumps(json.loads(text), ensure_ascii=False) for text in constants]
+out["bad"] = errs
+print(json.dumps(out, ensure_ascii=False))
+`], { input: JSON.stringify([texts, surrogate, constants, bad]), encoding: "utf8" });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as JsonOracle;
+}
+
+const jsonOpts = (over: Partial<JsonFormatOptions> = {}): JsonFormatOptions => ({
+  indent: "4",
+  sortKeys: false,
+  compact: false,
+  ...over,
+});
+
+/**
+ * Ordinary JSON matches json.dumps with ensure_ascii=False, including
+ * indent 2, 4, and tab, and BMP key order. The source spelling of a
+ * number is kept. A lone surrogate is ASCII-safe here. Emoji keys sort
+ * by UTF-16 units. NaN and Infinity are rejected.
+ */
+test("JSON formatting matches json.dumps", () => {
+  const stable = [
+    "null",
+    "true",
+    "false",
+    "0",
+    "42",
+    "1.0",
+    "1e-07",
+    "9007199254740993",
+    "12345678901234567890",
+    '"text"',
+    '"ёжик"',
+    '"🎉"',
+    '"line\\nbreak \\"q\\" \\\\ \\u0007"',
+    '"\\u2028\\u2029"',
+    '"</script>"',
+    "[]",
+    "{}",
+    "[1,2,3]",
+    '{"a":1}',
+    '{"a":1,"b":[true,null,"x"]}',
+    '{ "a" : 1 ,\n "b" : [ ] }',
+    '{"b":{"z":1,"a":2},"a":[{"y":1,"x":2},3,1]}',
+    '{"z":1,"__proto__":{"polluted":true}}',
+    '{"a":1,"b":2,"a":3}',
+    '{"имя":"Ёжик 🦔","b":1,"a":2,"я":3,"é":4}',
+    '"\\u0000\\u001f"',
+    "  42  ",
+  ];
+  const emoji = '{"\\uD7FF":1,"🎉":2,"\\uE000":3}';
+  const scalars = [
+    { input: "-0", ours: "-0", py: "0" },
+    { input: "1.50", ours: "1.50", py: "1.5" },
+    { input: "1e3", ours: "1e3", py: "1000.0" },
+    { input: "1e-7", ours: "1e-7", py: "1e-07" },
+    { input: "1E+21", ours: "1E+21", py: "1e+21" },
+  ];
+  const big = '{"big":12345678901234567890,"f":1.0,"e":1e3,"neg":-0,"small":0.1,"id":9007199254740993}';
+  const trailed = '{"b":[1.50,2],"a":123456789012345678901234567890}';
+  const texts = [...stable, emoji, ...scalars.map((row) => row.input), big, trailed];
+  const lone = '"\\ud83d"';
+  const constants = ["NaN", "Infinity", "-Infinity"];
+  const bad = ["", "{", '{"a":}', "{'a':1}", "[1,]", '{"a":1,}', "undefined", "// c\n{}", '{"a":1}}'];
+  const py = pythonJson(texts, lone, constants, bad);
+  const modes: { opt: JsonFormatOptions; key: keyof JsonOracle }[] = [
+    { opt: jsonOpts({ compact: true }), key: "compact" },
+    { opt: jsonOpts({ indent: "2" }), key: "indent2" },
+    { opt: jsonOpts({ indent: "4" }), key: "indent4" },
+    { opt: jsonOpts({ indent: "tab" }), key: "tab" },
+    { opt: jsonOpts({ sortKeys: true, compact: true }), key: "sort" },
+  ];
+
+  for (let i = 0; i < stable.length; i++) {
+    for (const mode of modes) {
+      const column = py[mode.key];
+      if (!Array.isArray(column)) throw new Error(mode.key);
+      assert.equal(formatJson(stable[i], mode.opt), column[i], `${mode.key} ${stable[i]}`);
+    }
+  }
+  const pair = texts.indexOf('{"a":1}');
+  assert.equal(py.spaced[pair], '{"a": 1}');
+  assert.equal(py.ascii[texts.indexOf('"ёжик"')], '"\\u0451\\u0436\\u0438\\u043a"');
+
+  const emojiAt = texts.indexOf(emoji);
+  for (const mode of modes) {
+    if (mode.key === "sort") continue;
+    const column = py[mode.key] as string[];
+    assert.equal(formatJson(emoji, mode.opt), column[emojiAt], mode.key);
+  }
+  assert.equal(formatJson(emoji, jsonOpts({ sortKeys: true, compact: true })), "{\"\uD7FF\":1,\"🎉\":2,\"\uE000\":3}");
+  assert.equal(py.sort[emojiAt], "{\"\uD7FF\":1,\"\uE000\":3,\"🎉\":2}");
+
+  for (const row of scalars) {
+    const at = texts.indexOf(row.input);
+    for (const mode of modes) {
+      const column = py[mode.key] as string[];
+      assert.equal(formatJson(row.input, mode.opt), row.ours, `${mode.key} ${row.input}`);
+      assert.equal(column[at], row.py, `${mode.key} ${row.input}`);
+    }
+  }
+
+  const bigAt = texts.indexOf(big);
+  assert.equal(formatJson(big, jsonOpts({ compact: true })), big);
+  assert.equal(
+    py.compact[bigAt],
+    '{"big":12345678901234567890,"f":1.0,"e":1000.0,"neg":0,"small":0.1,"id":9007199254740993}',
+  );
+  assert.equal(
+    formatJson(big, jsonOpts({ sortKeys: true, compact: true })),
+    '{"big":12345678901234567890,"e":1e3,"f":1.0,"id":9007199254740993,"neg":-0,"small":0.1}',
+  );
+  assert.equal(
+    py.sort[bigAt],
+    '{"big":12345678901234567890,"e":1000.0,"f":1.0,"id":9007199254740993,"neg":0,"small":0.1}',
+  );
+  const restoreBig = (pretty: string) => pretty
+    .replace("1000.0", "1e3")
+    .replace('"neg": 0', '"neg": -0')
+    .replace('"neg":0', '"neg":-0');
+  for (const mode of modes) {
+    const column = py[mode.key] as string[];
+    assert.equal(formatJson(big, mode.opt), restoreBig(column[bigAt]), mode.key);
+  }
+
+  const trailedAt = texts.indexOf(trailed);
+  const restoreTrail = (pretty: string) => pretty.replace("1.5", "1.50");
+  for (const mode of modes) {
+    const column = py[mode.key] as string[];
+    assert.equal(formatJson(trailed, mode.opt), restoreTrail(column[trailedAt]), mode.key);
+  }
+  assert.equal(formatJson(trailed, jsonOpts({ compact: true })), trailed);
+  assert.equal(py.compact[trailedAt], '{"b":[1.5,2],"a":123456789012345678901234567890}');
+
+  for (const mode of modes) {
+    assert.equal(formatJson(lone, mode.opt), lone, mode.key);
+  }
+  assert.equal(py.surrogateAscii, lone);
+  assert.equal(py.surrogateUtf8, false);
+
+  assert.deepEqual(py.constants, constants);
+  for (const token of constants) {
+    assert.throws(() => formatJson(token, jsonOpts()), SyntaxError, token);
+  }
+  for (let i = 0; i < bad.length; i++) {
+    assert.throws(() => formatJson(bad[i], jsonOpts()), SyntaxError, bad[i]);
+    assert.equal(py.bad[i], "JSONDecodeError", bad[i]);
+  }
 });
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {

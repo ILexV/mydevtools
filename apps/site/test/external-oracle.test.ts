@@ -60,6 +60,10 @@
  * writes the pad. Padding none drops it. Crockford and z-base-32
  * follow a 5-bit grouping on their own alphabets. z-base-32 never
  * pads. b32hexencode is a different alphabet.
+ * base32_decode of padded RFC 4648 text matches b32decode.
+ * The decoder is case-insensitive. Optional and none accept a
+ * missing pad. Crockford maps I, L, and O and ignores hyphens.
+ * z-base-32 never requires padding.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -3459,6 +3463,189 @@ test("base32 encode matches Python b32encode", async (t) => {
   assert.equal(call(Buffer.from("f"), "rfc4648", "required", "mixed"), "MY======");
   assert.equal(call(new Uint8Array(), "rfc4648", "required", null), "");
   assert.equal(call(new Uint8Array(), "zbase32", "required", null), "");
+});
+
+interface PyB32DecRow {
+  std: string;
+  strict: string;
+  foldLower: string;
+  strictLower: string;
+  bareStrict: string;
+  crock: string;
+  z: string;
+}
+
+interface PyB32DecLit {
+  strict: string;
+  fold: string;
+  map: string;
+}
+
+/** b32decode of padded text, plus Crockford and z-base-32 spellings of the same bytes. */
+function pythonBase32Decode(hexes: string[], texts: string[]): { rows: PyB32DecRow[]; literals: PyB32DecLit[] } {
+  const result = spawnSync("python3", ["-c", `
+import base64, json, sys
+CROCK = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+ZBASE = "ybndrfg8ejkmcpqxot1uwisza345h769"
+def groups(data, alphabet, pad):
+    bits = nbits = 0
+    out = []
+    for b in data:
+        bits = (bits << 8) | b
+        nbits += 8
+        while nbits >= 5:
+            nbits -= 5
+            out.append(alphabet[(bits >> nbits) & 31])
+    if nbits:
+        out.append(alphabet[(bits << (5 - nbits)) & 31])
+    if pad:
+        while len(out) % 8:
+            out.append("=")
+    return "".join(out)
+def show(text, **kw):
+    try:
+        return base64.b32decode(text, **kw).hex()
+    except Exception as e:
+        return type(e).__name__ + ": " + str(e)
+payload = json.loads(sys.stdin.read())
+rows = []
+for text in payload["hexes"]:
+    data = bytes.fromhex(text)
+    std = base64.b32encode(data).decode()
+    lower = std.lower()
+    bare = std.rstrip("=")
+    rows.append({
+        "std": std,
+        "strict": show(std),
+        "foldLower": show(lower, casefold=True),
+        "strictLower": show(lower),
+        "bareStrict": show(bare),
+        "crock": groups(data, CROCK, False),
+        "z": groups(data, ZBASE, False),
+    })
+literals = []
+for text in payload["texts"]:
+    literals.append({
+        "strict": show(text),
+        "fold": show(text, casefold=True),
+        "map": show(text, casefold=True, map01=b"L"),
+    })
+print(json.dumps({"rows": rows, "literals": literals}))
+`], {
+    input: JSON.stringify({ hexes, texts }),
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as { rows: PyB32DecRow[]; literals: PyB32DecLit[] };
+}
+
+/**
+ * Padded RFC 4648 text matches b32decode. Case is folded here and
+ * rejected by b32decode unless casefold is set. A missing pad is
+ * accepted in optional and none. Crockford reads I and L as 1 and
+ * O as 0, and a hyphen is not whitespace. z-base-32 ignores padding
+ * mode required. map01 accepts 0 and 1 in the RFC alphabet.
+ */
+test("base32 decode matches Python b32decode", async (t) => {
+  const encoding = await loadDomain("encoding", "encoding.js");
+  if (!encoding) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const decode = encoding.mod.base32_decode as (
+    input: string,
+    alphabet: string,
+    padding: string,
+    allowWhitespace: boolean,
+  ) => Uint8Array;
+  const read = (text: string, alphabet: string, padding: string, ws: boolean) => {
+    try {
+      return Buffer.from(decode(text, alphabet, padding, ws)).toString("hex");
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+  };
+  const inputs: Uint8Array[] = [
+    ...["", "f", "fo", "foo", "foob", "fooba", "foobar", "Hello, World!", "ёжик", "🎉", "a\0b", "ada@example.com:2026"].map((text) => Buffer.from(text)),
+    Uint8Array.of(0x00),
+    Uint8Array.of(0xff),
+    Uint8Array.from({ length: 256 }, (_, i) => i),
+  ];
+  const literals: { text: string; alphabet: string; padding: string; ws: boolean; ours: string; fold: string; map: string }[] = [
+    { text: "my======", alphabet: "rfc4648", padding: "required", ws: false, ours: "66", fold: "66", map: "66" },
+    { text: "MY", alphabet: "rfc4648", padding: "optional", ws: false, ours: "66", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+    { text: "MY", alphabet: "rfc4648", padding: "none", ws: false, ours: "66", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+    { text: "MY", alphabet: "rfc4648", padding: "required", ws: false, ours: "Base32 decode error: invalid length at 0", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+    { text: "MY======", alphabet: "rfc4648", padding: "none", ws: false, ours: "Padding '=' is not allowed", fold: "66", map: "66" },
+    { text: "M", alphabet: "rfc4648", padding: "optional", ws: false, ours: "Base32 decode error: invalid length at 0", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+    { text: "MY=A====", alphabet: "rfc4648", padding: "required", ws: false, ours: "Base32 decode error: invalid symbol at 2", fold: "Error: Non-base32 digit found", map: "Error: Non-base32 digit found" },
+    { text: "MY=====", alphabet: "rfc4648", padding: "required", ws: false, ours: "Base32 decode error: invalid length at 0", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+    { text: "MY=======", alphabet: "rfc4648", padding: "required", ws: false, ours: "Base32 decode error: invalid length at 8", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+    { text: "M Y======", alphabet: "rfc4648", padding: "required", ws: true, ours: "66", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+    { text: "M Y======", alphabet: "rfc4648", padding: "required", ws: false, ours: "Whitespace not allowed", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+    { text: "MY======\u00a0", alphabet: "rfc4648", padding: "required", ws: true, ours: "66", fold: "ValueError: string argument should contain only ASCII characters", map: "ValueError: string argument should contain only ASCII characters" },
+    { text: "MY======\u00a0", alphabet: "rfc4648", padding: "required", ws: false, ours: "Whitespace not allowed", fold: "ValueError: string argument should contain only ASCII characters", map: "ValueError: string argument should contain only ASCII characters" },
+    { text: "€MY", alphabet: "rfc4648", padding: "optional", ws: false, ours: "Invalid Base32 character '€' at position 0", fold: "ValueError: string argument should contain only ASCII characters", map: "ValueError: string argument should contain only ASCII characters" },
+    { text: "M0======", alphabet: "rfc4648", padding: "required", ws: false, ours: "Invalid Base32 character '0' at position 1", fold: "Error: Non-base32 digit found", map: "63" },
+    { text: "M1======", alphabet: "rfc4648", padding: "required", ws: false, ours: "Invalid Base32 character '1' at position 1", fold: "Error: Non-base32 digit found", map: "62" },
+    { text: "CR", alphabet: "crockford", padding: "none", ws: false, ours: "66", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+    { text: "CR======", alphabet: "crockford", padding: "required", ws: false, ours: "66", fold: "14", map: "14" },
+    { text: "CR======", alphabet: "rfc4648", padding: "required", ws: false, ours: "Base32 decode error: non-zero trailing bits at 1", fold: "14", map: "14" },
+    { text: "CSQPYRK1E8", alphabet: "crockford", padding: "none", ws: false, ours: "666f6f626172", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+    { text: "CSQPYRKIE8", alphabet: "crockford", padding: "none", ws: false, ours: "666f6f626172", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+    { text: "CSQPYRKLE8", alphabet: "crockford", padding: "none", ws: false, ours: "666f6f626172", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+    { text: "CSQP-YRK1E8", alphabet: "crockford", padding: "none", ws: false, ours: "666f6f626172", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+    { text: "U", alphabet: "crockford", padding: "none", ws: false, ours: "Invalid Base32 character 'U' at position 0", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+    { text: "ca", alphabet: "zbase32", padding: "none", ws: false, ours: "66", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+    { text: "CA", alphabet: "zbase32", padding: "none", ws: false, ours: "66", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+    { text: "ca", alphabet: "rfc4648", padding: "optional", ws: false, ours: "10", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+    { text: "ca====", alphabet: "zbase32", padding: "required", ws: false, ours: "66", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+    { text: "ca====", alphabet: "zbase32", padding: "none", ws: false, ours: "Padding '=' is not allowed", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+    { text: "====", alphabet: "rfc4648", padding: "required", ws: false, ours: "Base32 decode error: invalid length at 0", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+    { text: "c3zs6aubqe", alphabet: "zbase32", padding: "required", ws: false, ours: "666f6f626172", fold: "Error: Incorrect padding", map: "Error: Incorrect padding" },
+  ];
+  const py = pythonBase32Decode(
+    inputs.map((bytes) => Buffer.from(bytes).toString("hex")),
+    literals.map((row) => row.text),
+  );
+
+  inputs.forEach((bytes, index) => {
+    const row = py.rows[index];
+    const hex = Buffer.from(bytes).toString("hex");
+    const bare = row.std.replace(/=+$/, "");
+    assert.equal(read(row.std, "rfc4648", "required", false), hex, row.std.slice(0, 16));
+    assert.equal(read(row.std, "rfc4648", "optional", false), hex);
+    assert.equal(row.strict, hex);
+    assert.equal(read(row.std.toLowerCase(), "rfc4648", "required", false), hex);
+    assert.equal(row.foldLower, hex);
+    const hasLetter = [...row.std].some((ch) => ch >= "A" && ch <= "Z");
+    assert.equal(row.strictLower, hasLetter ? "Error: Non-base32 digit found" : hex);
+    assert.equal(read(bare, "rfc4648", "optional", false), hex);
+    assert.equal(read(bare, "rfc4648", "none", false), hex);
+    assert.equal(row.bareStrict, hex === "" || bare === row.std ? hex : "Error: Incorrect padding");
+    if (row.std.includes("=")) assert.equal(read(row.std, "rfc4648", "none", false), "Padding '=' is not allowed");
+    assert.equal(read(row.crock, "crockford", "none", false), hex);
+    assert.equal(read(row.z, "zbase32", "none", false), hex);
+    assert.equal(read(row.z, "zbase32", "required", false), hex);
+  });
+
+  literals.forEach((row, index) => {
+    const got = py.literals[index];
+    assert.equal(read(row.text, row.alphabet, row.padding, row.ws), row.ours, row.text);
+    assert.equal(got.fold, row.fold, `${row.text} fold`);
+    assert.equal(got.map, row.map, `${row.text} map01`);
+    if (row.text === row.text.toUpperCase() && /^[A-Z2-7=]+$/.test(row.text)) {
+      assert.equal(got.strict, row.fold, `${row.text} strict`);
+    }
+  });
+
+  assert.equal(read("MY======", "nope", "required", false), "Invalid alphabet");
+  assert.equal(read("MY======", "rfc4648", "PAD", false), "Invalid padding mode");
+  assert.equal(read("", "rfc4648", "required", true), "");
+  assert.equal(read("M Y======", "rfc4648", "required", true), "66");
 });
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {

@@ -21,7 +21,10 @@
  * extra quote entities. quoteattr also wraps the value and escapes
  * tab, newline, and carriage return. formatJson matches json.dumps for
  * ordinary values. Number spelling, a lone surrogate, emoji key order,
- * and NaN / Infinity differ.
+ * and NaN / Infinity differ. HSL uses degrees and percentages.
+ * colorsys uses HLS order and the range 0..1. Rounding can move a
+ * half-step integer by one. Saturation and lightness outside 0..100
+ * are clamped here.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -39,6 +42,7 @@ import { crc32, readZipDirectory, TarReader, zipDataStart, zipMethodCodec } from
 import { decodeHtml, encodeHtml, namedEntities } from "../src/tools/entities.ts";
 import { escapeXmlAttribute, escapeXmlText } from "../src/tools/xml-format.ts";
 import { formatJson, type JsonFormatOptions } from "../src/tools/json-format.ts";
+import { hslToRgb, rgbToHsl } from "../src/tools/color.ts";
 
 const require = createRequire(import.meta.url);
 const GENERATED = fileURLToPath(new URL("../src/generated/wasm/", import.meta.url));
@@ -1499,6 +1503,137 @@ test("JSON formatting matches json.dumps", () => {
   for (let i = 0; i < bad.length; i++) {
     assert.throws(() => formatJson(bad[i], jsonOpts()), SyntaxError, bad[i]);
     assert.equal(py.bad[i], "JSONDecodeError", bad[i]);
+  }
+});
+
+interface ColorOracle {
+  hls: [number, number, number][];
+  back: [number, number, number][];
+  rawBack: [number, number, number][];
+}
+
+/** CPython colorsys. rgb_to_hls returns h, l, s in 0..1. hls_to_rgb takes that order. */
+function pythonColor(rgbs: number[][], hsls: number[][], raw: number[][]): ColorOracle {
+  const result = spawnSync("python3", ["-c", `
+import colorsys, json, sys
+rgbs, hsls, raw = json.loads(sys.stdin.read())
+print(json.dumps({
+    "hls": [colorsys.rgb_to_hls(r / 255, g / 255, b / 255) for r, g, b in rgbs],
+    "back": [colorsys.hls_to_rgb(h, l, s) for h, s, l in hsls],
+    "rawBack": [colorsys.hls_to_rgb(h, l, s) for h, s, l in raw],
+}))
+`], { input: JSON.stringify([rgbs, hsls, raw]), encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as ColorOracle;
+}
+
+function hueDelta(ours: number, degrees: number): number {
+  const d = Math.abs(ours - degrees) % 360;
+  return Math.min(d, 360 - d);
+}
+
+/**
+ * rgbToHsl rounds degrees and percentages. The distance to colorsys
+ * stays within half a unit. A value on a half-step can round one
+ * integer the other way. hslToRgb matches hls_to_rgb inside the
+ * 0..100 square, including a wrapped hue. Values outside that square
+ * are clamped here.
+ */
+test("HSL conversion matches colorsys within half a unit", () => {
+  const rgbs: number[][] = [];
+  for (let r = 0; r < 256; r += 17) {
+    for (let g = 0; g < 256; g += 17) {
+      for (let b = 0; b < 256; b += 17) rgbs.push([r, g, b]);
+    }
+  }
+  for (const rgb of [[187, 68, 51], [204, 85, 68], [180, 180, 250], [255, 255, 0], [0, 255, 255], [255, 0, 255]]) {
+    rgbs.push(rgb);
+  }
+  const direct = [
+    { h: 0, s: 0, l: 0 },
+    { h: 180, s: 100, l: 25 },
+    { h: 360, s: 100, l: 50 },
+    { h: -30, s: 100, l: 50 },
+    { h: 720, s: 0, l: 40 },
+  ];
+  const clamped = [
+    { h: 30, s: 150, l: 50, ours: { r: 255, g: 127.5, b: 0 }, py: [318.75, 127.5, -63.75] },
+    { h: 30, s: 50, l: -10, ours: { r: 0, g: 0, b: 0 }, py: [-38.25, -25.5, -12.75] },
+    { h: 30, s: -5, l: 140, ours: { r: 255, g: 255, b: 255 }, py: [362.1, 357, 351.9] },
+  ];
+  const fromRgb = rgbs.map(([r, g, b]) => {
+    const hsl = rgbToHsl({ r, g, b });
+    return [hsl.h / 360, hsl.s / 100, hsl.l / 100];
+  });
+  const fromDirect = direct.map(({ h, s, l }) => [h / 360, s / 100, l / 100]);
+  const py = pythonColor(
+    rgbs,
+    [...fromRgb, ...fromDirect],
+    clamped.map(({ h, s, l }) => [h / 360, s / 100, l / 100]),
+  );
+  const limit = 0.5 + 1e-9;
+
+  for (let i = 0; i < rgbs.length; i++) {
+    const [r, g, b] = rgbs[i];
+    const got = rgbToHsl({ r, g, b });
+    const [hue, light, sat] = py.hls[i];
+    let degrees = hue * 360;
+    if (Math.abs(degrees) < 1e-9 || Math.abs(degrees - 360) < 1e-9) degrees = 0;
+    assert.ok(hueDelta(got.h, degrees) <= limit, `h ${r},${g},${b}`);
+    assert.ok(Math.abs(got.s - sat * 100) <= limit, `s ${r},${g},${b}`);
+    assert.ok(Math.abs(got.l - light * 100) <= limit, `l ${r},${g},${b}`);
+    assert.equal(got.l, Math.round(light * 100), `l round ${r},${g},${b}`);
+    const back = py.back[i];
+    const rev = hslToRgb(got);
+    assert.ok(Math.abs(rev.r - back[0] * 255) <= 1e-9, `rev r ${r},${g},${b}`);
+    assert.ok(Math.abs(rev.g - back[1] * 255) <= 1e-9, `rev g ${r},${g},${b}`);
+    assert.ok(Math.abs(rev.b - back[2] * 255) <= 1e-9, `rev b ${r},${g},${b}`);
+  }
+
+  const at = (rgb: number[]) => rgbs.findIndex((item) => item.every((channel, i) => channel === rgb[i]));
+  for (const row of [
+    { rgb: [0, 0, 0], hsl: { h: 0, s: 0, l: 0 } },
+    { rgb: [255, 255, 255], hsl: { h: 0, s: 0, l: 100 } },
+    { rgb: [255, 0, 0], hsl: { h: 0, s: 100, l: 50 } },
+    { rgb: [0, 255, 0], hsl: { h: 120, s: 100, l: 50 } },
+    { rgb: [0, 0, 255], hsl: { h: 240, s: 100, l: 50 } },
+  ]) {
+    assert.deepEqual(rgbToHsl({ r: row.rgb[0], g: row.rgb[1], b: row.rgb[2] }), row.hsl);
+    const [hue, light, sat] = py.hls[at(row.rgb)];
+    assert.equal(row.hsl.h, Math.round(hue * 360));
+    assert.equal(row.hsl.s, Math.round(sat * 100));
+    assert.equal(row.hsl.l, Math.round(light * 100));
+  }
+
+  const hueEdges = [
+    { rgb: [187, 68, 51], h: 8, pyRound: 7 },
+    { rgb: [204, 85, 68], h: 7, pyRound: 8 },
+  ];
+  for (const edge of hueEdges) {
+    const [r, g, b] = edge.rgb;
+    assert.equal(rgbToHsl({ r, g, b }).h, edge.h);
+    const degrees = py.hls[at(edge.rgb)][0] * 360;
+    assert.equal(Math.round(degrees), edge.pyRound, `${r},${g},${b}`);
+  }
+  assert.equal(rgbToHsl({ r: 180, g: 180, b: 250 }).s, 87);
+  assert.equal(Math.round(py.hls[at([180, 180, 250])][2] * 100), 88);
+
+  for (let i = 0; i < direct.length; i++) {
+    const got = hslToRgb(direct[i]);
+    const back = py.back[fromRgb.length + i];
+    assert.ok(Math.abs(got.r - back[0] * 255) <= 1e-9, `direct r ${direct[i].h}`);
+    assert.ok(Math.abs(got.g - back[1] * 255) <= 1e-9, `direct g ${direct[i].h}`);
+    assert.ok(Math.abs(got.b - back[2] * 255) <= 1e-9, `direct b ${direct[i].h}`);
+  }
+  for (let i = 0; i < clamped.length; i++) {
+    const row = clamped[i];
+    assert.deepEqual(hslToRgb(row), row.ours);
+    const back = py.rawBack[i].map((channel) => channel * 255);
+    for (let c = 0; c < 3; c++) {
+      assert.ok(Math.abs(back[c] - row.py[c]) <= 1e-9, `clamp ${row.s} ${row.l}`);
+    }
   }
 });
 

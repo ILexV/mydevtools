@@ -53,7 +53,9 @@
  * validate=False drops characters outside the alphabet. Hex encode
  * matches bytes.hex, hexlify, and b2a_hex. Upper case matches
  * hex().upper(). A separator is a stdlib argument this function
- * does not take.
+ * does not take. Hex decode of a clean string matches fromhex and
+ * unhexlify. ASCII whitespace between bytes matches fromhex.
+ * A separator and a 0x prefix are flags. A space may sit inside a byte.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -3200,6 +3202,130 @@ test("hex encode matches Python bytes.hex and hexlify", async (t) => {
   assert.equal(encode(Uint8Array.of(10), false), "0a");
   assert.equal(encode(Uint8Array.of(10), true), "0A");
   assert.equal(encode(Uint8Array.of(255), false), "ff");
+});
+
+interface PyHexDec {
+  ok: boolean;
+  hex: string;
+  err: string;
+}
+
+/** bytes.fromhex and binascii.unhexlify of the same text. */
+function pythonHexDecode(texts: string[]): { fromhex: PyHexDec; unhex: PyHexDec }[] {
+  const result = spawnSync("python3", ["-c", `
+import binascii, json, sys
+def one(fn, text):
+    try:
+        return {"ok": True, "hex": fn(text).hex(), "err": ""}
+    except Exception as e:
+        return {"ok": False, "hex": "", "err": type(e).__name__ + ": " + str(e)}
+out = []
+for text in json.loads(sys.stdin.read()):
+    out.append({"fromhex": one(bytes.fromhex, text), "unhex": one(binascii.unhexlify, text)})
+print(json.dumps(out))
+`], {
+    input: JSON.stringify(texts),
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as { fromhex: PyHexDec; unhex: PyHexDec }[];
+}
+
+/**
+ * A clean hex string matches fromhex and unhexlify. ASCII whitespace
+ * between bytes matches fromhex. unhexlify keeps those characters.
+ * fromhex requires the two digits of a byte to stay adjacent.
+ * `:` and `-` and a token-start `0x` are accepted only with their flags.
+ */
+test("hex decode matches Python fromhex and unhexlify", async (t) => {
+  const encoding = await loadDomain("encoding", "encoding.js");
+  if (!encoding) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const encode = encoding.mod.hex_encode as (bytes: Uint8Array, upper: boolean) => string;
+  const decode = encoding.mod.hex_decode as (
+    input: string,
+    ignoreWhitespace: boolean,
+    allowSeparators: boolean,
+    allow0x: boolean,
+  ) => Uint8Array;
+  const read = (text: string, ws: boolean, sep: boolean, prefix: boolean) => {
+    try {
+      return Buffer.from(decode(text, ws, sep, prefix)).toString("hex");
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+  };
+  const inputs: Uint8Array[] = [
+    ...["", "Hello", "ёжик", "🎉", "a\0b", "café ☕ #42"].map((text) => Buffer.from(text)),
+    Uint8Array.of(0x00),
+    Uint8Array.of(0x0a),
+    Uint8Array.of(0xff),
+    Uint8Array.from({ length: 256 }, (_, i) => i),
+  ];
+  const corpus = inputs.map((bytes) => ({
+    hex: Buffer.from(bytes).toString("hex"),
+    lower: encode(bytes, false),
+    upper: encode(bytes, true),
+  }));
+  const literals: { text: string; ws: boolean; sep: boolean; prefix: boolean; ours: string; from: string; un: string }[] = [
+    { text: "48 65 6c 6c 6f", ws: true, sep: false, prefix: false, ours: "48656c6c6f", from: "48656c6c6f", un: "Error: Non-hexadecimal digit found" },
+    { text: "48 65 6c 6c 6f", ws: false, sep: false, prefix: false, ours: "Invalid hex character ' ' at position 2", from: "48656c6c6f", un: "Error: Non-hexadecimal digit found" },
+    { text: "48\t65", ws: true, sep: false, prefix: false, ours: "4865", from: "4865", un: "Error: Odd-length string" },
+    { text: "48\n65", ws: true, sep: false, prefix: false, ours: "4865", from: "4865", un: "Error: Odd-length string" },
+    { text: "48\r\n65", ws: true, sep: false, prefix: false, ours: "4865", from: "4865", un: "Error: Non-hexadecimal digit found" },
+    { text: "48\f65", ws: true, sep: false, prefix: false, ours: "4865", from: "4865", un: "Error: Odd-length string" },
+    { text: "48\v65", ws: true, sep: false, prefix: false, ours: "4865", from: "4865", un: "Error: Odd-length string" },
+    { text: "4 865", ws: true, sep: false, prefix: false, ours: "4865", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 1", un: "Error: Odd-length string" },
+    { text: "4\t865", ws: true, sep: false, prefix: false, ours: "4865", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 1", un: "Error: Odd-length string" },
+    { text: "486 5", ws: true, sep: false, prefix: false, ours: "4865", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 3", un: "Error: Odd-length string" },
+    { text: "48:65:6c:6c:6f", ws: false, sep: true, prefix: false, ours: "48656c6c6f", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 2", un: "Error: Non-hexadecimal digit found" },
+    { text: "48:65", ws: true, sep: false, prefix: false, ours: "Invalid hex character ':' at position 2", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 2", un: "Error: Odd-length string" },
+    { text: "de-ad-BE-EF", ws: false, sep: true, prefix: false, ours: "deadbeef", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 2", un: "Error: Odd-length string" },
+    { text: "4:865", ws: false, sep: true, prefix: false, ours: "4865", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 1", un: "Error: Odd-length string" },
+    { text: "0x48656c6c6f", ws: false, sep: false, prefix: true, ours: "48656c6c6f", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 1", un: "Error: Non-hexadecimal digit found" },
+    { text: "0X4865", ws: false, sep: false, prefix: true, ours: "4865", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 1", un: "Error: Non-hexadecimal digit found" },
+    { text: "0x48", ws: false, sep: false, prefix: false, ours: "Invalid hex character 'x' at position 1", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 1", un: "Error: Non-hexadecimal digit found" },
+    { text: "480x65", ws: false, sep: false, prefix: true, ours: "Invalid hex character 'x' at position 3", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 3", un: "Error: Non-hexadecimal digit found" },
+    { text: "0x48 0x65", ws: true, sep: false, prefix: true, ours: "4865", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 1", un: "Error: Odd-length string" },
+    { text: "0x48:0x65", ws: false, sep: true, prefix: true, ours: "4865", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 1", un: "Error: Odd-length string" },
+    { text: "0x", ws: false, sep: false, prefix: true, ours: "", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 1", un: "Error: Non-hexadecimal digit found" },
+    { text: "0x0", ws: false, sep: false, prefix: true, ours: "Invalid hex length (must be even)", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 1", un: "Error: Odd-length string" },
+    { text: "486", ws: false, sep: false, prefix: false, ours: "Invalid hex length (must be even)", from: "ValueError: fromhex() arg must contain an even number of hexadecimal digits", un: "Error: Odd-length string" },
+    { text: "48g5", ws: false, sep: false, prefix: false, ours: "Invalid hex character 'g' at position 2", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 2", un: "Error: Non-hexadecimal digit found" },
+    { text: "48 65 zz", ws: true, sep: false, prefix: false, ours: "Invalid hex character 'z' at position 6", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 6", un: "Error: Non-hexadecimal digit found" },
+    { text: "48\u00a065", ws: true, sep: false, prefix: false, ours: "4865", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 2", un: "ValueError: string argument should contain only ASCII characters" },
+    { text: "48\u00a065", ws: false, sep: false, prefix: false, ours: "Invalid hex character '\u00a0' at position 2", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 2", un: "ValueError: string argument should contain only ASCII characters" },
+    { text: "€48", ws: false, sep: false, prefix: false, ours: "Invalid hex character '€' at position 0", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 0", un: "ValueError: string argument should contain only ASCII characters" },
+    { text: "gg", ws: false, sep: false, prefix: false, ours: "Invalid hex character 'g' at position 0", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 0", un: "Error: Non-hexadecimal digit found" },
+    { text: "0x48:65 6c-6c:6f", ws: true, sep: true, prefix: true, ours: "48656c6c6f", from: "ValueError: non-hexadecimal number found in fromhex() arg at position 1", un: "Error: Non-hexadecimal digit found" },
+  ];
+  const texts = [...corpus.flatMap((row) => [row.lower, row.upper]), ...literals.map((row) => row.text)];
+  const py = pythonHexDecode(texts);
+  const shown = (row: PyHexDec) => (row.ok ? row.hex : row.err);
+
+  corpus.forEach((row, index) => {
+    const lower = py[index * 2];
+    const upper = py[index * 2 + 1];
+    assert.equal(read(row.lower, false, false, false), row.hex, row.lower);
+    assert.equal(read(row.upper, false, false, false), row.hex, row.upper);
+    assert.equal(lower.fromhex.hex, row.hex);
+    assert.equal(lower.unhex.hex, row.hex);
+    assert.equal(upper.fromhex.hex, row.hex);
+    assert.equal(upper.unhex.hex, row.hex);
+  });
+  literals.forEach((row, index) => {
+    const got = py[corpus.length * 2 + index];
+    assert.equal(read(row.text, row.ws, row.sep, row.prefix), row.ours, row.text);
+    assert.equal(shown(got.fromhex), row.from, `${row.text} fromhex`);
+    assert.equal(shown(got.unhex), row.un, `${row.text} unhexlify`);
+  });
+  assert.equal(read("48656C6C6F", false, false, false), "48656c6c6f");
+  assert.equal(read("", true, true, true), "");
 });
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {

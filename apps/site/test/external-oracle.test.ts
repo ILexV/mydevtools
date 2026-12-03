@@ -56,6 +56,10 @@
  * does not take. Hex decode of a clean string matches fromhex and
  * unhexlify. ASCII whitespace between bytes matches fromhex.
  * A separator and a 0x prefix are flags. A space may sit inside a byte.
+ * Base32 RFC 4648 with padding matches b32encode. Optional still
+ * writes the pad. Padding none drops it. Crockford and z-base-32
+ * follow a 5-bit grouping on their own alphabets. z-base-32 never
+ * pads. b32hexencode is a different alphabet.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -3326,6 +3330,135 @@ test("hex decode matches Python fromhex and unhexlify", async (t) => {
   });
   assert.equal(read("48656C6C6F", false, false, false), "48656c6c6f");
   assert.equal(read("", true, true, true), "");
+});
+
+interface PyB32 {
+  std: string;
+  hexalp: string;
+  crock: string;
+  crockPad: string;
+  z: string;
+}
+
+/** b32encode plus a 5-bit grouping on the Crockford and z-base-32 alphabets. */
+function pythonBase32(hexes: string[]): PyB32[] {
+  const result = spawnSync("python3", ["-c", `
+import base64, json, sys
+RFC = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+CROCK = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+ZBASE = "ybndrfg8ejkmcpqxot1uwisza345h769"
+def groups(data, alphabet, pad):
+    bits = nbits = 0
+    out = []
+    for b in data:
+        bits = (bits << 8) | b
+        nbits += 8
+        while nbits >= 5:
+            nbits -= 5
+            out.append(alphabet[(bits >> nbits) & 31])
+    if nbits:
+        out.append(alphabet[(bits << (5 - nbits)) & 31])
+    if pad:
+        while len(out) % 8:
+            out.append("=")
+    return "".join(out)
+out = []
+for text in json.loads(sys.stdin.read()):
+    data = bytes.fromhex(text)
+    out.append({
+        "std": base64.b32encode(data).decode(),
+        "hexalp": base64.b32hexencode(data).decode(),
+        "crock": groups(data, CROCK, False),
+        "crockPad": groups(data, CROCK, True),
+        "z": groups(data, ZBASE, False),
+    })
+print(json.dumps(out))
+`], {
+    input: JSON.stringify(hexes),
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as PyB32[];
+}
+
+/**
+ * RFC 4648 with required or optional padding matches b32encode.
+ * Padding none strips the trailing equals signs. Crockford and
+ * z-base-32 match a 5-bit grouping. z-base-32 never writes a pad.
+ * b32hexencode uses the 0-9A-V alphabet.
+ */
+test("base32 encode matches Python b32encode", async (t) => {
+  const encoding = await loadDomain("encoding", "encoding.js");
+  if (!encoding) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const encode = encoding.mod.base32_encode as (
+    bytes: Uint8Array,
+    alphabet: string,
+    padding: string,
+    letter?: string | null,
+  ) => string;
+  const call = (bytes: Uint8Array, alphabet: string, padding: string, letter?: string | null) => {
+    try {
+      return encode(bytes, alphabet, padding, letter);
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+  };
+  const inputs: Uint8Array[] = [
+    ...["", "f", "fo", "foo", "foob", "fooba", "foobar", "Hello, World!", "ёжик", "🎉", "a\0b", "ada@example.com:2026"].map((text) => Buffer.from(text)),
+    Uint8Array.of(0x00),
+    Uint8Array.of(0xff),
+    Uint8Array.from({ length: 256 }, (_, i) => i),
+  ];
+  const py = pythonBase32(inputs.map((bytes) => Buffer.from(bytes).toString("hex")));
+
+  inputs.forEach((bytes, index) => {
+    const row = py[index];
+    const bare = row.std.replace(/=+$/, "");
+    assert.equal(call(bytes, "rfc4648", "required", null), row.std, row.std.slice(0, 16));
+    assert.equal(call(bytes, "rfc4648", "optional", null), row.std);
+    assert.equal(call(bytes, "rfc4648", "none", null), bare);
+    assert.equal(call(bytes, "rfc4648", "required", "upper"), row.std);
+    assert.equal(call(bytes, "rfc4648", "required", "lower"), row.std.toLowerCase());
+    assert.equal(call(bytes, "crockford", "none", null), row.crock);
+    assert.equal(call(bytes, "crockford", "required", null), row.crockPad);
+    assert.equal(call(bytes, "crockford", "optional", null), row.crockPad);
+    assert.equal(call(bytes, "zbase32", "required", null), row.z);
+    assert.equal(call(bytes, "zbase32", "optional", null), row.z);
+    assert.equal(call(bytes, "zbase32", "none", null), row.z);
+    assert.equal(call(bytes, "zbase32", "required", "upper"), row.z.toUpperCase());
+    assert.equal(call(bytes, "zbase32", "required", "lower"), row.z);
+    if (bytes.length === 0) assert.equal(row.hexalp, "");
+    else assert.notEqual(row.hexalp, row.std);
+    if (row.crock.length % 8 === 0) assert.equal(row.crock, row.crockPad);
+    else assert.notEqual(row.crock, row.crockPad);
+  });
+
+  assert.equal(call(Buffer.from("f"), "rfc4648", "required", null), "MY======");
+  assert.equal(call(Buffer.from("fo"), "rfc4648", "required", null), "MZXQ====");
+  assert.equal(call(Buffer.from("foo"), "rfc4648", "required", null), "MZXW6===");
+  assert.equal(call(Buffer.from("foob"), "rfc4648", "required", null), "MZXW6YQ=");
+  assert.equal(call(Buffer.from("fooba"), "rfc4648", "required", null), "MZXW6YTB");
+  assert.equal(call(Buffer.from("foobar"), "rfc4648", "required", null), "MZXW6YTBOI======");
+  assert.equal(call(Buffer.from("f"), "rfc4648", "none", null), "MY");
+  assert.equal(call(Buffer.from("f"), "rfc4648", "required", "lower"), "my======");
+  assert.equal(call(Buffer.from("ada@example.com:2026"), "rfc4648", "required", null), "MFSGCQDFPBQW24DMMUXGG33NHIZDAMRW");
+  assert.equal(call(Buffer.from("f"), "crockford", "none", null), "CR");
+  assert.equal(call(Buffer.from("f"), "crockford", "required", null), "CR======");
+  assert.equal(call(Buffer.from("foobar"), "crockford", "none", null), "CSQPYRK1E8");
+  assert.equal(call(Buffer.from("f"), "zbase32", "required", null), "ca");
+  assert.equal(call(Buffer.from("foobar"), "zbase32", "required", null), "c3zs6aubqe");
+  assert.equal(py.find((row) => row.std === "MY======")?.hexalp, "CO======");
+  assert.equal(call(Buffer.from("a"), "url", "required", null), "Invalid alphabet");
+  assert.equal(call(Buffer.from("a"), "rfc4648", "pad", null), "Invalid padding mode");
+  assert.equal(call(Buffer.from("f"), "rfc4648", "required", "mixed"), "MY======");
+  assert.equal(call(new Uint8Array(), "rfc4648", "required", null), "");
+  assert.equal(call(new Uint8Array(), "zbase32", "required", null), "");
 });
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {

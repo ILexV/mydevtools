@@ -31,6 +31,11 @@
  * CPython match. An unknown source returns the input. An unknown
  * target returns Celsius. 0 K in Fahrenheit is -459.66999999999996,
  * which sits above the rounded absolute-zero cutoff -459.67.
+ * Length, weight, and volume use value × fromFactor / toFactor.
+ * The same factors in CPython match. International length, the
+ * avoirdupois pound, and the metric tonne match the exact definitions
+ * as doubles. Ounce, stone, the US short ton, and the US volume
+ * measures are rounded decimals.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -50,7 +55,7 @@ import { escapeXmlAttribute, escapeXmlText } from "../src/tools/xml-format.ts";
 import { formatJson, type JsonFormatOptions } from "../src/tools/json-format.ts";
 import { hslToRgb, rgbToHsl } from "../src/tools/color.ts";
 import { diffLineHashes, type LineHashes } from "../src/tools/large-file-diff.ts";
-import { convertTemperature, isBelowAbsoluteZero } from "../src/tools/units.ts";
+import { convertTemperature, convertValue, isBelowAbsoluteZero, unitData, type Category } from "../src/tools/units.ts";
 
 const require = createRequire(import.meta.url);
 const GENERATED = fileURLToPath(new URL("../src/generated/wasm/", import.meta.url));
@@ -1956,6 +1961,201 @@ test("temperature conversion matches the Celsius pivot", () => {
   assert.equal(Object.is(convertTemperature(-0, "c", "c"), -0), true);
   assert.equal(Object.is(convertTemperature(-0, "c", "x"), -0), true);
   assert.equal(Object.is(convertTemperature(-0, "f", "f"), -0), true);
+});
+
+interface FactorOracle {
+  exact: Record<string, Record<string, number>>;
+  arith: TempToken[];
+  rational: Record<string, number>;
+}
+
+/**
+ * Exact SI and US customary factors as doubles, plus the page formula
+ * value × fromFactor / toFactor on the factors this page stores.
+ * A missing unit returns the input.
+ */
+function pythonFactors(
+  factors: Record<string, Record<string, number>>,
+  rows: [TempToken, string, string, string][],
+): FactorOracle {
+  const result = spawnSync("python3", ["-c", `
+import json, math, struct, sys
+from fractions import Fraction
+payload = json.loads(sys.stdin.read())
+factors = payload["factors"]
+rows = payload["rows"]
+inch = Fraction(254, 10000)
+foot = 12 * inch
+yard = 3 * foot
+mile = 1760 * yard
+lb = Fraction(45359237, 100000000)
+gal = 231 * inch**3 * 1000
+exact = {
+    "length": {
+        "m": Fraction(1), "km": Fraction(1000), "cm": Fraction(1, 100),
+        "mm": Fraction(1, 1000), "mi": mile, "yd": yard, "ft": foot, "in": inch,
+        "nm": Fraction(1, 10**9), "um": Fraction(1, 10**6),
+    },
+    "weight": {
+        "kg": Fraction(1), "g": Fraction(1, 1000), "mg": Fraction(1, 10**6),
+        "lb": lb, "oz": lb / 16, "st": 14 * lb, "t": Fraction(1000), "ton": 2000 * lb,
+    },
+    "volume": {
+        "l": Fraction(1), "ml": Fraction(1, 1000), "m3": Fraction(1000),
+        "gal": gal, "qt": gal / 4, "pt": gal / 8, "cup": gal / 16,
+        "floz": gal / 128, "tbsp": gal / 256, "tsp": gal / 768,
+    },
+}
+
+def decode(value):
+    if value == "-0":
+        return -0.0
+    if value == "inf":
+        return math.inf
+    if value == "-inf":
+        return -math.inf
+    if value == "nan":
+        return math.nan
+    return float(value)
+
+def convert(value, cat, src, dst):
+    table = factors[cat]
+    left = table.get(src)
+    right = table.get(dst)
+    if left is None or right is None:
+        return value
+    return (value * float(left)) / float(right)
+
+def pack(n):
+    if n != n:
+        return "nan"
+    return struct.pack(">d", n).hex()
+
+exact_out = {
+    cat: {unit: float(frac) for unit, frac in table.items()}
+    for cat, table in exact.items()
+}
+arith = [pack(convert(decode(v), cat, src, dst)) for v, cat, src, dst in rows]
+rational = {
+    "ft3_yd": float(3 * foot / yard),
+    "in12_ft": float(12 * inch / foot),
+    "lb_oz": float(lb / (lb / 16)),
+    "st_lb": float((14 * lb) / lb),
+    "ton_kg": float(2000 * lb),
+    "gal_l": float(gal),
+    "tbsp_tsp": float((gal / 256) / (gal / 768)),
+}
+print(json.dumps({"exact": exact_out, "arith": arith, "rational": rational}))
+`], {
+    input: JSON.stringify({ factors, rows }),
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as FactorOracle;
+}
+
+/** Big-endian IEEE-754 bits. JSON numbers collapse 1e20 km→km onto 1e20. */
+function packFactor(n: number): string {
+  if (Number.isNaN(n)) return "nan";
+  const bytes = new Uint8Array(8);
+  new DataView(bytes.buffer).setFloat64(0, n);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Factor categories against the same ratio in CPython and against the
+ * exact definitions. Rounded ounce, stone, short ton, and US volume
+ * factors stay as stored. Identical units still multiply.
+ */
+test("factor unit conversion matches value times factor ratio", () => {
+  const categories: Category[] = ["length", "weight", "volume"];
+  const factors: Record<string, Record<string, number>> = {};
+  for (const category of categories) {
+    factors[category] = {};
+    for (const [id, unit] of Object.entries(unitData[category].units)) {
+      factors[category][id] = unit.factor as number;
+    }
+  }
+  const rounded: Record<string, [number, number]> = {
+    "weight/oz": [0.02834952, 0.028349523125],
+    "weight/st": [6.350293, 6.35029318],
+    "weight/ton": [907.185, 907.18474],
+    "volume/gal": [3.78541, 3.785411784],
+    "volume/qt": [0.946353, 0.946352946],
+    "volume/pt": [0.473176, 0.473176473],
+    "volume/cup": [0.236588, 0.2365882365],
+    "volume/floz": [0.0295735, 0.0295735295625],
+    "volume/tbsp": [0.0147868, 0.01478676478125],
+    "volume/tsp": [0.00492892, 0.00492892159375],
+  };
+  const values: TempToken[] = [
+    0, "-0", 1, -1, 3, 12, 16, 1000, 123.456, 1e-10, 1e20,
+    Number.MIN_VALUE, Number.MAX_VALUE, "inf", "-inf", "nan",
+  ];
+  const rows: [TempToken, string, string, string][] = [];
+  for (const category of categories) {
+    const ids = [...Object.keys(unitData[category].units), "zz", ""];
+    for (const value of values) {
+      for (const from of ids) {
+        for (const to of ids) rows.push([value, category, from, to]);
+      }
+    }
+  }
+  const py = pythonFactors(factors, rows);
+  const seen = new Set<string>();
+  for (const category of categories) {
+    for (const [id, unit] of Object.entries(unitData[category].units)) {
+      const key = `${category}/${id}`;
+      const precise = py.exact[category][id];
+      const locked = rounded[key];
+      if (locked) {
+        assert.equal(unit.factor, locked[0], key);
+        assert.equal(precise, locked[1], key);
+        seen.add(key);
+      } else {
+        assert.equal(unit.factor, precise, key);
+      }
+    }
+  }
+  assert.deepEqual([...seen].sort(), Object.keys(rounded).sort());
+
+  for (let i = 0; i < rows.length; i++) {
+    const [value, category, from, to] = rows[i];
+    const ours = packFactor(convertValue(decodeTemp(value), from, to, category as Category));
+    assert.equal(ours, py.arith[i], JSON.stringify(rows[i]));
+  }
+
+  assert.equal(py.rational.ft3_yd, 1);
+  assert.equal(py.rational.in12_ft, 1);
+  assert.equal(py.rational.lb_oz, 16);
+  assert.equal(py.rational.st_lb, 14);
+  assert.equal(py.rational.ton_kg, 907.18474);
+  assert.equal(py.rational.gal_l, 3.785411784);
+  assert.equal(py.rational.tbsp_tsp, 3);
+  assert.equal(convertValue(1, "in", "cm", "length"), 2.54);
+  assert.equal(convertValue(1, "mi", "km", "length"), 1.609344);
+  assert.equal(convertValue(1, "mi", "m", "length"), 1609.344);
+  assert.equal(convertValue(3, "ft", "yd", "length"), 1.0000000000000002);
+  assert.equal(convertValue(12, "in", "ft", "length"), 0.9999999999999998);
+  assert.equal(convertValue(1, "lb", "kg", "weight"), 0.45359237);
+  assert.equal(convertValue(1, "lb", "oz", "weight"), 16.000001763698293);
+  assert.equal(convertValue(1, "st", "lb", "weight"), 13.999999603167927);
+  assert.equal(convertValue(1, "t", "kg", "weight"), 1000);
+  assert.equal(convertValue(1, "ton", "kg", "weight"), 907.185);
+  assert.equal(convertValue(1, "gal", "l", "volume"), 3.78541);
+  assert.equal(convertValue(1, "tbsp", "tsp", "volume"), 3.0000081153680727);
+  assert.equal(convertValue(Number.MAX_VALUE, "km", "km", "length"), Infinity);
+  assert.equal(convertValue(Number.MAX_VALUE, "m", "m", "length"), Number.MAX_VALUE);
+  const bigKm = convertValue(1e20, "km", "km", "length");
+  assert.equal(Object.is(bigKm, 1e20), false);
+  assert.equal(bigKm, (1e20 * 1000) / 1000);
+  assert.equal(Object.is(convertValue(-0, "km", "km", "length"), -0), true);
+  assert.equal(convertValue(5, "zz", "m", "length"), 5);
+  assert.equal(convertValue(5, "m", "zz", "length"), 5);
+  assert.equal(Object.is(convertValue(-0, "zz", "m", "length"), -0), true);
 });
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {

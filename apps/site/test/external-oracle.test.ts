@@ -642,7 +642,7 @@ interface QrFixture {
   png: string;
 }
 
-/** segno 1.6.6, error correction M, border 4, scale 4. Encoders are not compared pixel for pixel. */
+/** segno 1.6.6, error correction M, border 4, scale 4. The PNG is 132×132, one bit. */
 const qrFixture = JSON.parse(readFileSync(new URL("./fixtures/external-oracle-qr.json", import.meta.url), "utf8")) as QrFixture;
 
 test("a segno PNG decodes to the same text", async (t) => {
@@ -656,6 +656,88 @@ test("a segno PNG decodes to the same text", async (t) => {
   assert.equal(png[1], 0x50);
   const decodeQr = qr.mod.decode_qr as (image: Uint8Array) => string;
   assert.equal(decodeQr(png), qrFixture.text);
+});
+
+/**
+ * Dark module at one sample of a 4×4 block. The segno fixture and a square
+ * render at 132 px are aligned: version 2 is 25 modules, scale 4, quiet zone 16.
+ */
+function qrDark(pixels: Uint8Array, x: number, y: number): boolean {
+  return pixels[(y * 132 + x) * 4] < 128;
+}
+
+/** ISO format information: 15 bits around the top-left finder, unmasked with 0x5412. */
+function qrFormat(pixels: Uint8Array): { ec: string; mask: number } {
+  const coords = [[8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8], [7, 8], [5, 8], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8]];
+  let bits = 0;
+  for (const [y, x] of coords) bits = (bits << 1) | (qrDark(pixels, 16 + x * 4, 16 + y * 4) ? 1 : 0);
+  const data = ((bits ^ 0x5412) >> 10) & 0x1f;
+  return { ec: ["M", "L", "H", "Q"][data >> 3], mask: data & 7 };
+}
+
+function qrModuleDiffs(left: Uint8Array, right: Uint8Array): { modules: number; quiet: number } {
+  let modules = 0;
+  let quiet = 0;
+  for (let y = 0; y < 132; y++) {
+    for (let x = 0; x < 132; x++) {
+      const inside = x >= 16 && x < 116 && y >= 16 && y < 116;
+      if (!inside) {
+        if (qrDark(left, x, y) !== qrDark(right, x, y)) quiet += 1;
+        continue;
+      }
+      if ((x - 16) % 4 !== 0 || (y - 16) % 4 !== 0) continue;
+      if (qrDark(left, x, y) !== qrDark(right, x, y)) modules += 1;
+    }
+  }
+  return { modules, quiet };
+}
+
+/**
+ * segno 1.6.6 PNG of "Oracle Hi" plus a newline and "ёжик", border 4, scale 4.
+ * Format bits on that PNG are level Q, mask 2 (the older note called it M).
+ * generate_qr_png at 132 px, square, black on white, no logo, uses the same
+ * 25×25 grid and a 16 px quiet zone. Level M picks mask 3 and 196 modules differ.
+ * Level Q also picks mask 3 and 188 modules differ. Both PNGs decode to the
+ * same text. The encoder was not retuned.
+ */
+test("generate_qr_png and segno share the grid and differ in the mask", async (t) => {
+  const qr = await loadDomain("qrcode", "qrcode.js");
+  if (!qr) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const generate = qr.mod.generate_qr_png as (
+    data: string,
+    size: number,
+    fg: string,
+    bg: string,
+    ec: string,
+    style: string,
+    logo: null,
+  ) => Uint8Array;
+  const decodeQr = qr.mod.decode_qr as (image: Uint8Array) => string;
+  const segnoPng = decode64(qrFixture.png);
+  const segno = await sharpRgba(segnoPng);
+  assert.equal(segno.width, 132);
+  assert.equal(segno.height, 132);
+  assert.deepEqual(qrFormat(segno.pixels), { ec: "Q", mask: 2 });
+  assert.equal(decodeQr(segnoPng), qrFixture.text);
+
+  const at = async (ec: string) => {
+    const png = generate(qrFixture.text, 132, "#000000", "#FFFFFF", ec, "square", null);
+    const image = await sharpRgba(png);
+    assert.equal(image.width, 132);
+    assert.equal(image.height, 132);
+    assert.equal(decodeQr(png), qrFixture.text);
+    return { format: qrFormat(image.pixels), diff: qrModuleDiffs(segno.pixels, image.pixels) };
+  };
+
+  const levelM = await at("M");
+  assert.deepEqual(levelM.format, { ec: "M", mask: 3 });
+  assert.deepEqual(levelM.diff, { modules: 196, quiet: 0 });
+  const levelQ = await at("Q");
+  assert.deepEqual(levelQ.format, { ec: "Q", mask: 3 });
+  assert.deepEqual(levelQ.diff, { modules: 188, quiet: 0 });
 });
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {

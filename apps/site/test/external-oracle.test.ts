@@ -46,7 +46,11 @@
  * padding matches urlsafe_b64encode. Padding none drops the trailing
  * equals signs. Optional still writes them. A line wrap inserts
  * newlines and leaves the last line bare. encodebytes adds one
- * trailing newline after a non-empty value.
+ * trailing newline after a non-empty value. base64_decode of padded
+ * standard text matches b64decode. Padded url-safe text matches
+ * urlsafe_b64decode. Optional and none accept a missing pad.
+ * Whitespace is its own flag. A non-zero leftover sextet is rejected.
+ * validate=False drops characters outside the alphabet.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -2867,6 +2871,226 @@ test("base64 encode matches Python b64encode", async (t) => {
   assert.equal(badAlphabet(), "Invalid alphabet");
   assert.equal(badPadding(), "Invalid padding mode");
 });
+
+interface PyB64Dec {
+  ok: boolean;
+  hex: string;
+  err: string;
+}
+
+/** b64decode with both validate flags. Url-safe rows use urlsafe_b64decode for both. */
+function pythonB64Decode(rows: { text: string; kind: "std" | "url" }[]): { loose: PyB64Dec; strict: PyB64Dec }[] {
+  const result = spawnSync("python3", ["-c", `
+import base64, json, sys
+def one(text, kind, validate):
+    try:
+        if kind == "url":
+            raw = base64.urlsafe_b64decode(text)
+        else:
+            raw = base64.b64decode(text, validate=validate)
+        return {"ok": True, "hex": raw.hex(), "err": ""}
+    except Exception as e:
+        return {"ok": False, "hex": "", "err": type(e).__name__ + ": " + str(e)}
+out = []
+for row in json.loads(sys.stdin.read()):
+    out.append({
+        "loose": one(row["text"], row["kind"], False),
+        "strict": one(row["text"], row["kind"], True),
+    })
+print(json.dumps(out))
+`], {
+    input: JSON.stringify(rows),
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as { loose: PyB64Dec; strict: PyB64Dec }[];
+}
+
+/**
+ * Padded standard text matches b64decode. Padded url-safe text matches
+ * urlsafe_b64decode. Optional and none read a string with the pad
+ * removed. Python still requires the pad. Leftover sextet bits are
+ * rejected here. validate=False drops other characters, and a string
+ * of only those characters becomes empty. U+00A0 is whitespace here.
+ */
+test("base64 decode matches Python b64decode", async (t) => {
+  const encoding = await loadDomain("encoding", "encoding.js");
+  if (!encoding) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const encode = encoding.mod.base64_encode as (
+    bytes: Uint8Array,
+    alphabet: string,
+    padding: string,
+    lineWrap?: number | null,
+  ) => string;
+  const decode = encoding.mod.base64_decode as (
+    input: string,
+    alphabet: string,
+    padding: string,
+    allowWhitespace: boolean,
+  ) => Uint8Array;
+  const hexOf = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
+  const decoded = (text: string, alphabet: string, padding: string, ws: boolean) => hexOf(decode(text, alphabet, padding, ws));
+  const refused = (text: string, alphabet: string, padding: string, ws: boolean) => {
+    try {
+      decode(text, alphabet, padding, ws);
+      return "";
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+  };
+  const inputs: Uint8Array[] = [
+    ...["", "f", "fo", "foo", "foob", "fooba", "foobar", "Hello, World!", "ёжик", "🎉", "a\0b"].map((text) => Buffer.from(text)),
+    Uint8Array.from([0xfb, 0xff, 0xbf]),
+    Uint8Array.from([0xff, 0xfe]),
+    Uint8Array.from({ length: 256 }, (_, i) => i),
+    new Uint8Array(57).fill(0x61),
+    new Uint8Array(200),
+  ];
+  for (let n = 1; n <= 8; n++) inputs.push(new Uint8Array(n).fill(0x61));
+  const corpus = inputs.map((bytes) => {
+    const std = encode(bytes, "standard", "required", null);
+    const url = encode(bytes, "urlsafe", "required", null);
+    return {
+      hex: hexOf(bytes),
+      std,
+      url,
+      bare: encode(bytes, "standard", "none", null),
+      urlBare: encode(bytes, "urlsafe", "none", null),
+      wrapped: encode(bytes, "standard", "required", 76),
+    };
+  });
+  const literals: { text: string; alphabet: string; padding: string; ws: boolean; kind: "std" | "url"; ours: string }[] = [
+    { text: "YR==", alphabet: "standard", padding: "required", ws: false, kind: "std", ours: "Base64 decode error: Invalid last symbol 82, offset 1." },
+    { text: "YR==", alphabet: "standard", padding: "optional", ws: false, kind: "std", ours: "Base64 decode error: Invalid last symbol 82, offset 1." },
+    { text: "Zm8=", alphabet: "standard", padding: "none", ws: false, kind: "std", ours: "Padding '=' is not allowed" },
+    { text: "Zm9vYmFy!", alphabet: "standard", padding: "required", ws: false, kind: "std", ours: "Invalid Base64 character '!' at position 8" },
+    { text: "Zm9v!mFy", alphabet: "standard", padding: "required", ws: false, kind: "std", ours: "Invalid Base64 character '!' at position 4" },
+    { text: "Zm 9v!mFy", alphabet: "standard", padding: "required", ws: true, kind: "std", ours: "Invalid Base64 character '!' at position 5" },
+    { text: "-_-_", alphabet: "standard", padding: "required", ws: false, kind: "std", ours: "Invalid Base64 character '-' at position 0" },
+    { text: "+/+/", alphabet: "urlsafe", padding: "required", ws: false, kind: "url", ours: "Invalid Base64 character '+' at position 0" },
+    { text: "====", alphabet: "standard", padding: "required", ws: false, kind: "std", ours: "Base64 decode error: Invalid symbol 61, offset 0." },
+    { text: "Zm9v====", alphabet: "standard", padding: "required", ws: false, kind: "std", ours: "Base64 decode error: Invalid symbol 61, offset 4." },
+    { text: "Zm9v====", alphabet: "standard", padding: "optional", ws: false, kind: "std", ours: "666f6f" },
+    { text: "Zm=9", alphabet: "standard", padding: "required", ws: false, kind: "std", ours: "Base64 decode error: Invalid symbol 61, offset 2." },
+    { text: "Zg==\u00a0", alphabet: "standard", padding: "required", ws: true, kind: "std", ours: "66" },
+    { text: "Zg==\u00a0", alphabet: "standard", padding: "required", ws: false, kind: "std", ours: "Whitespace not allowed" },
+    { text: "€Zm9", alphabet: "standard", padding: "required", ws: false, kind: "std", ours: "Invalid Base64 character '€' at position 0" },
+    { text: "@@@ not base64 !!!", alphabet: "standard", padding: "optional", ws: true, kind: "std", ours: "Invalid Base64 character '@' at position 0" },
+    { text: "Z", alphabet: "standard", padding: "required", ws: false, kind: "std", ours: "Invalid Base64 length (padding required)" },
+    { text: "Z", alphabet: "standard", padding: "optional", ws: false, kind: "std", ours: "Invalid Base64 length" },
+    { text: "Zm8", alphabet: "standard", padding: "required", ws: false, kind: "std", ours: "Invalid Base64 length (padding required)" },
+    { text: "Zm8", alphabet: "standard", padding: "optional", ws: false, kind: "std", ours: "666f" },
+    { text: "Zm8", alphabet: "urlsafe", padding: "optional", ws: false, kind: "url", ours: "666f" },
+  ];
+  const jobs = corpus.flatMap((row) => [
+    { text: row.std, kind: "std" as const },
+    { text: row.url, kind: "url" as const },
+    { text: row.bare, kind: "std" as const },
+    { text: row.urlBare, kind: "url" as const },
+    { text: row.wrapped, kind: "std" as const },
+  ]);
+  const py = pythonB64Decode([...jobs, ...literals.map((row) => ({ text: row.text, kind: row.kind }))]);
+  const corpusPy = py.slice(0, jobs.length);
+  const literalPy = py.slice(jobs.length);
+
+  corpus.forEach((row, index) => {
+    const block = corpusPy.slice(index * 5, index * 5 + 5);
+    const [stdPy, urlPy, barePy, urlBarePy, wrapPy] = block;
+    assert.equal(decoded(row.std, "standard", "required", false), row.hex, row.std);
+    assert.equal(decoded(row.std, "standard", "optional", false), row.hex, row.std);
+    assert.equal(stdPy.loose.ok && stdPy.strict.ok, true, row.std);
+    assert.equal(stdPy.loose.hex, row.hex, row.std);
+    assert.equal(stdPy.strict.hex, row.hex, row.std);
+    assert.equal(decoded(row.url, "urlsafe", "required", false), row.hex, row.url);
+    assert.equal(decoded(row.url, "urlsafe", "optional", false), row.hex, row.url);
+    assert.equal(urlPy.loose.hex, row.hex, row.url);
+    assert.equal(decoded(row.bare, "standard", "none", false), row.hex, row.bare);
+    assert.equal(decoded(row.bare, "standard", "optional", false), row.hex, row.bare);
+    assert.equal(decoded(row.urlBare, "urlsafe", "none", false), row.hex, row.urlBare);
+    assert.equal(decoded(row.urlBare, "urlsafe", "optional", false), row.hex, row.urlBare);
+    if (row.bare.length % 4 === 0) {
+      assert.equal(barePy.loose.hex, row.hex, row.bare);
+      assert.equal(barePy.strict.hex, row.hex, row.bare);
+    } else {
+      assert.equal(refused(row.bare, "standard", "required", false), "Invalid Base64 length (padding required)", row.bare);
+      assert.equal(barePy.loose.err, "Error: Incorrect padding", row.bare);
+      assert.equal(barePy.strict.err, "Error: Incorrect padding", row.bare);
+    }
+    if (row.urlBare.length % 4 === 0) {
+      assert.equal(urlBarePy.loose.hex, row.hex, row.urlBare);
+    } else {
+      assert.equal(urlBarePy.loose.err, "Error: Incorrect padding", row.urlBare);
+    }
+    assert.equal(decoded(row.wrapped, "standard", "required", true), row.hex, row.wrapped);
+    if (row.wrapped.includes("\n")) {
+      assert.equal(refused(row.wrapped, "standard", "required", false), "Whitespace not allowed", row.wrapped);
+      assert.equal(wrapPy.loose.hex, row.hex, row.wrapped);
+      assert.equal(wrapPy.strict.err, "Error: Only base64 data is allowed", row.wrapped);
+    } else {
+      assert.equal(decoded(row.wrapped, "standard", "required", false), row.hex, row.wrapped);
+      assert.equal(wrapPy.strict.hex, row.hex, row.wrapped);
+    }
+  });
+
+  const pyText = (row: PyB64Dec) => (row.ok ? row.hex : row.err);
+  literals.forEach((row, index) => {
+    const got = row.ours.startsWith("Invalid") || row.ours.startsWith("Base64") || row.ours.startsWith("Padding") || row.ours.startsWith("Whitespace")
+      ? refused(row.text, row.alphabet, row.padding, row.ws)
+      : decoded(row.text, row.alphabet, row.padding, row.ws);
+    assert.equal(got, row.ours, row.text);
+    assert.equal(pyText(literalPy[index].loose), literalExpectLoose(row.text, row.alphabet, row.padding), `${row.text} ${row.padding}`);
+    assert.equal(pyText(literalPy[index].strict), literalExpectStrict(row.text, row.alphabet, row.padding), `${row.text} ${row.padding} strict`);
+  });
+
+  assert.equal(decoded("Zm9vYmFy", "standard", "required", false), "666f6f626172");
+  assert.equal(decoded("YQ==", "standard", "required", false), "61");
+  assert.equal(decoded("-_-_", "urlsafe", "required", false), "fbffbf");
+  assert.equal(decoded("+/+/", "standard", "required", false), "fbffbf");
+  assert.equal(decoded("", "standard", "required", false), "");
+  assert.equal(decoded("Zm9v\nYmFy", "standard", "required", true), "666f6f626172");
+  assert.equal(decoded("Zm9v\tYmFy", "standard", "required", true), "666f6f626172");
+  assert.equal(decoded("Zm9v\r\nYmFy", "standard", "required", true), "666f6f626172");
+  assert.equal(refused("Zm9v\nYmFy", "standard", "required", false), "Whitespace not allowed");
+  assert.equal(refused("Zg==", "nope", "required", false), "Invalid alphabet");
+  assert.equal(refused("Zg==", "standard", "PAD", false), "Invalid padding mode");
+});
+
+function literalExpectLoose(text: string, alphabet: string, padding: string): string {
+  if (text === "YR==") return "61";
+  if (text === "Zm8=" && padding === "none") return "666f";
+  if (text === "Zm9vYmFy!") return "666f6f626172";
+  if (text === "Zm9v!mFy" || text === "Zm 9v!mFy" || text === "Zm=9") return "Error: Incorrect padding";
+  if (text === "-_-_" && alphabet === "standard") return "";
+  if (text === "+/+/") return "fbffbf";
+  if (text === "====") return "";
+  if (text === "Zm9v====") return "666f6f";
+  if (text === "Zg==\u00a0" || text === "€Zm9") return "ValueError: string argument should contain only ASCII characters";
+  if (text === "@@@ not base64 !!!") return "Error: Invalid base64-encoded string: number of data characters (9) cannot be 1 more than a multiple of 4";
+  if (text === "Z") return "Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4";
+  if (text === "Zm8") return "Error: Incorrect padding";
+  return "";
+}
+
+function literalExpectStrict(text: string, alphabet: string, padding: string): string {
+  if (text === "YR==") return "61";
+  if (text === "Zm8=" && padding === "none") return "666f";
+  if (text === "Zm9vYmFy!" || text === "Zm9v!mFy" || text === "Zm 9v!mFy" || text === "-_-_") return "Error: Only base64 data is allowed";
+  if (text === "+/+/") return "fbffbf";
+  if (text === "====") return "Error: Leading padding not allowed";
+  if (text === "Zm9v====") return "Error: Excess padding not allowed";
+  if (text === "Zm=9") return "Error: Discontinuous padding not allowed";
+  if (text === "Zg==\u00a0" || text === "€Zm9") return "ValueError: string argument should contain only ASCII characters";
+  if (text === "@@@ not base64 !!!") return "Error: Only base64 data is allowed";
+  if (text === "Z") return "Error: Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4";
+  if (text === "Zm8") return "Error: Incorrect padding";
+  return "";
+}
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {
   return async (offset, length) => bytes.subarray(offset, offset + length);

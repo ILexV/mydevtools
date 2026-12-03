@@ -17,6 +17,9 @@
  * are compared with the upstream C++ in wasm/hash. HTML specialchars
  * encoding matches html.escape. Decoding matches html.unescape on this
  * tool's named set and on numeric references that end with a semicolon.
+ * XML text matches saxutils.escape. Attribute values match escape with
+ * extra quote entities. quoteattr also wraps the value and escapes
+ * tab, newline, and carriage return.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -32,6 +35,7 @@ import { parseJsonLossless, rawJson, type JsonArrayNode, type JsonBooleanNode, t
 import { formatParquetCell } from "../src/tools/parquet-explorer.ts";
 import { crc32, readZipDirectory, TarReader, zipDataStart, zipMethodCodec } from "../src/tools/archive-format.ts";
 import { decodeHtml, encodeHtml, namedEntities } from "../src/tools/entities.ts";
+import { escapeXmlAttribute, escapeXmlText } from "../src/tools/xml-format.ts";
 
 const require = createRequire(import.meta.url);
 const GENERATED = fileURLToPath(new URL("../src/generated/wasm/", import.meta.url));
@@ -1203,6 +1207,93 @@ test("HTML entities match Python html.escape and html.unescape", () => {
     assert.equal(decodeHtml(row.input), row.ours, row.input);
     assert.equal(py.unescape[shared.length + i], row.py, row.input);
   }
+});
+
+interface XmlOracle {
+  text: string[];
+  attr: string[];
+  quoted: string[];
+  literalSpace: string;
+  numericSpace: string;
+}
+
+/** CPython saxutils.escape, the same escape with quote entities, and quoteattr. */
+function pythonXml(texts: string[], literalXml: string, numericXml: string): XmlOracle {
+  const result = spawnSync("python3", ["-c", `
+import json, sys, xml.etree.ElementTree as ET
+import xml.sax.saxutils as sx
+texts, literal, numeric = json.loads(sys.stdin.read())
+extra = {'"': "&quot;", "'": "&apos;"}
+print(json.dumps({
+    "text": [sx.escape(s) for s in texts],
+    "attr": [sx.escape(s, extra) for s in texts],
+    "quoted": [sx.quoteattr(s) for s in texts],
+    "literalSpace": ET.fromstring(literal).get("a"),
+    "numericSpace": ET.fromstring(numeric).get("a"),
+}, ensure_ascii=False))
+`], { input: JSON.stringify([texts, literalXml, numericXml]), encoding: "utf8" });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as XmlOracle;
+}
+
+/**
+ * escapeXmlText matches saxutils.escape. escapeXmlAttribute matches
+ * escape with `"` and `'` added. quoteattr wraps the value, leaves one
+ * of the two quote characters raw, and writes tab, newline, and CR as
+ * numeric references. A parser turns those literal characters inside
+ * a double-quoted attribute into spaces.
+ */
+test("XML escaping matches saxutils.escape", () => {
+  const ascii = String.fromCharCode(...Array.from({ length: 128 }, (_, i) => i));
+  const texts = [
+    "",
+    "plain",
+    "a&b<c>d",
+    `&<>"'`,
+    "Tom & Jerry's",
+    `say "hi"`,
+    `say "it's"`,
+    "it's",
+    "a\nb\rc\td",
+    "\n",
+    "\r",
+    "\t",
+    `"\n'"`,
+    "ёжик",
+    "🎉",
+    "©",
+    "already &amp; &lt;",
+    "100%",
+    ascii,
+  ];
+  const quoteRows: { input: string; ours: string; quoteattr: string }[] = [
+    { input: "it's", ours: "it&apos;s", quoteattr: `"it's"` },
+    { input: `say "hi"`, ours: "say &quot;hi&quot;", quoteattr: `'say "hi"'` },
+    { input: `say "it's"`, ours: "say &quot;it&apos;s&quot;", quoteattr: `"say &quot;it's&quot;"` },
+    { input: "a\nb\rc\td", ours: "a\nb\rc\td", quoteattr: `"a&#10;b&#13;c&#9;d"` },
+    { input: `"\n'"`, ours: "&quot;\n&apos;&quot;", quoteattr: `"&quot;&#10;'&quot;"` },
+    { input: `&<>"'`, ours: "&amp;&lt;&gt;&quot;&apos;", quoteattr: `"&amp;&lt;&gt;&quot;'"` },
+  ];
+  const whitespace = "a\nb\tc\rd";
+  const literalXml = `<r a="${escapeXmlAttribute(whitespace)}"/>`;
+  const numericXml = `<r a="a&#10;b&#9;c&#13;d"/>`;
+  const py = pythonXml(texts, literalXml, numericXml);
+
+  for (let i = 0; i < texts.length; i++) {
+    assert.equal(escapeXmlText(texts[i]), py.text[i], `text ${i}`);
+    assert.equal(escapeXmlAttribute(texts[i]), py.attr[i], `attr ${i}`);
+  }
+  for (const row of quoteRows) {
+    const i = texts.indexOf(row.input);
+    assert.ok(i >= 0, row.input);
+    assert.equal(escapeXmlAttribute(row.input), row.ours, row.input);
+    assert.equal(py.quoted[i], row.quoteattr, row.input);
+  }
+  assert.equal(escapeXmlText(`&<>"'`), `&amp;&lt;&gt;"'`);
+  assert.equal(py.literalSpace, "a b c d");
+  assert.equal(py.numericSpace, "a\nb\tc\rd");
 });
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {

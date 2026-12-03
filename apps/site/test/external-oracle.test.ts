@@ -38,7 +38,10 @@
  * measures are rounded decimals. UUID bytes use the RFC 4122 variant
  * and a big-endian 48-bit Unix millisecond timestamp for version 7.
  * Python uuid.UUID reads that layout. uuid7 keeps a 42-bit counter;
- * this page keeps a 12-bit counter in rand_a.
+ * this page keeps a 12-bit counter in rand_a. Cron next runs are a
+ * local-time calendar scan. Both day fields restricted means OR.
+ * A field that starts with * stays unrestricted for that rule.
+ * L and ? are extensions a strict five-field parse rejects.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -60,6 +63,7 @@ import { hslToRgb, rgbToHsl } from "../src/tools/color.ts";
 import { diffLineHashes, type LineHashes } from "../src/tools/large-file-diff.ts";
 import { convertTemperature, convertValue, isBelowAbsoluteZero, unitData, type Category } from "../src/tools/units.ts";
 import { generateUuid, randomUuidBytes, UUID_RE, v7Timestamp, type UuidCase, type UuidFormat, type UuidVersion } from "../src/tools/uuid.ts";
+import { CRON_FIELDS, CronError, cronNextRuns, parseCron, type CronNameAliases } from "../src/tools/cron-core.ts";
 
 const require = createRequire(import.meta.url);
 const GENERATED = fileURLToPath(new URL("../src/generated/wasm/", import.meta.url));
@@ -2391,6 +2395,348 @@ test("UUID layout matches Python uuid version, variant, and timestamp", () => {
   assert.equal(py.same.variant, "specified in RFC 4122");
   assert.equal(py.rollback.rolled, py.rollback.base + 5001);
   assert.equal(py.rollback.counter, 1);
+});
+
+interface CronFieldView {
+  values: number[];
+  last: boolean;
+  wildcard: boolean;
+}
+
+interface CronView {
+  reboot?: boolean;
+  error?: string;
+  fields?: CronFieldView[];
+}
+
+interface CronRun {
+  expr: string;
+  from: number[];
+  count: number;
+  ext: boolean;
+}
+
+interface CronOracle {
+  classic: CronView[];
+  bad: CronView[];
+  ext: { strict: CronView; loose: CronView }[];
+  runs: string[][];
+  alias: CronView;
+  and13: string;
+}
+
+/**
+ * Independent five-field parse and datetime scan. Sunday is 0.
+ * extensions enable Quartz ? and day-of-month L. Without them those
+ * tokens are invalid. N/step runs through the field maximum, so
+ * weekday 7/1 is an empty set.
+ */
+function pythonCron(payload: {
+  classic: string[];
+  bad: string[];
+  ext: string[];
+  runs: CronRun[];
+  alias: string;
+}): CronOracle {
+  const result = spawnSync("python3", ["-c", `
+import calendar, json, sys
+from datetime import datetime, timedelta
+payload = json.loads(sys.stdin.read())
+RANGES = {"minute": (0, 59), "hour": (0, 23), "day": (1, 31), "month": (1, 12), "weekday": (0, 6)}
+FIELDS = ["minute", "hour", "day", "month", "weekday"]
+MONTHS = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"]
+DAYS = ["SUN","MON","TUE","WED","THU","FRI","SAT"]
+PRESETS = {
+    "@yearly": "0 0 1 1 *", "@annually": "0 0 1 1 *", "@monthly": "0 0 1 * *",
+    "@weekly": "0 0 * * 0", "@daily": "0 0 * * *", "@midnight": "0 0 * * *",
+    "@hourly": "0 * * * *", "@reboot": None,
+}
+
+def fail(code):
+    raise ValueError(code)
+
+def parse_field(raw, field, extensions):
+    lo, hi = RANGES[field]
+    text = raw.strip()
+    if not text:
+        fail("invalidField")
+    if extensions and field == "day" and text.upper() == "L":
+        return {"values": [], "last": True, "wildcard": False}
+    if text == "?":
+        if not extensions or field not in ("day", "weekday"):
+            fail("invalidField")
+        return {"values": list(range(lo, hi + 1)), "last": False, "wildcard": True}
+    names = MONTHS if field == "month" else DAYS if field == "weekday" else None
+    upper = 7 if field == "weekday" else hi
+    def atom(tok):
+        if tok.isdigit():
+            n = int(tok)
+            if n < lo or n > upper:
+                fail("invalidField")
+            return n
+        if names is None:
+            fail("invalidField")
+        key = tok.upper()
+        if key not in names:
+            fail("invalidField")
+        idx = names.index(key)
+        return idx + 1 if field == "month" else idx
+    out = set()
+    for part in text.split(","):
+        if not part:
+            fail("invalidField")
+        bits = part.split("/")
+        if len(bits) > 2:
+            fail("invalidField")
+        range_part = bits[0]
+        step = 1
+        if len(bits) == 2:
+            if not bits[1].isdigit() or int(bits[1]) < 1:
+                fail("invalidField")
+            step = int(bits[1])
+        if range_part == "*":
+            start, end = lo, hi
+        elif "-" in range_part:
+            bounds = range_part.split("-")
+            if len(bounds) != 2:
+                fail("invalidField")
+            start, end = atom(bounds[0]), atom(bounds[1])
+            if start > end:
+                fail("invalidField")
+        else:
+            start = atom(range_part)
+            end = hi if len(bits) == 2 else start
+        v = start
+        while v <= end:
+            out.add(0 if field == "weekday" and v == 7 else v)
+            v += step
+    return {"values": sorted(out), "last": False, "wildcard": text.startswith("*")}
+
+def parse(expr, extensions=False):
+    text = expr.strip()
+    if text.startswith("@"):
+        key = text.lower()
+        if key not in PRESETS:
+            fail("unknownPreset")
+        text = PRESETS[key]
+        if text is None:
+            return {"reboot": True}
+    parts = text.split()
+    if len(parts) != 5:
+        fail("fieldCount")
+    return {"fields": [parse_field(part, field, extensions) for part, field in zip(parts, FIELDS)]}
+
+def pack(expr, extensions=False):
+    try:
+        return parse(expr, extensions)
+    except ValueError as err:
+        return {"error": str(err)}
+
+def cron_dow(day):
+    return (day.weekday() + 1) % 7
+
+def next_runs(expr, from_parts, count, extensions):
+    parsed = parse(expr, extensions)
+    if parsed.get("reboot"):
+        return None
+    sched = {name: parsed["fields"][i] for i, name in enumerate(FIELDS)}
+    y, mo, d, h, mi, sec = from_parts
+    start = datetime(y, mo, d, h, mi, sec)
+    day = datetime(y, mo, d)
+    limit = datetime(y + 30, mo, d)
+    last = start
+    out = []
+    while len(out) < count and day < limit:
+        if day.month in sched["month"]["values"] and day_matches(sched, day):
+            for hh in sched["hour"]["values"]:
+                for mm in sched["minute"]["values"]:
+                    run = datetime(day.year, day.month, day.day, hh, mm)
+                    if run > last:
+                        out.append(run.strftime("%Y-%m-%dT%H:%M"))
+                        last = run
+                        if len(out) >= count:
+                            return out
+        day += timedelta(days=1)
+    return out
+
+def day_matches(sched, day):
+    last_dom = calendar.monthrange(day.year, day.month)[1]
+    dom_ok = day.day == last_dom if sched["day"]["last"] else day.day in sched["day"]["values"]
+    dow_ok = cron_dow(day) in sched["weekday"]["values"]
+    if not sched["day"]["wildcard"] and not sched["weekday"]["wildcard"]:
+        return dom_ok or dow_ok
+    return dom_ok and dow_ok
+
+and13 = None
+day = datetime(2026, 10, 6)
+while and13 is None and day.year < 2028:
+    if day.day == 13 and cron_dow(day) == 5:
+        and13 = day.strftime("%Y-%m-%d")
+    day += timedelta(days=1)
+
+print(json.dumps({
+    "classic": [pack(expr) for expr in payload["classic"]],
+    "bad": [pack(expr) for expr in payload["bad"]],
+    "ext": [{"strict": pack(expr), "loose": pack(expr, True)} for expr in payload["ext"]],
+    "runs": [next_runs(row["expr"], row["from"], row["count"], row["ext"]) for row in payload["runs"]],
+    "alias": pack(payload["alias"]),
+    "and13": and13,
+}))
+`], {
+    input: JSON.stringify(payload),
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as CronOracle;
+}
+
+function cronView(expr: string, aliases?: CronNameAliases): CronView {
+  try {
+    const schedule = parseCron(expr, aliases);
+    if (schedule === null) return { reboot: true };
+    return {
+      fields: CRON_FIELDS.map((name) => ({
+        values: schedule[name].values,
+        last: schedule[name].last,
+        wildcard: schedule[name].wildcard,
+      })),
+    };
+  } catch (err) {
+    if (!(err instanceof CronError)) throw err;
+    return { error: err.code };
+  }
+}
+
+function civilStamp(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function cronStamps(expr: string, from: number[], count: number): string[] {
+  const schedule = parseCron(expr);
+  if (schedule === null) return [];
+  const [year, month, day, hour, minute, second] = from;
+  return cronNextRuns(schedule, new Date(year, month - 1, day, hour, minute, second), count).map(civilStamp);
+}
+
+/**
+ * Five-field cron against an independent calendar scan. Both restricted
+ * day fields use OR. A field that starts with * does not. L and ? are
+ * extensions. Weekday 7/1 is empty because the step stops at 6.
+ */
+test("cron next runs match a Python calendar scan", () => {
+  const classic = [
+    "* * * * *", "*/15 * * * *", "5 0 1 1 0", "0 1-3 * * *", "0 3,1,3 * * *",
+    "10-20/5 * * * *", "50/5 * * * *", "0 0 * jan-mar *", "0 0 * * MON-FRI",
+    "0 0 * * sun,sat", "0 0 * * 7", "0 0 * * 5-7", "0 9 * * 1-5",
+    "0 12 * JAN,JUL SUN", " 0\t9  *  * 1-5 ", "@daily", "@DAILY", "@weekly",
+    "@hourly", "@monthly", "@yearly", "@annually", "@midnight", "@reboot",
+    "0 0 */2 * MON", "0 0 1-31/2 * MON", "* * * * 7/1",
+  ];
+  const bad = [
+    "* * * *", "0 * * * * *", "60 * * * *", "0 24 * * *", "0 0 0 * *", "0 0 32 * *",
+    "0 0 * 13 *", "0 0 * * 8", "abc * * * *", "5-1 * * * *", "*/0 * * * *",
+    "*/x * * * *", "1/2/3 * * * *", "1,,2 * * * *", "0 1-2-3 * * *", "-1 * * * *",
+    "1.5 * * * *", "0 0 * FOO *", "0 0 * MON *", "@sometimes", "? * * * *", "L * * * *",
+  ];
+  const ext = ["0 0 L * *", "0 0 L 2 *", "0 0 ? * *", "0 0 * * ?", "0 0 ? * FRI", "0 0 L * FRI"];
+  const runs: CronRun[] = [
+    { expr: "*/15 * * * *", from: [2026, 10, 6, 10, 30, 15], count: 3, ext: false },
+    { expr: "* * * * *", from: [2026, 10, 6, 10, 30, 15], count: 1, ext: false },
+    { expr: "0 9 * * 1-5", from: [2026, 10, 6, 10, 30, 15], count: 3, ext: false },
+    { expr: "@monthly", from: [2026, 10, 6, 10, 30, 15], count: 2, ext: false },
+    { expr: "0 12 * JAN,JUL SUN", from: [2026, 10, 6, 10, 30, 15], count: 1, ext: false },
+    { expr: "0 0 13 * FRI", from: [2026, 10, 6, 10, 30, 0], count: 3, ext: false },
+    { expr: "0 0 */2 * MON", from: [2026, 10, 6, 10, 30, 0], count: 2, ext: false },
+    { expr: "0 0 1-31/2 * MON", from: [2026, 10, 6, 10, 30, 0], count: 4, ext: false },
+    { expr: "0 0 29 2 *", from: [2026, 10, 6, 0, 0, 0], count: 9, ext: false },
+    { expr: "0 0 30 2 *", from: [2026, 10, 6, 0, 0, 0], count: 5, ext: false },
+    { expr: "0 0 31 4,6,9,11 *", from: [2026, 10, 6, 0, 0, 0], count: 5, ext: false },
+    { expr: "30 10 * * *", from: [2026, 10, 6, 10, 30, 0], count: 1, ext: false },
+    { expr: "30 10 * * *", from: [2026, 10, 6, 10, 30, 15], count: 1, ext: false },
+    { expr: "30 10 * * *", from: [2026, 10, 6, 10, 29, 59], count: 1, ext: false },
+    { expr: "0 0 13 * *", from: [2026, 10, 6, 10, 30, 0], count: 3, ext: false },
+    { expr: "0 0 * * 1", from: [2026, 10, 6, 10, 30, 0], count: 2, ext: false },
+    { expr: "0 */6 * * *", from: [2026, 10, 6, 10, 30, 15], count: 3, ext: false },
+    { expr: "0 0 6 10 *", from: [2026, 10, 5, 12, 0, 0], count: 40, ext: false },
+    { expr: "* * * * 7/1", from: [2026, 10, 6, 0, 0, 0], count: 3, ext: false },
+    { expr: "0 0 L * *", from: [2026, 10, 6, 10, 30, 15], count: 3, ext: true },
+    { expr: "0 0 L 2 *", from: [2026, 10, 6, 0, 0, 0], count: 2, ext: true },
+    { expr: "0 0 ? * FRI", from: [2026, 10, 6, 10, 30, 0], count: 3, ext: true },
+    { expr: "0 0 L * FRI", from: [2026, 10, 6, 10, 30, 0], count: 5, ext: true },
+  ];
+  const ru = JSON.parse(readFileSync(new URL("../src/i18n/locales/ru/tools/cron-parser.json", import.meta.url), "utf8")) as {
+    MonthNames: string;
+    WeekdayNames: string;
+  };
+  const aliasExpr = "0 0 * май ПН-ПТ";
+  const py = pythonCron({ classic, bad, ext, runs, alias: aliasExpr });
+
+  for (let i = 0; i < classic.length; i++) {
+    assert.deepEqual(cronView(classic[i]), py.classic[i], classic[i]);
+  }
+  for (let i = 0; i < bad.length; i++) {
+    assert.deepEqual(cronView(bad[i]), py.bad[i], bad[i]);
+    assert.equal(py.bad[i].error, cronView(bad[i]).error);
+  }
+  for (let i = 0; i < ext.length; i++) {
+    assert.equal(py.ext[i].strict.error, "invalidField", ext[i]);
+    assert.deepEqual(cronView(ext[i]), py.ext[i].loose, ext[i]);
+  }
+  for (let i = 0; i < runs.length; i++) {
+    const row = runs[i];
+    assert.deepEqual(cronStamps(row.expr, row.from, row.count), py.runs[i], `${row.expr} ${row.from.join(",")}`);
+  }
+
+  assert.deepEqual(cronStamps("*/15 * * * *", [2026, 10, 6, 10, 30, 15], 3), [
+    "2026-10-06T10:45", "2026-10-06T11:00", "2026-10-06T11:15",
+  ]);
+  assert.deepEqual(cronStamps("* * * * *", [2026, 10, 6, 10, 30, 15], 1), ["2026-10-06T10:31"]);
+  assert.deepEqual(cronStamps("30 10 * * *", [2026, 10, 6, 10, 30, 0], 1), ["2026-10-07T10:30"]);
+  assert.deepEqual(cronStamps("30 10 * * *", [2026, 10, 6, 10, 29, 59], 1), ["2026-10-06T10:30"]);
+  assert.deepEqual(cronStamps("0 0 13 * FRI", [2026, 10, 6, 10, 30, 0], 3), [
+    "2026-10-09T00:00", "2026-10-13T00:00", "2026-10-16T00:00",
+  ]);
+  assert.equal(py.and13, "2026-11-13");
+  assert.deepEqual(cronStamps("0 0 */2 * MON", [2026, 10, 6, 10, 30, 0], 2), [
+    "2026-10-19T00:00", "2026-11-09T00:00",
+  ]);
+  assert.equal(cronStamps("0 0 1-31/2 * MON", [2026, 10, 6, 10, 30, 0], 1)[0], "2026-10-07T00:00");
+  assert.deepEqual(parseCron("* * * * 7/1")!.weekday.values, []);
+  assert.deepEqual(cronStamps("* * * * 7/1", [2026, 10, 6, 0, 0, 0], 3), []);
+  const leaps = cronStamps("0 0 29 2 *", [2026, 10, 6, 0, 0, 0], 9);
+  assert.deepEqual(leaps, [
+    "2028-02-29T00:00", "2032-02-29T00:00", "2036-02-29T00:00", "2040-02-29T00:00",
+    "2044-02-29T00:00", "2048-02-29T00:00", "2052-02-29T00:00", "2056-02-29T00:00",
+  ]);
+  assert.deepEqual(cronStamps("0 0 30 2 *", [2026, 10, 6, 0, 0, 0], 5), []);
+  assert.deepEqual(cronStamps("0 0 31 4,6,9,11 *", [2026, 10, 6, 0, 0, 0], 5), []);
+  const horizon = cronStamps("0 0 6 10 *", [2026, 10, 5, 12, 0, 0], 40);
+  assert.equal(horizon.length, 30);
+  assert.equal(horizon[0], "2026-10-06T00:00");
+  assert.equal(horizon[horizon.length - 1], "2055-10-06T00:00");
+  assert.deepEqual(cronStamps("0 0 L * *", [2026, 10, 6, 10, 30, 15], 3), [
+    "2026-10-31T00:00", "2026-11-30T00:00", "2026-12-31T00:00",
+  ]);
+  assert.deepEqual(cronStamps("0 0 L 2 *", [2026, 10, 6, 0, 0, 0], 2), [
+    "2027-02-28T00:00", "2028-02-29T00:00",
+  ]);
+  assert.deepEqual(cronStamps("0 0 ? * FRI", [2026, 10, 6, 10, 30, 0], 3), [
+    "2026-10-09T00:00", "2026-10-16T00:00", "2026-10-23T00:00",
+  ]);
+  assert.deepEqual(cronStamps("0 0 L * FRI", [2026, 10, 6, 10, 30, 0], 5), [
+    "2026-10-09T00:00", "2026-10-16T00:00", "2026-10-23T00:00", "2026-10-30T00:00", "2026-10-31T00:00",
+  ]);
+  const aliasView = cronView(aliasExpr, {
+    months: ru.MonthNames.split(","),
+    weekdays: ru.WeekdayNames.split(","),
+  });
+  assert.deepEqual(aliasView.fields?.[3].values, [5]);
+  assert.deepEqual(aliasView.fields?.[4].values, [1, 2, 3, 4, 5]);
+  assert.equal(py.alias.error, "invalidField");
 });
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {

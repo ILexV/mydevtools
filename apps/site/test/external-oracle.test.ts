@@ -66,7 +66,9 @@
  * z-base-32 never requires padding.
  * Base58 matches an integer divmod over the Bitcoin, Flickr, and
  * Ripple alphabets. There is no checksum. A leading zero byte is
- * the alphabet's first character.
+ * the alphabet's first character. base58_decode of those spellings
+ * matches the same scan. A checksum stays in the bytes. The three
+ * alphabets share a symbol set and assign different values.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -3752,6 +3754,146 @@ test("base58 encode matches a Python divmod scan", async (t) => {
   assert.equal(py.find((row) => row.bitcoin === "9Ajdvzr")?.check, "vSxRbq6XzDhP");
   assert.equal(py.find((row) => row.bitcoin === "")?.check, "3QJmnh");
   assert.equal(call(Buffer.from("a"), "nope"), "Invalid alphabet");
+});
+
+interface PyB58Dec {
+  bitcoin: string;
+  flickr: string;
+  ripple: string;
+}
+
+/** Spellings from the divmod encoder, and a decode of arbitrary text on each alphabet. */
+function pythonBase58RoundTrip(hexes: string[], texts: string[]): { rows: PyB58Dec[]; literals: PyB58Dec[] } {
+  const result = spawnSync("python3", ["-c", `
+import json, sys
+ALPH = {
+    "bitcoin": "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz",
+    "flickr": "123456789abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ",
+    "ripple": "rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz",
+}
+def b58(data, alphabet):
+    n = int.from_bytes(data, "big")
+    chars = []
+    while n:
+        n, r = divmod(n, 58)
+        chars.append(alphabet[r])
+    pad = 0
+    for byte in data:
+        if byte == 0:
+            pad += 1
+        else:
+            break
+    return alphabet[0] * pad + "".join(reversed(chars))
+def b58dec(text, alphabet):
+    try:
+        n = 0
+        for ch in text:
+            n = n * 58 + alphabet.index(ch)
+        raw = b"" if n == 0 else n.to_bytes((n.bit_length() + 7) // 8, "big")
+        pad = 0
+        for ch in text:
+            if ch == alphabet[0]:
+                pad += 1
+            else:
+                break
+        return (b"\\x00" * pad + raw).hex()
+    except Exception as e:
+        return type(e).__name__ + ": " + str(e)
+payload = json.loads(sys.stdin.read())
+rows = []
+for text in payload["hexes"]:
+    data = bytes.fromhex(text)
+    rows.append({name: b58(data, alphabet) for name, alphabet in ALPH.items()})
+literals = []
+for text in payload["texts"]:
+    literals.append({name: b58dec(text, alphabet) for name, alphabet in ALPH.items()})
+print(json.dumps({"rows": rows, "literals": literals}))
+`], {
+    input: JSON.stringify({ hexes, texts }),
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as { rows: PyB58Dec[]; literals: PyB58Dec[] };
+}
+
+/**
+ * A divmod spelling decodes back to the same bytes on its own alphabet.
+ * The checksum bytes stay in the result. Bitcoin text read as Flickr or
+ * Ripple is a different integer. 0, O, I, and l are not symbols.
+ */
+test("base58 decode matches a Python divmod scan", async (t) => {
+  const encoding = await loadDomain("encoding", "encoding.js");
+  if (!encoding) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const decode = encoding.mod.base58_decode as (
+    input: string,
+    alphabet: string,
+    allowWhitespace: boolean,
+  ) => Uint8Array;
+  const read = (text: string, alphabet: string, ws: boolean) => {
+    try {
+      return Buffer.from(decode(text, alphabet, ws)).toString("hex");
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+  };
+  const inputs: Uint8Array[] = [
+    ...["", "Hello", "Hello, World!", "ёжик", "🎉", "a\0b"].map((text) => Buffer.from(text)),
+    Uint8Array.of(0x00),
+    Uint8Array.of(0x00, 0x00),
+    Uint8Array.of(0x00, 0x01),
+    Uint8Array.of(0xff),
+    Uint8Array.from({ length: 32 }, (_, i) => i),
+  ];
+  const literals: { text: string; alphabet: string; ws: boolean; ours: string; bitcoin: string }[] = [
+    { text: "9Ajdvzr", alphabet: "flickr", ws: false, ours: "4c26ffbae7", bitcoin: "48656c6c6f" },
+    { text: "9Ajdvzr", alphabet: "ripple", ws: false, ours: "4f45e8d95e", bitcoin: "48656c6c6f" },
+    { text: "1", alphabet: "ripple", ws: false, ours: "32", bitcoin: "00" },
+    { text: "9 Ajdvzr", alphabet: "bitcoin", ws: true, ours: "48656c6c6f", bitcoin: "ValueError: substring not found" },
+    { text: "9 Ajdvzr", alphabet: "bitcoin", ws: false, ours: "Whitespace not allowed", bitcoin: "ValueError: substring not found" },
+    { text: "9Ajdvzr\n", alphabet: "bitcoin", ws: true, ours: "48656c6c6f", bitcoin: "ValueError: substring not found" },
+    { text: "0", alphabet: "bitcoin", ws: false, ours: "Invalid Base58 character '0' at position 0", bitcoin: "ValueError: substring not found" },
+    { text: "O", alphabet: "bitcoin", ws: false, ours: "Invalid Base58 character 'O' at position 0", bitcoin: "ValueError: substring not found" },
+    { text: "I", alphabet: "bitcoin", ws: false, ours: "Invalid Base58 character 'I' at position 0", bitcoin: "ValueError: substring not found" },
+    { text: "l", alphabet: "bitcoin", ws: false, ours: "Invalid Base58 character 'l' at position 0", bitcoin: "ValueError: substring not found" },
+    { text: "9Ajdvzr!", alphabet: "bitcoin", ws: false, ours: "Invalid Base58 character '!' at position 7", bitcoin: "ValueError: substring not found" },
+    { text: "9A jdvzr!", alphabet: "bitcoin", ws: true, ours: "Invalid Base58 character '!' at position 8", bitcoin: "ValueError: substring not found" },
+    { text: "9Ajdvzr\u00a0", alphabet: "bitcoin", ws: true, ours: "48656c6c6f", bitcoin: "ValueError: substring not found" },
+    { text: "9Ajdvzr\u00a0", alphabet: "bitcoin", ws: false, ours: "Whitespace not allowed", bitcoin: "ValueError: substring not found" },
+    { text: "€9", alphabet: "bitcoin", ws: false, ours: "Invalid Base58 character '€' at position 0", bitcoin: "ValueError: substring not found" },
+    { text: "3QJmnh", alphabet: "bitcoin", ws: false, ours: "5df6e0e2", bitcoin: "5df6e0e2" },
+    { text: "vSxRbq6XzDhP", alphabet: "bitcoin", ws: false, ours: "48656c6c6f70bc18be", bitcoin: "48656c6c6f70bc18be" },
+  ];
+  const py = pythonBase58RoundTrip(
+    inputs.map((bytes) => Buffer.from(bytes).toString("hex")),
+    literals.map((row) => row.text),
+  );
+
+  inputs.forEach((bytes, index) => {
+    const row = py.rows[index];
+    const hex = Buffer.from(bytes).toString("hex");
+    assert.equal(read(row.bitcoin, "bitcoin", false), hex, row.bitcoin.slice(0, 16));
+    assert.equal(read(row.flickr, "flickr", false), hex);
+    assert.equal(read(row.ripple, "ripple", false), hex);
+  });
+  literals.forEach((row, index) => {
+    const got = py.literals[index];
+    assert.equal(read(row.text, row.alphabet, row.ws), row.ours, `${row.alphabet} ${row.text}`);
+    assert.equal(got.bitcoin, row.bitcoin, row.text);
+    if (row.alphabet !== "bitcoin") assert.notEqual(row.ours, row.bitcoin);
+  });
+  assert.equal(read("9Ajdvzr", "nope", false), "Invalid alphabet");
+  assert.equal(read("", "bitcoin", true), "");
+  assert.equal(read("1", "bitcoin", false), "00");
+  assert.equal(read("11", "bitcoin", false), "0000");
+  assert.equal(read("r", "ripple", false), "00");
+  assert.equal(read("9 Ajdvzr", "bitcoin", true), "48656c6c6f");
+  assert.notEqual(read("vSxRbq6XzDhP", "bitcoin", false), "48656c6c6f");
 });
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {

@@ -26,7 +26,11 @@
  * half-step integer by one. Saturation and lightness outside 0..100
  * are clamped here. The line diff matches SequenceMatcher on short
  * scripts. Repeated lines make difflib follow the longest match, which
- * can be a longer edit than Myers.
+ * can be a longer edit than Myers. Temperature uses a Celsius pivot:
+ * °F = °C × 9/5 + 32 and K = °C + 273.15. The same expressions in
+ * CPython match. An unknown source returns the input. An unknown
+ * target returns Celsius. 0 K in Fahrenheit is -459.66999999999996,
+ * which sits above the rounded absolute-zero cutoff -459.67.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -46,6 +50,7 @@ import { escapeXmlAttribute, escapeXmlText } from "../src/tools/xml-format.ts";
 import { formatJson, type JsonFormatOptions } from "../src/tools/json-format.ts";
 import { hslToRgb, rgbToHsl } from "../src/tools/color.ts";
 import { diffLineHashes, type LineHashes } from "../src/tools/large-file-diff.ts";
+import { convertTemperature, isBelowAbsoluteZero } from "../src/tools/units.ts";
 
 const require = createRequire(import.meta.url);
 const GENERATED = fileURLToPath(new URL("../src/generated/wasm/", import.meta.url));
@@ -1822,6 +1827,135 @@ test("line diff matches difflib except on repeated lines", () => {
   assert.equal(result.approximate, false);
   assert.equal(result.regions.count, 3);
   assert.equal(result.removed + result.added, 6);
+});
+
+type TempToken = number | string;
+
+/**
+ * Same IEEE expressions as convertTemperature, evaluated in CPython.
+ * "-0", "inf", "-inf", and "nan" stay tokens so JSON keeps the sign of
+ * zero and the non-finite values.
+ */
+function pythonTemperature(rows: TempToken[][]): TempToken[] {
+  const result = spawnSync("python3", ["-c", `
+import json, math, sys
+rows = json.loads(sys.stdin.read())
+
+def decode(value):
+    if value == "-0":
+        return -0.0
+    if value == "inf":
+        return math.inf
+    if value == "-inf":
+        return -math.inf
+    if value == "nan":
+        return math.nan
+    return value
+
+def convert(value, src, dst):
+    if src == dst:
+        return value
+    if src == "c":
+        c = value
+    elif src == "f":
+        c = ((value - 32) * 5) / 9
+    elif src == "k":
+        c = value - 273.15
+    else:
+        return value
+    if dst == "c":
+        return c
+    if dst == "f":
+        return (c * 9) / 5 + 32
+    if dst == "k":
+        return c + 273.15
+    return c
+
+def pack(n):
+    if n != n:
+        return "nan"
+    if n == math.inf:
+        return "inf"
+    if n == -math.inf:
+        return "-inf"
+    if n == 0 and math.copysign(1.0, n) < 0:
+        return "-0"
+    return n
+
+print(json.dumps([pack(convert(decode(v), src, dst)) for v, src, dst in rows]))
+`], { input: JSON.stringify(rows), encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as TempToken[];
+}
+
+function decodeTemp(value: TempToken): number {
+  if (value === "-0") return -0;
+  if (value === "inf") return Infinity;
+  if (value === "-inf") return -Infinity;
+  if (value === "nan") return NaN;
+  return value as number;
+}
+
+function packTemp(n: number): TempToken {
+  if (Number.isNaN(n)) return "nan";
+  if (n === Infinity) return "inf";
+  if (n === -Infinity) return "-inf";
+  if (Object.is(n, -0)) return "-0";
+  return n;
+}
+
+/**
+ * Celsius pivot against the same formulas in CPython. An unknown source
+ * returns the input. An unknown target returns Celsius. Identity keeps
+ * negative zero. 0 K in Fahrenheit is above the rounded cutoff -459.67.
+ */
+test("temperature conversion matches the Celsius pivot", () => {
+  const scales = ["c", "f", "k", "x", "C", ""];
+  const values: TempToken[] = [
+    0, "-0", 1, -1, 32, 100, -40, -273.15, 273.15, 98.6, 212, -459.67,
+    0.1, 1e-10, 1e20, -1e20, Number.MIN_VALUE, Number.MAX_VALUE,
+    36.6, 37, 255.3722222222222, "inf", "-inf", "nan",
+  ];
+  const rows: TempToken[][] = [];
+  for (const value of values) {
+    for (const from of scales) {
+      for (const to of scales) rows.push([value, from, to]);
+    }
+  }
+  const py = pythonTemperature(rows);
+  for (let i = 0; i < rows.length; i++) {
+    const [value, from, to] = rows[i];
+    const ours = packTemp(convertTemperature(decodeTemp(value), from as string, to as string));
+    assert.deepEqual(ours, py[i], JSON.stringify(rows[i]));
+  }
+
+  assert.equal(convertTemperature(0, "c", "f"), 32);
+  assert.equal(convertTemperature(100, "c", "f"), 212);
+  assert.equal(convertTemperature(-40, "c", "f"), -40);
+  assert.equal(convertTemperature(-40, "f", "c"), -40);
+  assert.equal(convertTemperature(98.6, "f", "c"), 37);
+  assert.equal(convertTemperature(0, "k", "c"), -273.15);
+  const zeroKelvinF = convertTemperature(0, "k", "f");
+  assert.equal(zeroKelvinF, -459.66999999999996);
+  assert.equal(isBelowAbsoluteZero(zeroKelvinF, "f"), false);
+  assert.equal(isBelowAbsoluteZero(-459.67, "f"), false);
+  assert.equal(isBelowAbsoluteZero(-459.6700000001, "f"), true);
+  assert.equal(isBelowAbsoluteZero(-273.15, "c"), false);
+  assert.equal(isBelowAbsoluteZero(-273.1500000001, "c"), true);
+  assert.equal(isBelowAbsoluteZero(0, "k"), false);
+  assert.equal(isBelowAbsoluteZero(-0, "k"), false);
+  assert.equal(convertTemperature(32, "x", "f"), 32);
+  assert.equal(convertTemperature(32, "C", "f"), 32);
+  assert.equal(convertTemperature(32, "", "f"), 32);
+  assert.equal(convertTemperature(32, "r", "f"), 32);
+  assert.equal(convertTemperature(32, "f", "x"), 0);
+  assert.equal(convertTemperature(32, "f", "C"), 0);
+  assert.equal(convertTemperature(100, "c", "x"), 100);
+  assert.equal(Object.is(convertTemperature(-0, "c", "c"), -0), true);
+  assert.equal(Object.is(convertTemperature(-0, "c", "x"), -0), true);
+  assert.equal(Object.is(convertTemperature(-0, "f", "f"), -0), true);
 });
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {

@@ -81,6 +81,9 @@
  * round sends that half to 76. Regex spans match re.finditer while
  * every character is in the BMP. An emoji is two UTF-16 units.
  * Backreferences and look-around are errors here. Python matches them.
+ * Word counts of spaced text match a \S+ scan. A trailing break
+ * adds a line that splitlines drops. CJK runs are segmented.
+ * A grapheme cluster counts as one character.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -104,6 +107,7 @@ import { convertTemperature, convertValue, isBelowAbsoluteZero, unitData, type C
 import { generateUuid, randomUuidBytes, UUID_RE, v7Timestamp, type UuidCase, type UuidFormat, type UuidVersion } from "../src/tools/uuid.ts";
 import { CRON_FIELDS, CronError, cronNextRuns, parseCron, type CronNameAliases } from "../src/tools/cron-core.ts";
 import { format, parse, type InputType } from "../src/tools/dates.ts";
+import { computeStats, countGraphemes, readingMinutes } from "../src/tools/word-stats.ts";
 
 const require = createRequire(import.meta.url);
 const GENERATED = fileURLToPath(new URL("../src/generated/wasm/", import.meta.url));
@@ -4712,6 +4716,177 @@ test("regex matches Python re on patterns both accept", async (t) => {
   assert.equal(linear.truncated, false);
   assert.equal(linear.groups.length, 1);
   assert.equal(linear.groups[0] ?? null, null);
+});
+
+interface PyWords {
+  rows: {
+    words: number;
+    cps: number;
+    cpsNospace: number;
+    splitlines: number;
+    keep: number;
+    paragraphs: number;
+    sentences: number;
+  }[];
+  bank: Record<string, number>;
+}
+
+/**
+ * \S+ tokens, splitlines, and the same line-break split this page uses.
+ * Paragraphs split on a blank line. Sentences use the same terminator
+ * set, and a letter or number is a Unicode category L or N.
+ * bank applies round() then the one-minute floor.
+ */
+function pythonWords(texts: string[], minutes: [number, number][]): PyWords {
+  const code = String.raw`
+import json, re, sys, unicodedata
+payload = json.loads(sys.stdin.read())
+term = set(".!?。！？…")
+
+def sentences(text):
+    parts = re.findall(r"[^.!?。！？…]+[.!?。！？…]+", text)
+    n = 0
+    for part in parts:
+        if any(unicodedata.category(ch)[0] in "LN" for ch in part):
+            n += 1
+    trimmed = text.strip()
+    if trimmed and trimmed[-1] not in term:
+        n += 1
+    return n
+
+def bank(words, wpm):
+    if words == 0:
+        return 0
+    return max(1, round(words / wpm))
+
+rows = []
+for text in payload["texts"]:
+    rows.append({
+        "words": len(re.findall(r"\S+", text)),
+        "cps": len(text),
+        "cpsNospace": len(re.sub(r"\s", "", text)),
+        "splitlines": 0 if text == "" else len(text.splitlines()),
+        "keep": 0 if text == "" else len(re.split(r"\r\n|\r|\n", text)),
+        "paragraphs": len([p for p in re.split(r"\r?\n\s*\r?\n", text) if p.strip()]),
+        "sentences": sentences(text),
+    })
+print(json.dumps({
+    "rows": rows,
+    "bank": {f"{w}/{p}": bank(w, p) for w, p in payload["minutes"]},
+}, ensure_ascii=False))
+`;
+  const result = spawnSync("python3", ["-c", code], {
+    input: JSON.stringify({ texts, minutes }),
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as PyWords;
+}
+
+/**
+ * Spaced words, paragraphs, and sentences match the Python scan.
+ * splitlines drops one trailing break. Han, Hiragana, and Katakana
+ * are segmented into words. A grapheme cluster is one character.
+ * 2.5 minutes rounds to 3 here and to 2 with banker's round.
+ * describeCron is not part of this comparison.
+ */
+test("word stats match Python split except graphemes, CJK, and a trailing newline", () => {
+  const crlf = "a\r\nb\r\n\r\nc";
+  const family = "👨‍👩‍👧‍👦";
+  const acute = "e\u0301";
+  const wave = "hi 👋🏽";
+  const texts = [
+    "",
+    "  \n\t ",
+    "Hello world. How are you?\n\nSecond paragraph here!\nNo terminator",
+    crlf,
+    "a\n",
+    "a\n\n",
+    "\n",
+    "\n\n",
+    "a\nb",
+    "Wait... what?!",
+    "...",
+    "Hi. ... Bye.",
+    "👍",
+    family,
+    acute,
+    "Привет",
+    wave,
+    "Привет, как дела?",
+    "مرحبا بالعالم",
+    "안녕하세요 세계",
+    "私は学生です",
+    "我爱北京天安门",
+    "hello 世界",
+    "你好。世界！再见",
+    "hello  world",
+    "a\u00A0b",
+    "a\u200Bb",
+    "end.",
+    "no end",
+  ];
+  const minutes: [number, number][] = [[0, 200], [1, 200], [500, 200], [260, 130], [5, 2], [1, 2], [3, 2]];
+  const py = pythonWords(texts, minutes);
+  const cjkWords: Record<string, number> = {
+    "私は学生です": 4,
+    "我爱北京天安门": 4,
+    "你好。世界！再见": 3,
+  };
+  const graphemes: Record<string, [number, number, number, number]> = {
+    [crlf]: [6, 9, 3, 3],
+    [family]: [1, 7, 1, 7],
+    [acute]: [1, 2, 1, 2],
+    [wave]: [4, 5, 3, 4],
+  };
+
+  for (let i = 0; i < texts.length; i++) {
+    const text = texts[i];
+    const stats = computeStats(text);
+    const row = py.rows[i];
+    assert.equal(stats.lines, row.keep, JSON.stringify(text));
+    const trailing = text.endsWith("\n") || text.endsWith("\r");
+    assert.equal(stats.lines, row.splitlines + (trailing ? 1 : 0), JSON.stringify(text));
+    assert.equal(stats.paragraphs, row.paragraphs, JSON.stringify(text));
+    assert.equal(stats.sentences, row.sentences, JSON.stringify(text));
+    if (text in cjkWords) {
+      assert.equal(stats.words, cjkWords[text], text);
+      assert.equal(row.words, 1, text);
+    } else {
+      assert.equal(stats.words, row.words, JSON.stringify(text));
+    }
+    const cluster = graphemes[text];
+    if (cluster) {
+      assert.equal(stats.charsSpaces, cluster[0], JSON.stringify(text));
+      assert.equal(row.cps, cluster[1], JSON.stringify(text));
+      assert.equal(stats.charsNoSpaces, cluster[2], JSON.stringify(text));
+      assert.equal(row.cpsNospace, cluster[3], JSON.stringify(text));
+    } else {
+      assert.equal(stats.charsSpaces, row.cps, JSON.stringify(text));
+      assert.equal(stats.charsNoSpaces, row.cpsNospace, JSON.stringify(text));
+    }
+  }
+
+  assert.equal(countGraphemes(family), 1);
+  assert.equal(countGraphemes(acute), 1);
+  assert.equal(countGraphemes("Привет"), 6);
+  assert.equal(computeStats("hello 世界").words, 2);
+  assert.equal(readingMinutes(0, 200), 0);
+  assert.equal(readingMinutes(1, 200), 1);
+  assert.equal(readingMinutes(500, 200), 3);
+  assert.equal(readingMinutes(260, 130), 2);
+  assert.equal(readingMinutes(5, 2), 3);
+  assert.equal(readingMinutes(1, 2), 1);
+  assert.equal(readingMinutes(3, 2), 2);
+  assert.equal(py.bank["500/200"], 2);
+  assert.equal(py.bank["5/2"], 2);
+  assert.equal(py.bank["1/2"], 1);
+  assert.equal(py.bank["3/2"], 2);
+  assert.equal(py.bank["260/130"], 2);
+  assert.equal(py.bank["0/200"], 0);
 });
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {

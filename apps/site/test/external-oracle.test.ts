@@ -14,7 +14,9 @@
  * with nonce prefix‖u64be(counter) and AAD header‖final-flag; Node and
  * libsodium seal those bytes. An MDT2 chunk uses that nonce and an empty
  * AAD. MetroHash64 and HighwayHash64
- * are compared with the upstream C++ in wasm/hash.
+ * are compared with the upstream C++ in wasm/hash. HTML specialchars
+ * encoding matches html.escape. Decoding matches html.unescape on this
+ * tool's named set and on numeric references that end with a semicolon.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -29,6 +31,7 @@ import { CsvByteParser } from "../src/tools/csv-explorer.ts";
 import { parseJsonLossless, rawJson, type JsonArrayNode, type JsonBooleanNode, type JsonNode, type JsonObjectNode, type JsonStringNode } from "../src/tools/json-explorer-core.ts";
 import { formatParquetCell } from "../src/tools/parquet-explorer.ts";
 import { crc32, readZipDirectory, TarReader, zipDataStart, zipMethodCodec } from "../src/tools/archive-format.ts";
+import { decodeHtml, encodeHtml, namedEntities } from "../src/tools/entities.ts";
 
 const require = createRequire(import.meta.url);
 const GENERATED = fileURLToPath(new URL("../src/generated/wasm/", import.meta.url));
@@ -1069,6 +1072,137 @@ test("URL encode matches encodeURIComponent, encodeURI, and URLSearchParams", as
     }
   }
   assert.deepEqual(py.kept, bad.map((input) => input === "%+1" ? "%+1" : input));
+});
+
+interface HtmlOracle {
+  escape: string[];
+  bare: string[];
+  unescape: string[];
+}
+
+/** CPython html.escape, with quotes and without, and html.unescape. */
+function pythonHtml(texts: string[], decodes: string[]): HtmlOracle {
+  const result = spawnSync("python3", ["-c", `
+import html, json, sys
+texts, decodes = json.loads(sys.stdin.read())
+print(json.dumps({
+    "escape": [html.escape(s) for s in texts],
+    "bare": [html.escape(s, quote=False) for s in texts],
+    "unescape": [html.unescape(s) for s in decodes],
+}, ensure_ascii=False))
+`], { input: JSON.stringify([texts, decodes]), encoding: "utf8" });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as HtmlOracle;
+}
+
+/**
+ * specialchars named and hex match html.escape, including every ASCII
+ * character. Decimal writes an apostrophe as &#39;. quote=False leaves
+ * quotes. nonascii and all encode code points above 127; html.escape
+ * leaves them. Shared names and semicolon numeric references match
+ * html.unescape in one pass. A missing semicolon, an HTML5 name outside
+ * this list, a Windows-1252 byte, a dropped control, an out-of-range
+ * number, and a surrogate half do not.
+ */
+test("HTML entities match Python html.escape and html.unescape", () => {
+  const ascii = String.fromCharCode(...Array.from({ length: 128 }, (_, i) => i));
+  const texts = [
+    "",
+    "plain ascii 123",
+    `<a href="x">Tom & Jerry's</a>`,
+    "'",
+    `"`,
+    `&<>"'`,
+    "© é 😀",
+    "it's",
+    "ёжик",
+    "🎉",
+    "`",
+    "\u00a0",
+    "<é>",
+    ascii,
+  ];
+  const named = Object.keys(namedEntities).filter((key) => /^&[A-Za-z]/.test(key));
+  const shared = [
+    "&lt;p&gt;&amp;&quot;&#39;&apos;&#x27;",
+    "&#169;&#xA9;&#XA9;&copy;",
+    "&#128512;&#x1F600;",
+    "&amp;lt;",
+    "&#38;lt;",
+    "&amp;amp;",
+    "&unknown; & &;",
+    "&#x60;",
+    "&#x000A9;",
+    "&#65;",
+    "&#x41;",
+    "&#10;",
+    "&#x9;",
+    "&#x20;",
+    "&#xD;",
+    "&lt;é&gt;",
+    "&alpha",
+    "&Amp;",
+    ...named,
+  ];
+  const diffs: { input: string; ours: string; py: string }[] = [
+    { input: "&alpha;", ours: "&alpha;", py: "α" },
+    { input: "&lt", ours: "&lt", py: "<" },
+    { input: "&amp", ours: "&amp", py: "&" },
+    { input: "&nbsp", ours: "&nbsp", py: "\u00A0" },
+    { input: "&copy", ours: "&copy", py: "\u00A9" },
+    { input: "&notit;", ours: "&notit;", py: "\u00ACit;" },
+    { input: "&fjlig;", ours: "&fjlig;", py: "fj" },
+    { input: "&AMP;", ours: "&AMP;", py: "&" },
+    { input: "&#x80;", ours: "\u0080", py: "€" },
+    { input: "&#128;", ours: "\u0080", py: "€" },
+    { input: "&#0;", ours: "\0", py: "\uFFFD" },
+    { input: "&#x0;", ours: "\0", py: "\uFFFD" },
+    { input: "&#1;", ours: "\u0001", py: "" },
+    { input: "&#xB;", ours: "\u000B", py: "" },
+    { input: "&#x7F;", ours: "\u007F", py: "" },
+    { input: "&#x110000;", ours: "&#x110000;", py: "\uFFFD" },
+    { input: "&#99999999999;", ours: "&#99999999999;", py: "\uFFFD" },
+    { input: "&#xD800;", ours: String.fromCharCode(0xd800), py: "\uFFFD" },
+    { input: "&#xD83D;&#xDE00;", ours: "😀", py: "\uFFFD\uFFFD" },
+    { input: "&#55357;&#56832;", ours: "😀", py: "\uFFFD\uFFFD" },
+    { input: "&#x1F600", ours: "&#x1F600", py: "😀" },
+    { input: "&#128512", ours: "&#128512", py: "😀" },
+  ];
+  const py = pythonHtml(texts, [...shared, ...diffs.map((row) => row.input)]);
+
+  for (let i = 0; i < texts.length; i++) {
+    const text = texts[i];
+    assert.equal(encodeHtml(text), py.escape[i], `named ${i}`);
+    assert.equal(encodeHtml(text, "specialchars", "hex"), py.escape[i], `hex ${i}`);
+    assert.equal(
+      encodeHtml(text, "specialchars", "decimal"),
+      py.escape[i].replaceAll("&#x27;", "&#39;"),
+      `decimal ${i}`,
+    );
+  }
+  assert.equal(py.bare[2], `&lt;a href="x"&gt;Tom &amp; Jerry's&lt;/a&gt;`);
+  assert.equal(encodeHtml(texts[2]), `&lt;a href=&quot;x&quot;&gt;Tom &amp; Jerry&#x27;s&lt;/a&gt;`);
+  assert.equal(encodeHtml("© é 😀", "nonascii", "named"), "&copy; &#xE9; &#x1F600;");
+  assert.equal(py.escape[texts.indexOf("© é 😀")], "© é 😀");
+  assert.equal(encodeHtml("<é>", "all", "hex"), "&lt;&#xE9;&gt;");
+  assert.equal(py.escape[texts.indexOf("<é>")], "&lt;é&gt;");
+  assert.equal(encodeHtml("'", "all", "named"), "&#x27;");
+  assert.equal(encodeHtml("©", "all", "named"), "&copy;");
+  assert.equal(encodeHtml("`", "all", "named"), "`");
+
+  for (let i = 0; i < shared.length; i++) {
+    assert.equal(decodeHtml(shared[i]), py.unescape[i], shared[i]);
+  }
+  for (const key of named) {
+    assert.equal(decodeHtml(key), namedEntities[key], key);
+  }
+  for (let i = 0; i < diffs.length; i++) {
+    const row = diffs[i];
+    assert.equal(decodeHtml(row.input), row.ours, row.input);
+    assert.equal(py.unescape[shared.length + i], row.py, row.input);
+  }
 });
 
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {

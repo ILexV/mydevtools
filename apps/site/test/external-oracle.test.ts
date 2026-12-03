@@ -740,6 +740,101 @@ test("generate_qr_png and segno share the grid and differ in the mask", async (t
   assert.deepEqual(levelQ.diff, { modules: 188, quiet: 0 });
 });
 
+interface PythonCase {
+  upper: string;
+  lower: string;
+  title: string;
+  swap: string;
+  cap: string;
+}
+
+/** CPython 3 str.upper, str.lower, str.title, str.swapcase, and str.capitalize. */
+function pythonCase(samples: string[]): PythonCase[] {
+  const result = spawnSync("python3", ["-c", `
+import json, sys
+samples = json.loads(sys.stdin.read())
+print(json.dumps([{
+    "upper": s.upper(),
+    "lower": s.lower(),
+    "title": s.title(),
+    "swap": s.swapcase(),
+    "cap": s.capitalize(),
+} for s in samples], ensure_ascii=False))
+`], { input: JSON.stringify(samples), encoding: "utf8" });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as PythonCase[];
+}
+
+/**
+ * convert_case 0.6 upper and lower match Python on one word, including
+ * Cyrillic, German ß, Turkish İ, Greek, and ligatures. A digit or a
+ * "_" or "-" starts a new word, and the words are joined with spaces, so
+ * those strings are not a plain case map. Title case is not str.title.
+ * Inverse uses per-character case and keeps a medial sigma where Python
+ * swapcase writes a final sigma. Sentence case starts again after . ! ?.
+ */
+test("text case matches Python upper and lower on one word", async (t) => {
+  const text = await loadDomain("text_tools", "text_tools.js");
+  if (!text) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const convert = text.mod.convert_text_case as (value: string, kind: string) => string;
+  const words = [
+    "",
+    "hello",
+    "Hello World",
+    "it's a test",
+    "ёжик",
+    "ЁЖИК",
+    "Straße",
+    "ß",
+    "İstanbul",
+    "Σίσυφος",
+    "ﬁle",
+    "ﬃ",
+    "Ångström",
+    "café",
+    "Иван иванович",
+  ];
+  const py = pythonCase(words);
+  for (let i = 0; i < words.length; i++) {
+    assert.equal(convert(words[i], "upper"), py[i].upper, `upper ${words[i]}`);
+    assert.equal(convert(words[i], "lower"), py[i].lower, `lower ${words[i]}`);
+    assert.equal(convert(words[i], "inverse"), py[i].swap, `swap ${words[i]}`);
+  }
+
+  const split = pythonCase(["123abc", "a_b-c d"]);
+  assert.equal(convert("123abc", "upper"), "123 ABC");
+  assert.equal(split[0].upper, "123ABC");
+  assert.equal(convert("123abc", "lower"), "123 abc");
+  assert.equal(split[0].lower, "123abc");
+  assert.equal(convert("a_b-c d", "upper"), "A B C D");
+  assert.equal(split[1].upper, "A_B-C D");
+  assert.equal(convert("a_b-c d", "lower"), "a b c d");
+  assert.equal(split[1].lower, "a_b-c d");
+
+  const sigma = "ΟΣ";
+  const sigmaPy = pythonCase([sigma])[0];
+  assert.equal(convert(sigma, "lower"), sigmaPy.lower);
+  assert.equal(sigmaPy.lower, "ος");
+  assert.equal(convert(sigma, "inverse"), "οσ");
+  assert.equal(sigmaPy.swap, "ος");
+
+  const titled = pythonCase(["it's a test", "ß"]) ;
+  assert.equal(convert("it's a test", "title"), "It's A Test");
+  assert.equal(titled[0].title, "It'S A Test");
+  assert.equal(convert("ß", "title"), "SS");
+  assert.equal(titled[1].title, "Ss");
+
+  const sentence = "hello world. how are you?";
+  const sentencePy = pythonCase([sentence])[0];
+  assert.equal(convert(sentence, "sentence"), "Hello world. How are you?");
+  assert.equal(sentencePy.cap, "Hello world. how are you?");
+});
+
 function rangeOf(bytes: Uint8Array): (offset: number, length: number) => Promise<Uint8Array> {
   return async (offset, length) => bytes.subarray(offset, offset + length);
 }

@@ -5,7 +5,8 @@
  * Empty textarea shows a hint + "Load example" (localized sample text, on click only).
  */
 import { computeStats, readingMinutes } from "@/tools/word-stats";
-import { bindEmptyState, bindLoadExample, copyWithFeedback, setFieldValue } from "@/scripts/tool-ui";
+import { readOpenText } from "@/scripts/read-open-text";
+import { bindDropzone, bindEmptyState, bindLoadExample, copyWithFeedback, setFieldValue } from "@/scripts/tool-ui";
 import { createAutomaticToolUse } from "@/scripts/analytics/automatic-use";
 
 interface Strings {
@@ -61,6 +62,23 @@ function init() {
     if (!errorEl) return;
     errorEl.textContent = message ?? "";
     errorEl.hidden = message === null;
+  }
+
+  const fileDrop = root.querySelector<HTMLElement>("[data-wc-drop]");
+  const fileInput = root.querySelector<HTMLInputElement>("[data-wc-file]");
+  if (fileDrop && fileInput) {
+    bindDropzone(fileDrop, fileInput, (files) => {
+      const file = files[0];
+      if (!file) return;
+      void readOpenText(file).then((result) => {
+        if ("error" in result) {
+          showError(result.error);
+          return;
+        }
+        showError(null);
+        setFieldValue(textarea, result.text);
+      });
+    });
   }
 
   function render(track = false) {

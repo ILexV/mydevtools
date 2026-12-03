@@ -61,7 +61,8 @@ const stringsJson = JSON.stringify({
     inset-block-start: calc(100% + 0.35rem);
     inset-inline-end: 0;
     display: grid;
-    min-width: 13rem;
+    min-width: min(13rem, calc(100vw - 1rem));
+    max-width: calc(100vw - 1rem);
     max-height: min(22rem, 65vh);
     overflow-y: auto;
     padding: 0.35rem;
@@ -69,6 +70,11 @@ const stringsJson = JSON.stringify({
     border-radius: var(--mdt-radius-sm);
     background: var(--mdt-surface-raised);
     box-shadow: var(--mdt-shadow-e2);
+  }
+  /* Result menus sit beside a download control that is often near the bottom of the viewport. */
+  .mdt-transfer.is-above > .mdt-transfer-menu {
+    inset-block-start: auto;
+    inset-block-end: calc(100% + 0.35rem);
   }
   .mdt-transfer-option {
     min-height: 2.4rem;

@@ -84,5 +84,9 @@
   "Offline_Title": "오프라인 상태입니다",
   "Offline_Lead": "이 페이지는 아직 캐시되지 않았습니다. 다시 연결하여 불러오거나 이전에 방문한 도구를 여세요. 해당 도구는 오프라인에서도 작동합니다.",
   "Offline_Retry": "다시 시도",
-  "Offline_Home": "홈으로 이동"
+  "Offline_Home": "홈으로 이동",
+  "Common_WholeFileTooLarge": "이 파일은 {0}입니다. 이 도구는 파일 전체를 메모리에 두므로 {1}에서 멈춥니다.",
+  "Common_TextFileTooLarge": "이 텍스트 파일은 {0}보다 큽니다. 로그 분석기나 대용량 파일 비교에서 여세요.",
+  "Common_VirtualPages": "보이는 페이지만 그립니다. 회전, 삭제, 범위, 도구 모음은 문서 전체에 적용됩니다.",
+  "Common_OpenWith": "다음으로 열기"
 }

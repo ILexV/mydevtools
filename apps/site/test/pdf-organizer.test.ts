@@ -10,12 +10,40 @@ import {
   displayRotation,
   initialPages,
   isUnchanged,
+  organizerColumns,
   outputNames,
   paperName,
   parseRanges,
+  PDF_ORGANIZER_VIRTUAL_FROM,
   rotatePage,
+  virtualPageWindow,
 } from "../src/tools/pdf-organizer.ts";
 import { storedZip } from "../src/tools/archive-format.ts";
+
+test("pdf-organizer: a long document mounts a window of cards", () => {
+  assert.equal(PDF_ORGANIZER_VIRTUAL_FROM, 400);
+  assert.equal(organizerColumns(0), 1);
+  assert.equal(organizerColumns(136), 1);
+  assert.equal(organizerColumns(284), 2);
+  const top = virtualPageWindow(1000, 4, 0, 480, 240);
+  assert.deepEqual({ start: top.start, end: top.end, rows: top.rows, offsetRows: top.offsetRows }, {
+    start: 0,
+    end: 24,
+    rows: 250,
+    offsetRows: 0,
+  });
+  const mid = virtualPageWindow(1000, 4, 2400, 480, 240);
+  assert.equal(mid.start, 32);
+  assert.equal(mid.end, 56);
+  assert.equal(mid.offsetRows, 8);
+  const past = virtualPageWindow(10, 4, 99999, 480, 240);
+  assert.equal(past.start, 10);
+  assert.equal(past.end, 10);
+  const empty = virtualPageWindow(0, 0, -5, 0, 0);
+  assert.equal(empty.rows, 0);
+  assert.equal(empty.start, 0);
+  assert.equal(empty.end, 0);
+});
 
 test("pdf-organizer: rotation wraps in both directions", () => {
   const p = initialPages(1)[0];

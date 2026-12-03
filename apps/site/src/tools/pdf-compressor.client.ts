@@ -13,6 +13,8 @@
  * above the list sums the batch: total "−N%" with original → compressed sizes.
  */
 import { readBlobBytes } from "@/scripts/blob-chunks";
+import { attachResultOpenWith } from "@/scripts/result-open-with";
+import { oversizedFileMessage } from "@/scripts/whole-file-message";
 import { compressPdf, pdfModuleReady } from "@/scripts/wasm/pdf-client";
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
@@ -20,6 +22,7 @@ import { bindDropzone, engineLost, revealOutput, separateWasmLoad, setFileProgre
 import { formatBytes } from "@/lib/format";
 import { paintByteJob } from "@/tools/byte-job-progress";
 import { classifyPdfError, compressedFileName, isPdfFile, parseCompressLevel, savingsPercent, type PdfCompressLevel } from "@/tools/pdf-files";
+import { PDF_WHOLE_FILE_MAX_BYTES } from "@/tools/whole-file-limits";
 import { appendMeta, badge, buildFileRow, downloadLink, iconButton, PDF_ICONS, spinner } from "@/tools/pdf-file-ui";
 
 interface Strings {
@@ -49,6 +52,8 @@ interface FileItem {
   file: File;
   compressedSize: number | null;
   url: string | null;
+  /** Compressed PDF. The Open with menu reads it when opened. */
+  blob: Blob | null;
   processing: boolean;
   error: string | null;
 }
@@ -189,6 +194,10 @@ function init() {
       }
       if (item.url) {
         actions.append(downloadLink(item.url, compressedFileName(item.file.name), `${strings.download}: ${item.file.name}`));
+        if (item.blob) {
+          const blob = item.blob;
+          attachResultOpenWith(actions, compressedFileName(item.file.name), "application/pdf", () => blob);
+        }
       } else if (item.processing) {
         actions.append(spinner(strings.processing));
       } else if (item.error) {
@@ -217,12 +226,22 @@ function init() {
   function addFiles(incoming: File[]) {
     clearError();
     if (compressing) return;
-    const accepted = incoming.filter(isPdfFile);
-    // Legacy silently filters non-PDFs on drop; surface a localized message instead.
-    if (accepted.length < incoming.length) showError(strings.errorNotPdf);
+    const pdfs = incoming.filter(isPdfFile);
+    const notes: string[] = [];
+    if (pdfs.length < incoming.length) notes.push(strings.errorNotPdf);
+    let oversized = "";
+    const accepted = pdfs.filter((file) => {
+      // lopdf holds the whole PDF. A file past the cap is not added, and earlier rows stay.
+      const tooBig = oversizedFileMessage(file.size, PDF_WHOLE_FILE_MAX_BYTES);
+      if (!tooBig) return true;
+      oversized = tooBig;
+      return false;
+    });
+    if (oversized) notes.push(oversized);
+    if (notes.length) showError(notes.join("\n"));
     if (accepted.length === 0) return;
     for (const file of accepted) {
-      files.push({ file, compressedSize: null, url: null, processing: false, error: null });
+      files.push({ file, compressedSize: null, url: null, blob: null, processing: false, error: null });
     }
     render();
   }
@@ -231,6 +250,11 @@ function init() {
     if (compressing) return;
     const queue = files.filter((f) => f.compressedSize === null); // Legacy: skip already compressed.
     if (queue.length === 0) return;
+    const huge = queue.find((item) => oversizedFileMessage(item.file.size, PDF_WHOLE_FILE_MAX_BYTES));
+    if (huge) {
+      showError(oversizedFileMessage(huge.file.size, PDF_WHOLE_FILE_MAX_BYTES) ?? "");
+      return;
+    }
 
     const operation = startToolOperation("pdf-compressor");
     clearError();
@@ -260,6 +284,8 @@ function init() {
       opaque = false;
       const base = shownBytes;
       try {
+        const tooBig = oversizedFileMessage(item.file.size, PDF_WHOLE_FILE_MAX_BYTES);
+        if (tooBig) throw new Error(tooBig);
         const bytes = await readBlobBytes(item.file, {
           signal: ctrl.signal,
           onProgress: (loaded) => {
@@ -281,7 +307,9 @@ function init() {
         try {
           const compressed = await compressPdf(bytes, ctrl.signal, split.onModuleReady, level);
           item.compressedSize = compressed.length;
-          item.url = URL.createObjectURL(new Blob([compressed.slice()], { type: "application/pdf" }));
+          const blob = new Blob([compressed.slice()], { type: "application/pdf" });
+          item.blob = blob;
+          item.url = URL.createObjectURL(blob);
         } catch (e) {
           if (engineLost(e)) split.drop();
           throw e;
@@ -321,6 +349,7 @@ function init() {
     for (const item of files) {
       if (item.url) URL.revokeObjectURL(item.url);
       item.url = null;
+      item.blob = null;
       item.compressedSize = null;
       item.error = null;
       item.processing = false;

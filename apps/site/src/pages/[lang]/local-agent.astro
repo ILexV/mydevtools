@@ -16,16 +16,22 @@ interface Params {
 
 const { lang } = Astro.params as Params;
 const release = getLocalAgentRelease();
+const windows = release.windows;
+const linux = release.linux;
 const label = (key: string) => t(lang, "local-agent", key);
-const downloadHref = `${withBase(`downloads/${release.file}`)}?v=${encodeURIComponent(release.version)}`;
+const downloadHref = `${withBase(`downloads/${windows.file}`)}?v=${encodeURIComponent(release.version)}`;
+const linuxHref = linux ? `${withBase(`downloads/${linux.file}`)}?v=${encodeURIComponent(release.version)}` : "";
 const numberLocale = LOCALES.find((locale) => locale.code === lang)!.bcp47;
-const fileSize = new Intl.NumberFormat(numberLocale, {
+const formatSize = (size: number) => new Intl.NumberFormat(numberLocale, {
   style: "unit",
   unit: "megabyte",
   unitDisplay: "short",
   maximumFractionDigits: 2,
-}).format(release.size / 1_000_000);
-const exactFileSize = new Intl.NumberFormat(numberLocale).format(release.size);
+}).format(size / 1_000_000);
+const fileSize = formatSize(windows.size);
+const exactFileSize = new Intl.NumberFormat(numberLocale).format(windows.size);
+const linuxSize = linux ? formatSize(linux.size) : "";
+const linuxExactSize = linux ? new Intl.NumberFormat(numberLocale).format(linux.size) : "";
 ---
 
 <BaseLayout
@@ -47,7 +53,7 @@ const exactFileSize = new Intl.NumberFormat(numberLocale).format(release.size);
           <a
             class="ds-btn ds-btn-primary agent-download"
             href={downloadHref}
-            download={release.file}
+            download={windows.file}
             data-local-agent-download
           >
             <Icon name="download" size={17} />{label("DownloadButton")}
@@ -61,17 +67,40 @@ const exactFileSize = new Intl.NumberFormat(numberLocale).format(release.size);
           <span class="release-icon"><Icon name="windows" size={24} /></span>
           <div>
             <h2 id="release-title">{label("ReleaseTitle")}</h2>
-            <p>{release.file}</p>
+            <p>{windows.file}</p>
           </div>
         </div>
         <dl class="release-details">
           <div><dt>{label("VersionLabel")}</dt><dd data-local-agent-version>{release.version}</dd></div>
           <div><dt>{label("PlatformLabel")}</dt><dd data-local-agent-platform>{label("PlatformValue")}</dd></div>
           <div><dt>{label("SizeLabel")}</dt><dd data-local-agent-size>{fileSize} ({exactFileSize} B)</dd></div>
-          <div class="release-hash"><dt>{label("Sha256Label")}</dt><dd data-local-agent-sha256>{release.sha256}</dd></div>
+          <div class="release-hash"><dt>{label("Sha256Label")}</dt><dd data-local-agent-sha256>{windows.sha256}</dd></div>
         </dl>
       </aside>
     </section>
+
+    {linux && (
+      <section class="agent-section" aria-labelledby="linux-title">
+        <div class="section-heading">
+          <span class="section-icon"><Icon name="download" size={20} /></span>
+          <div>
+            <h2 id="linux-title">{label("LinuxTitle")}</h2>
+            <p>{label("LinuxHint")}</p>
+          </div>
+        </div>
+        <div class="agent-actions">
+          <a class="ds-btn ds-btn-primary agent-download" href={linuxHref} download={linux.file} data-local-agent-linux>
+            <Icon name="download" size={17} />{label("LinuxDownloadButton")}
+          </a>
+        </div>
+        <dl class="release-details">
+          <div><dt>{label("VersionLabel")}</dt><dd>{release.version}</dd></div>
+          <div><dt>{label("PlatformLabel")}</dt><dd>{label("LinuxPlatformValue")}</dd></div>
+          <div><dt>{label("SizeLabel")}</dt><dd>{linuxSize} ({linuxExactSize} B)</dd></div>
+          <div class="release-hash"><dt>{label("Sha256Label")}</dt><dd>{linux.sha256}</dd></div>
+        </dl>
+      </section>
+    )}
 
     <section class="agent-section" aria-labelledby="setup-title">
       <div class="section-heading">

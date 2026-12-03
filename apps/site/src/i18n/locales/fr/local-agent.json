@@ -44,5 +44,9 @@
   "CapabilityTitle": "Capacité disponible",
   "CapabilityBody": "Cette version peut associer des requêtes HTTP, des connexions WebSocket, des Server-Sent Events, le coffre pour les espaces de travail et les secrets, des traces de chemin ICMP, une recherche DNS, une vérification TCP, une inspection TLS, WHOIS, une recherche ASN, le scanner de ports et le scanner de réseau. Chaque outil demande sa propre capacité nommée ; l’association n’accorde pas automatiquement de futures capacités, donc après une mise à jour un outil peut vous demander de l’associer à nouveau.",
   "VerifyTitle": "Vérifiez le téléchargement",
-  "VerifyBody": "Cet installateur n’est pas signé numériquement ; Windows SmartScreen peut afficher un avertissement ou le bloquer. Ne désactivez pas la protection Windows. Comparez son SHA-256 à la valeur ci-dessus pour vérifier l’intégrité ; un hachage identique ne remplace pas la signature de l’éditeur."
+  "VerifyBody": "Cet installateur n’est pas signé numériquement ; Windows SmartScreen peut afficher un avertissement ou le bloquer. Ne désactivez pas la protection Windows. Comparez son SHA-256 à la valeur ci-dessus pour vérifier l’intégrité ; un hachage identique ne remplace pas la signature de l’éditeur.",
+  "LinuxTitle": "Linux x64",
+  "LinuxDownloadButton": "Télécharger pour Linux x64",
+  "LinuxHint": "La version Linux est un binaire x64 non signé pour les systèmes glibc. Ce n’est pas un installateur et il n’est pas signé. Rendez-le exécutable et lancez-le dans un terminal.",
+  "LinuxPlatformValue": "Linux x64"
 }

@@ -88,14 +88,32 @@ if (Test-Path -LiteralPath $OldPortableDownload) {
 
 $Hash = (Get-FileHash -LiteralPath $DownloadSetup -Algorithm SHA256).Hash.ToLowerInvariant()
 $Size = (Get-Item -LiteralPath $DownloadSetup).Length
-$Release = [ordered]@{
-    version = [string]$Package.version
+# Rebuilding the Windows installer must keep a Linux binary already published
+# beside it. The site reads both from this one manifest.
+$Artifacts = New-Object System.Collections.Generic.List[object]
+$Artifacts.Add([ordered]@{
     platform = "windows-x64"
     file = $SetupName
     sha256 = $Hash
     size = [long]$Size
+})
+$LinuxName = "mydevtools-agent-linux-x64"
+$LinuxFile = Join-Path $DownloadDirectory $LinuxName
+if (Test-Path -LiteralPath $LinuxFile -PathType Leaf) {
+    $LinuxHash = (Get-FileHash -LiteralPath $LinuxFile -Algorithm SHA256).Hash.ToLowerInvariant()
+    $LinuxSize = (Get-Item -LiteralPath $LinuxFile).Length
+    $Artifacts.Add([ordered]@{
+        platform = "linux-x64"
+        file = $LinuxName
+        sha256 = $LinuxHash
+        size = [long]$LinuxSize
+    })
 }
-$ReleaseJson = $Release | ConvertTo-Json -Compress
+$Release = [ordered]@{
+    version = [string]$Package.version
+    artifacts = $Artifacts
+}
+$ReleaseJson = $Release | ConvertTo-Json -Compress -Depth 5
 $ManifestFile = Join-Path $DownloadDirectory "local-agent.json"
 $ManifestTemporary = "$ManifestFile.tmp"
 [System.IO.File]::WriteAllText(

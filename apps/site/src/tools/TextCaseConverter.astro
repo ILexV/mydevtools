@@ -7,6 +7,7 @@
 import { t } from "@/i18n/messages";
 import type { LocaleCode } from "@/registry/locales";
 import CopyButton from "@/components/tool/CopyButton.astro";
+import FileDrop from "@/components/tool/FileDrop.astro";
 import EmptyState from "@/components/tool/EmptyState.astro";
 import StatusMessage from "@/components/tool/StatusMessage.astro";
 import ToolPanel from "@/components/tool/ToolPanel.astro";
@@ -52,6 +53,15 @@ const stringsJson = JSON.stringify({
       <CopyButton ghost label={s.copy} copiedLabel={s.copied} failedLabel={s.copyFailedShort} data-tcc-copy />
       <button type="button" class="ds-btn ds-btn-small ds-btn-ghost" data-tcc-clear>{s.clear}</button>
     </Fragment>
+    <FileDrop
+      compact
+      title={t(lang, "common", "Common_FileDropTitle")}
+      sub={t(lang, "common", "Common_FileDropSubtitle")}
+      buttonLabel={t(lang, "common", "Common_FileChooseButton")}
+      accept=".txt,text/plain"
+      data-tcc-drop
+      inputProps={{ "data-tcc-file": true }}
+    />
     <div class="ds-editor is-empty" data-tcc-input-host>
       <textarea
         id="tcc-input"

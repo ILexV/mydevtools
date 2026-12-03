@@ -6,7 +6,8 @@
  * Empty textarea shows a hint + "Load example" (localized sample, on click only).
  */
 import { convertCase, type CaseType } from "@/tools/text-case";
-import { bindEmptyState, bindLoadExample, copyWithFeedback, setFieldValue } from "@/scripts/tool-ui";
+import { readOpenText } from "@/scripts/read-open-text";
+import { bindDropzone, bindEmptyState, bindLoadExample, copyWithFeedback, setFieldValue } from "@/scripts/tool-ui";
 import { startToolOperation } from "@/scripts/analytics/instrumentation";
 
 interface Strings {
@@ -49,6 +50,23 @@ function init(): void {
     errorEl.textContent = message ?? "";
     errorEl.hidden = message === null;
   };
+
+  const fileDrop = root.querySelector<HTMLElement>("[data-tcc-drop]");
+  const fileInput = root.querySelector<HTMLInputElement>("[data-tcc-file]");
+  if (fileDrop && fileInput) {
+    bindDropzone(fileDrop, fileInput, (files) => {
+      const file = files[0];
+      if (!file) return;
+      void readOpenText(file).then((result) => {
+        if ("error" in result) {
+          showError(result.error);
+          return;
+        }
+        showError(null);
+        setFieldValue(input, result.text);
+      });
+    });
+  }
 
   root.addEventListener("click", (e: MouseEvent) => {
     const target = e.target as HTMLElement;

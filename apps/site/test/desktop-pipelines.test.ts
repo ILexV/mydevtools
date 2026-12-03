@@ -79,6 +79,13 @@ test("files are routed to matching tools first, then to any-file tools", () => {
   );
   assert.equal(twoArchives.includes("archive-explorer"), false);
   assert.equal(twoArchives.includes("hash-calculator"), true);
+  const zip = toolsForFiles([{ name: "a.zip", type: "application/zip" }], slugs);
+  assert.equal(zip[0], "archive-explorer");
+  for (const name of ["a.7z", "a.xz", "a.bz2"]) {
+    const opened = toolsForFiles([{ name, type: "" }], slugs);
+    assert.equal(opened.includes("archive-explorer"), false, name);
+    assert.equal(opened[0], "hash-calculator", name);
+  }
   for (const route of Object.values(manifestAccept())) for (const ext of route) assert.match(ext, /^\.[a-z0-9]+$/);
 });
 

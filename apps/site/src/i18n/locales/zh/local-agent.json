@@ -44,5 +44,9 @@
   "CapabilityTitle": "可用能力",
   "CapabilityBody": "此版本可以配对 HTTP 请求、WebSocket 连接、Server-Sent Events、用于工作区和机密的保管库、ICMP 路径跟踪、DNS 查询、TCP 检查、TLS 检查、WHOIS 和 ASN 查询、端口扫描器和网络扫描器。每个工具都会请求自己的命名能力；配对不会自动授予未来的能力，因此更新后工具可能会要求重新配对。",
   "VerifyTitle": "验证下载文件",
-  "VerifyBody": "此安装程序未经过数字签名，Windows SmartScreen 可能会警告或阻止运行。请勿关闭 Windows 防护。将下载文件的 SHA-256 与上面的值比较以验证完整性；哈希值一致并不等同于发布者签名。"
+  "VerifyBody": "此安装程序未经过数字签名，Windows SmartScreen 可能会警告或阻止运行。请勿关闭 Windows 防护。将下载文件的 SHA-256 与上面的值比较以验证完整性；哈希值一致并不等同于发布者签名。",
+  "LinuxTitle": "Linux x64",
+  "LinuxDownloadButton": "下载 Linux x64 版本",
+  "LinuxHint": "Linux 版本是一个面向 glibc 系统的未签名 x64 二进制文件。它不是安装程序，也没有代码签名。请赋予执行权限后在终端中运行。",
+  "LinuxPlatformValue": "Linux x64"
 }

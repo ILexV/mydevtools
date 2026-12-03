@@ -34,3 +34,25 @@ const EMBED_FILL_SLUGS: ReadonlySet<string> = new Set([
 export function embedsAsWorkspace(slug: string): boolean {
   return EMBED_FILL_SLUGS.has(slug);
 }
+
+/**
+ * Indexed pages whose work area uses the viewport width. The tool header,
+ * the browser-limits note, the SEO block and related tools stay inside
+ * `--mdt-content-max`. Canonical URLs are unchanged.
+ */
+const WIDE_PAGE_SLUGS: ReadonlySet<string> = new Set([
+  "hex-viewer",
+  "csv-explorer",
+  "json-explorer",
+  "parquet-explorer",
+  "sqlite-explorer",
+  "log-analyzer",
+  "local-data-playground",
+  "large-file-diff",
+  "archive-explorer",
+]);
+
+/** True when the tool work area should span the viewport on the indexed page. */
+export function pageUsesFullWidth(slug: string): boolean {
+  return WIDE_PAGE_SLUGS.has(slug);
+}

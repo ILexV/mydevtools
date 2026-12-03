@@ -84,5 +84,9 @@
   "Offline_Title": "Estás sin conexión",
   "Offline_Lead": "Esta página aún no está en caché. Vuelve a conectarte para cargarla o abre una herramienta que ya hayas visitado: esas siguen funcionando sin conexión.",
   "Offline_Retry": "Reintentar",
-  "Offline_Home": "Ir a la página de inicio"
+  "Offline_Home": "Ir a la página de inicio",
+  "Common_WholeFileTooLarge": "Este archivo pesa {0}. Esta herramienta guarda el archivo entero en memoria y se detiene en {1}.",
+  "Common_TextFileTooLarge": "Este archivo de texto supera {0}. Ábralo en el analizador de registros o en la comparación de archivos grandes.",
+  "Common_VirtualPages": "Solo se dibujan las páginas a la vista. Girar, borrar, los rangos y la barra siguen aplicando a todo el documento.",
+  "Common_OpenWith": "Abrir con"
 }

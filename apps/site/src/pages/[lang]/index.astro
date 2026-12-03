@@ -9,6 +9,8 @@
  */
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import ToolCard from "@/components/ToolCard.astro";
+import FileDrop from "@/components/tool/FileDrop.astro";
+import StatusMessage from "@/components/tool/StatusMessage.astro";
 import Icon from "@/components/Icon.astro";
 import { LOCALES, type LocaleCode } from "@/registry/locales";
 import { buildCatalog } from "@/registry/catalog";
@@ -167,6 +169,28 @@ const aboutFeatures = [
         </div>
       </div>
 
+      <section class="home-drop" data-home-drop>
+        <FileDrop
+          id="home-drop"
+          title={t(lang, "home", "Drop_Title")}
+          sub={t(lang, "home", "Drop_Hint")}
+          buttonLabel={t(lang, "common", "Common_FileChooseButton")}
+          multiple
+          inputProps={{ "data-home-drop-input": true }}
+        />
+        <StatusMessage kind="error" data-home-drop-error />
+        <div class="home-open-with" data-home-open-with hidden>
+          <p class="ds-label">{t(lang, "home", "Drop_OpenWith")}</p>
+          <div class="home-open-with-list" data-home-open-with-list></div>
+        </div>
+      </section>
+      <script is:inline type="application/json" data-home-drop-strings set:html={JSON.stringify({
+        openWith: t(lang, "home", "Drop_OpenWith"),
+        tooLarge: t(lang, "home", "Drop_TooLarge"),
+        none: t(lang, "home", "Drop_None"),
+        failed: t(lang, "home", "Drop_Failed"),
+      })} />
+
       <section id="catalog" class="catalog">
         <!-- Category jump links: anchors `#cat-<id>` (also used by the footer). -->
         <nav class="cat-jump" aria-label={heroCta}>
@@ -220,6 +244,7 @@ const aboutFeatures = [
   <script>
     import { initHeroLab } from "@/scripts/hero-lab";
     import { initHeroPrism } from "@/scripts/hero-prism";
+    import "@/scripts/home-drop.client.ts";
 
     const band = document.querySelector<HTMLElement>("[data-hero-band]");
     if (band) {
@@ -555,6 +580,9 @@ const aboutFeatures = [
 
   /* ---------- favorites / recent ---------- */
   .your-tools { display: grid; gap: 1rem; margin-bottom: 1.75rem; }
+  .home-drop { margin-bottom: 1.75rem; }
+  .home-open-with { display: grid; gap: 0.5rem; margin-top: 0.75rem; }
+  .home-open-with-list { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .your-tools:not(:has(.yt-list:not([hidden]))) { display: none; }
   .yt-group:has(> .yt-list[hidden]) { display: none; }
   .yt-heading {

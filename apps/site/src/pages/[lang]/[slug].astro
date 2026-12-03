@@ -16,10 +16,10 @@ import ToolSeoContent from "@/components/ToolSeoContent.astro";
 import Icon from "@/components/Icon.astro";
 import ToolTransfer from "@/components/tool/ToolTransfer.astro";
 import { LOCALES, type LocaleCode } from "@/registry/locales";
-import { TOOLS, resolveTool } from "@/registry/tools";
+import { TOOLS, resolveTool, toolNamespace } from "@/registry/tools";
 import { assertRegistryValid } from "@/registry/validate";
 import { relatedTools, categoryLabel } from "@/registry/catalog";
-import { embedsAsWorkspace } from "@/desktop/embed-layout";
+import { embedsAsWorkspace, pageUsesFullWidth } from "@/desktop/embed-layout";
 import { browserLimitMessageKey, browserLimits } from "@/lib/browser-limits";
 import { t } from "@/i18n/messages";
 import { localizedPath } from "@/lib/url";
@@ -198,13 +198,17 @@ const TOOL_COMPONENTS: Record<string, any> = {
   "markdown-to-pdf": MarkdownToPdf,
 };
 const ActiveTool = TOOL_COMPONENTS[slug];
+const catalogJson = JSON.stringify(Object.fromEntries(
+  TOOLS.map((item) => [item.slug, { title: t(lang, toolNamespace(item.slug), "Title"), href: localizedPath(lang, item.slug) }]),
+));
 ---
 
 <BaseLayout locale={lang} path={slug} title={title} description={description} keywords={[tool.slug]} howToSteps={howToSteps} seoTitle={seoTitle} footerPrivacy={privacyLabel}>
   <span data-visit-slug data-slug={slug} hidden></span>
+  <script is:inline type="application/json" data-catalog-json set:html={catalogJson} />
   <span data-desk-return data-label={t(lang, "desktop", "ReturnToDesk")} hidden></span>
   <div class="scroll-progress" aria-hidden="true"></div>
-  <main class:list={["tool", embedsAsWorkspace(slug) && "is-fill"]} style={`--mdt-cat: var(--mdt-cat-${tool.category})`}>
+  <main class:list={["tool", embedsAsWorkspace(slug) && "is-fill", pageUsesFullWidth(slug) && "is-wide"]} style={`--mdt-cat: var(--mdt-cat-${tool.category})`}>
     <header class="tool-head">
       <nav class="crumbs" aria-label="breadcrumb">
         <a href={`/${lang}/`}>{homeLabel}</a>
@@ -269,6 +273,9 @@ const ActiveTool = TOOL_COMPONENTS[slug];
       {ActiveTool && <ActiveTool lang={lang} />}
       <ToolTransfer lang={lang} slug={slug} />
     </div>
+    <script>
+      import "@/scripts/handoff.client.ts";
+    </script>
 
     <ToolSeoContent locale={lang} namespace={namespace} />
 
@@ -294,6 +301,17 @@ const ActiveTool = TOOL_COMPONENTS[slug];
     padding: clamp(1.5rem, 4vw, 2.25rem) 1.25rem 3rem;
     /* Tool page accent = category accent (spec §2): brand stays in site chrome. */
     --mdt-accent: var(--mdt-cat);
+  }
+  /* Explorers and the hex viewer use the viewport for the work area. The header, limits note, SEO block and related tools stay in the reading column. */
+  .tool.is-wide {
+    max-width: none;
+  }
+  .tool.is-wide .tool-head,
+  .tool.is-wide .browser-limits,
+  .tool.is-wide :global(.tool-seo),
+  .tool.is-wide .related {
+    max-width: var(--mdt-content-max);
+    margin-inline: auto;
   }
   .crumbs {
     display: flex;

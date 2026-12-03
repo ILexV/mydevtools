@@ -84,5 +84,9 @@
   "Offline_Title": "You’re offline",
   "Offline_Lead": "This page hasn’t been cached yet. Reconnect to load it, or open a tool you’ve visited before — those keep working offline.",
   "Offline_Retry": "Try again",
-  "Offline_Home": "Go to home page"
+  "Offline_Home": "Go to home page",
+  "Common_WholeFileTooLarge": "This file is {0}. This tool keeps the whole file in memory and stops at {1}.",
+  "Common_TextFileTooLarge": "This text file is larger than {0}. Open it in the log analyzer or the large-file diff instead.",
+  "Common_VirtualPages": "Only the pages in view are drawn. Rotate, delete, ranges and the toolbar still apply to the whole document.",
+  "Common_OpenWith": "Open with"
 }

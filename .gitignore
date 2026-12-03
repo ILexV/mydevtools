@@ -62,6 +62,7 @@ nunit-*.xml
 /apps/local-agent/target/
 /apps/site/public/downloads/mydevtools-agent-windows-x64.exe
 /apps/site/public/downloads/mydevtools-agent-windows-x64-setup.exe
+/apps/site/public/downloads/mydevtools-agent-linux-x64
 /apps/site/public/downloads/local-agent.json
 /nul
 node_modules/

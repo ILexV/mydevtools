@@ -20,7 +20,7 @@
   "Category_NetworkUtilities": "Utilitários de rede",
   "FeatureWasmDescription": "Hashing, criptografia e processamento de imagens e PDF rodam em WebAssembly compilado de Rust; ferramentas simples são JavaScript leve.",
   "FeatureWasmTitle": "WebAssembly onde importa",
-  "SeoContent_P1": "MyDevTools é uma coleção gratuita de utilitários para desenvolvedores que rodam no navegador: formatadores e validadores de JSON, XML e YAML, codificadores Base64, Hex e URL, calculadoras de hash e HMAC, ferramentas para JWT e X.509, um testador de regex, utilitários de imagem e PDF e geradores de UUID, senhas e QR codes. Não há nada para instalar nem conta para criar. Para arquivos locais grandes há exploradores de CSV, JSON, logs, Parquet e SQLite com vários gigabytes, um comparador de arquivos grandes e um explorador de arquivos compactados, e um agente opcional para Windows adiciona um cliente HTTP e ferramentas de rede: DNS, WHOIS, TLS, traceroute e varredura de portas.",
+  "SeoContent_P1": "MyDevTools é uma coleção gratuita de utilitários para desenvolvedores que rodam no navegador: formatadores e validadores de JSON, XML e YAML, codificadores Base64, Hex e URL, calculadoras de hash e HMAC, ferramentas para JWT e X.509, um testador de regex, utilitários de imagem e PDF e geradores de UUID, senhas e QR codes. Não há nada para instalar nem conta para criar. Para arquivos locais grandes há exploradores de CSV, JSON, logs, Parquet e SQLite com vários gigabytes, um comparador de arquivos grandes e um explorador de arquivos compactados, e um agente opcional para Windows e Linux adiciona um cliente HTTP e ferramentas de rede: DNS, WHOIS, TLS, traceroute e varredura de portas.",
   "Category_JwtAndTokens": "JWT & Tokens",
   "Category_TextTools": "Ferramentas de Texto",
   "SeoContent_Title": "Por que escolher o MyDevTools?",
@@ -47,5 +47,11 @@
   "Lab_Copied": "Copiado",
   "Lab_Bytes": "Bytes UTF-8: {0}",
   "Lab_Sample2": "café ☕ 東京 🚀",
-  "Lab_Sample3": "?q=dev tools&page=2"
+  "Lab_Sample3": "?q=dev tools&page=2",
+  "Drop_Title": "Solte um arquivo para abri-lo",
+  "Drop_Hint": "Escolha uma ferramenta que abra este arquivo. O arquivo fica neste navegador.",
+  "Drop_OpenWith": "Abrir com",
+  "Drop_TooLarge": "Esta soltura passa de {0} e não é copiada. Solte-a na área de trabalho.",
+  "Drop_None": "Nenhuma ferramenta específica aceita este arquivo. Hash, hex e criptografia aceitam qualquer arquivo.",
+  "Drop_Failed": "Não foi possível entregar o arquivo a essa ferramenta. Tente de novo."
 }

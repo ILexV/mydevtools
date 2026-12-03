@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { embedsAsWorkspace } from "../src/desktop/embed-layout.ts";
+import { embedsAsWorkspace, pageUsesFullWidth } from "../src/desktop/embed-layout.ts";
 import { hexDumpTracks } from "../src/tools/hex-viewer.ts";
 
 test("workspace tools fill a desktop window and short tools do not", () => {
@@ -18,6 +18,25 @@ test("workspace tools fill a desktop window and short tools do not", () => {
   assert.equal(embedsAsWorkspace("password-generator"), false);
   assert.equal(embedsAsWorkspace("base64-encoder"), false);
   assert.equal(embedsAsWorkspace("http-client"), false);
+});
+
+test("explorer and hex pages use the viewport width on the indexed page", () => {
+  for (const slug of [
+    "hex-viewer",
+    "csv-explorer",
+    "json-explorer",
+    "parquet-explorer",
+    "sqlite-explorer",
+    "log-analyzer",
+    "local-data-playground",
+    "large-file-diff",
+    "archive-explorer",
+  ]) {
+    assert.equal(pageUsesFullWidth(slug), true, slug);
+  }
+  assert.equal(pageUsesFullWidth("markdown-preview"), false);
+  assert.equal(pageUsesFullWidth("pdf-organizer"), false);
+  assert.equal(pageUsesFullWidth("uuid-generator"), false);
 });
 
 test("hex dump tracks omit UTF-8 unless the column is requested", () => {

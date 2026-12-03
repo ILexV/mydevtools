@@ -281,7 +281,7 @@ interface SqliteDb {
 test("repeated sqlite open and close reuse the wasm heap", async () => {
   const host = globalThis as { sqlite3ApiConfig?: unknown };
   const previousConfig = host.sqlite3ApiConfig;
-  const sqlite3InitModule = (await import("@sqlite.org/sqlite-wasm")).default as (options?: object) => Promise<{
+  const sqlite3InitModule = (await import("@sqlite.org/sqlite-wasm")).default as unknown as (options?: object) => Promise<{
     oo1: { DB: new (filename?: string, mode?: string) => SqliteDb };
     capi: {
       sqlite3_js_db_export: (db: number) => Uint8Array;

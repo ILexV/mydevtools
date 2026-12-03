@@ -347,6 +347,16 @@ export function bootDesktop(): void {
     void openLaunchedFiles();
   });
 
+  /** A result's "Open with" from an embedded tool. Files are cloned for this message only and are not stored. */
+  function openWithFilesFrom(data: unknown): { slug: string; files: File[] } | null {
+    if (!data || typeof data !== "object") return null;
+    const record = data as { type?: unknown; slug?: unknown; files?: unknown };
+    if (record.type !== "mdt:open-with-files" || typeof record.slug !== "string" || !Array.isArray(record.files)) return null;
+    const files = record.files.filter((file): file is File => file instanceof File);
+    if (!tools.has(record.slug) || files.length === 0) return null;
+    return { slug: record.slug, files };
+  }
+
   function onToolMessage(event: MessageEvent<unknown>): void {
     if (event.origin !== location.origin || !event.source) return;
     const frame = [...windowHost.querySelectorAll<HTMLIFrameElement>("iframe[data-tool-id]")]
@@ -355,6 +365,11 @@ export function bootDesktop(): void {
     const sourceSlug = frame?.dataset.toolSlug;
     if (!frame || !sourceId || !sourceSlug) {
       onPopoutMessage(event);
+      return;
+    }
+    const opened = openWithFilesFrom(event.data);
+    if (opened) {
+      openFilesIn(opened.slug, opened.files);
       return;
     }
     const message = parseFrameMessage(event.data, sourceSlug, (slug) => tools.has(slug));
@@ -419,6 +434,11 @@ export function bootDesktop(): void {
     for (const [id, popout] of popouts) {
       const source = popout.frame?.contentWindow ?? popout.win;
       if (source !== event.source) continue;
+      const opened = openWithFilesFrom(event.data);
+      if (opened) {
+        openFilesIn(opened.slug, opened.files);
+        return;
+      }
       const message = parseFrameMessage(event.data, popout.slug, (slug) => tools.has(slug));
       if (message?.type === "mdt:transfer-request") sendTransfer(message);
       if (message?.type === "mdt:popout-return") {

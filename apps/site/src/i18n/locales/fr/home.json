@@ -20,7 +20,7 @@
   "Category_NetworkUtilities": "Outils réseau",
   "FeatureWasmDescription": "Hachage, chiffrement, traitement d'images et de PDF tournent en WebAssembly compilé depuis Rust ; les outils simples sont en JavaScript léger.",
   "FeatureWasmTitle": "WebAssembly là où ça compte",
-  "SeoContent_P1": "MyDevTools est une collection gratuite d'utilitaires pour développeurs qui fonctionnent dans le navigateur : formateurs et validateurs JSON, XML et YAML, encodeurs Base64, Hex et URL, calculateurs de hachage et HMAC, outils JWT et X.509, testeur d'expressions régulières, utilitaires pour images et PDF, générateurs d'UUID, de mots de passe et de QR codes. Rien à installer, aucun compte à créer. Pour les gros fichiers locaux, il existe des explorateurs de fichiers CSV, JSON, journaux, Parquet et SQLite de plusieurs gigaoctets, un comparateur de gros fichiers et un explorateur d'archives ; un agent Windows facultatif ajoute un client HTTP et des outils réseau : DNS, WHOIS, TLS, traceroute et scan de ports.",
+  "SeoContent_P1": "MyDevTools est une collection gratuite d'utilitaires pour développeurs qui fonctionnent dans le navigateur : formateurs et validateurs JSON, XML et YAML, encodeurs Base64, Hex et URL, calculateurs de hachage et HMAC, outils JWT et X.509, testeur d'expressions régulières, utilitaires pour images et PDF, générateurs d'UUID, de mots de passe et de QR codes. Rien à installer, aucun compte à créer. Pour les gros fichiers locaux, il existe des explorateurs de fichiers CSV, JSON, journaux, Parquet et SQLite de plusieurs gigaoctets, un comparateur de gros fichiers et un explorateur d'archives ; un agent facultatif pour Windows et Linux ajoute un client HTTP et des outils réseau : DNS, WHOIS, TLS, traceroute et scan de ports.",
   "Category_JwtAndTokens": "JWT & Jetons",
   "Category_TextTools": "Outils Texte",
   "SeoContent_Title": "Pourquoi choisir MyDevTools ?",
@@ -47,5 +47,11 @@
   "Lab_Copied": "Copié",
   "Lab_Bytes": "Octets UTF-8 : {0}",
   "Lab_Sample2": "café ☕ 東京 🚀",
-  "Lab_Sample3": "?q=dev tools&page=2"
+  "Lab_Sample3": "?q=dev tools&page=2",
+  "Drop_Title": "Déposez un fichier pour l’ouvrir",
+  "Drop_Hint": "Choisissez un outil qui ouvre ce fichier. Le fichier reste dans ce navigateur.",
+  "Drop_OpenWith": "Ouvrir avec",
+  "Drop_TooLarge": "Ce dépôt dépasse {0} et n’est pas copié. Déposez-le sur le bureau.",
+  "Drop_None": "Aucun outil spécialisé n’accepte ce fichier. Le hash, l’hex et le chiffrement acceptent tout fichier.",
+  "Drop_Failed": "Le fichier n’a pas pu être remis à cet outil. Réessayez."
 }

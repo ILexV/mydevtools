@@ -22,6 +22,8 @@ import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol
 import { bindDropzone, engineLost, revealOutput, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible } from "@/scripts/tool-ui";
 import { formatBytes } from "@/lib/format";
 import { readBlobBytes } from "@/scripts/blob-chunks";
+import { attachResultOpenWith } from "@/scripts/result-open-with";
+import { oversizedFileMessage } from "@/scripts/whole-file-message";
 import { startWallClockJob } from "@/lib/job-status";
 import { bindImageCompare } from "@/scripts/image-compare";
 import {
@@ -34,6 +36,7 @@ import {
   resolveCompressFormat,
   savingsPercent,
 } from "@/tools/image-tools";
+import { IMAGE_WHOLE_FILE_MAX_BYTES } from "@/tools/whole-file-limits";
 import { showImageError } from "@/tools/image-error-ui";
 
 interface Strings {
@@ -182,6 +185,12 @@ function init() {
       showError(isImageFile(file) ? strings!.errorUnsupported : strings!.errorNotImage);
       return;
     }
+    const tooBig = oversizedFileMessage(file.size, IMAGE_WHOLE_FILE_MAX_BYTES);
+    if (tooBig) {
+      clearSelection();
+      showError(tooBig);
+      return;
+    }
     currentFile = file;
     selectedEl!.hidden = false;
     setDropzoneHasFile(zone!, true);
@@ -200,6 +209,11 @@ function init() {
   async function handleCompress() {
     if (!currentFile || job) return;
     const file = currentFile;
+    const tooBig = oversizedFileMessage(file.size, IMAGE_WHOLE_FILE_MAX_BYTES);
+    if (tooBig) {
+      showError(tooBig);
+      return;
+    }
     const quality = Number.parseInt(qualityRange!.value || "80", 10);
     const targetFormat = resolveCompressFormat(formatSel!.value, file.type);
 
@@ -238,6 +252,8 @@ function init() {
       }
       if (webpNote) webpNote.hidden = !(targetFormat === "webp" && !webpLossy && quality < 100);
       resultName = compressedName(file.name, targetFormat);
+      const host = downloadBtn?.parentElement;
+      if (host) attachResultOpenWith(host, resultName, blob.type, () => blob);
       // Decode both images before revealing, so the panel doesn't jump.
       if (previewUrl) await compare.show({ url: previewUrl, size: file.size }, { url: resultUrl, size: blob.size });
       if (ctrl.signal.aborted || currentFile !== file) return;

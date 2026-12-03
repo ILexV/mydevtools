@@ -16,6 +16,8 @@
  * stays as it was and an info note says the merge was cancelled.
  */
 import { readBlobBytes } from "@/scripts/blob-chunks";
+import { attachResultOpenWith } from "@/scripts/result-open-with";
+import { oversizedFileMessage } from "@/scripts/whole-file-message";
 import { mergePdfs, pdfModuleReady } from "@/scripts/wasm/pdf-client";
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
@@ -23,6 +25,7 @@ import { bindDropzone, engineLost, revealOutput, separateWasmLoad, setFileProgre
 import { formatBytes } from "@/lib/format";
 import { paintByteJob } from "@/tools/byte-job-progress";
 import { classifyPdfError, isPdfFile, moveItem } from "@/tools/pdf-files";
+import { PDF_WHOLE_FILE_MAX_BYTES } from "@/tools/whole-file-limits";
 import { appendMeta, badge, buildFileRow, iconButton, PDF_ICONS } from "@/tools/pdf-file-ui";
 
 interface Strings {
@@ -193,8 +196,19 @@ function init() {
 
   function addFiles(incoming: File[]) {
     if (merging || incoming.length === 0) return;
-    const valid = incoming.filter(isPdfFile);
-    if (valid.length < incoming.length) showError(strings.errorNotPdf);
+    const pdfs = incoming.filter(isPdfFile);
+    const notes: string[] = [];
+    if (pdfs.length < incoming.length) notes.push(strings.errorNotPdf);
+    let oversized = "";
+    const valid = pdfs.filter((file) => {
+      // lopdf holds the whole PDF. Leave the current list alone when this file is past the cap.
+      const tooBig = oversizedFileMessage(file.size, PDF_WHOLE_FILE_MAX_BYTES);
+      if (!tooBig) return true;
+      oversized = tooBig;
+      return false;
+    });
+    if (oversized) notes.push(oversized);
+    if (notes.length) showError(notes.join("\n"));
     else clearError();
     if (valid.length === 0) return;
     files = [...files, ...valid];
@@ -218,6 +232,11 @@ function init() {
 
   async function handleMerge() {
     if (files.length < 2 || merging) return;
+    const huge = files.find((file) => oversizedFileMessage(file.size, PDF_WHOLE_FILE_MAX_BYTES));
+    if (huge) {
+      showError(oversizedFileMessage(huge.size, PDF_WHOLE_FILE_MAX_BYTES) ?? "");
+      return;
+    }
     const operation = startToolOperation("pdf-merger");
 
     merging = true;
@@ -251,6 +270,8 @@ function init() {
       const buffers: Uint8Array[] = [];
       for (const file of files) {
         if (ctrl.signal.aborted) throw new WasmError("aborted", "Aborted");
+        const tooBig = oversizedFileMessage(file.size, PDF_WHOLE_FILE_MAX_BYTES);
+        if (tooBig) throw new Error(tooBig);
         const base = shownBytes;
         const bytes = await readBlobBytes(file, {
           signal: ctrl.signal,
@@ -275,6 +296,8 @@ function init() {
       const out = await mergePdfs(buffers, ctrl.signal, wasmSplit.onModuleReady);
       const blob = new Blob([out.slice()], { type: "application/pdf" });
       resultUrl = URL.createObjectURL(blob);
+      const host = download?.parentElement;
+      if (host) attachResultOpenWith(host, "merged.pdf", "application/pdf", () => blob);
       if (resultSizeEl) resultSizeEl.textContent = formatBytes(blob.size, 2);
       resultEl!.hidden = false;
       merged = true;

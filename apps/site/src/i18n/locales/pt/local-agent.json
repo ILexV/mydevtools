@@ -44,5 +44,9 @@
   "CapabilityTitle": "Capacidade disponível",
   "CapabilityBody": "Esta versão pode emparelhar solicitações HTTP, conexões WebSocket, Server-Sent Events, o cofre para espaços de trabalho e segredos, traçados de rota ICMP, consulta DNS, verificação TCP, inspeção TLS, WHOIS e pesquisa ASN, o scanner de portas e o scanner de rede. Cada ferramenta pede sua própria capacidade nomeada; o emparelhamento não concede capacidades futuras automaticamente, então após uma atualização uma ferramenta pode pedir novo emparelhamento.",
   "VerifyTitle": "Verifique o download",
-  "VerifyBody": "O instalador não tem assinatura digital; o Windows SmartScreen pode exibir um aviso ou bloqueá-lo. Não desative a proteção do Windows. Compare o SHA-256 do arquivo com o valor acima para conferir a integridade; a coincidência não substitui a assinatura do editor."
+  "VerifyBody": "O instalador não tem assinatura digital; o Windows SmartScreen pode exibir um aviso ou bloqueá-lo. Não desative a proteção do Windows. Compare o SHA-256 do arquivo com o valor acima para conferir a integridade; a coincidência não substitui a assinatura do editor.",
+  "LinuxTitle": "Linux x64",
+  "LinuxDownloadButton": "Baixar para Linux x64",
+  "LinuxHint": "A compilação Linux é um binário x64 não assinado para sistemas com glibc. Não é um instalador e não tem assinatura de código. Marque-o como executável e execute-o num terminal.",
+  "LinuxPlatformValue": "Linux x64"
 }

@@ -44,5 +44,9 @@
   "CapabilityTitle": "利用可能な機能",
   "CapabilityBody": "このリリースは HTTP リクエスト、WebSocket 接続、Server-Sent Events、ワークスペースとシークレット用のボールト、ICMP 経路追跡、DNS 検索、TCP 確認、TLS 検査、WHOIS、ASN 検索、ポートスキャナー、ネットワークスキャナーをペアリングできます。各ツールは固有の名前付き機能を要求し、将来の機能が自動的に許可されることはないため、更新後にツールが再ペアリングを求めることがあります。",
   "VerifyTitle": "ダウンロードを確認",
-  "VerifyBody": "このインストーラーにはデジタル署名がないため、Windows SmartScreen が警告またはブロックする場合があります。Windows の保護を無効にしないでください。上記の SHA-256 値とダウンロードしたファイルを比較して整合性を確認できますが、一致しても発行元の署名の代わりにはなりません。"
+  "VerifyBody": "このインストーラーにはデジタル署名がないため、Windows SmartScreen が警告またはブロックする場合があります。Windows の保護を無効にしないでください。上記の SHA-256 値とダウンロードしたファイルを比較して整合性を確認できますが、一致しても発行元の署名の代わりにはなりません。",
+  "LinuxTitle": "Linux x64",
+  "LinuxDownloadButton": "Linux x64 版をダウンロード",
+  "LinuxHint": "Linux 版は glibc 向けの未署名 x64 バイナリ 1 つです。インストーラーではなく、コード署名もありません。実行権限を付けて端末から起動してください。",
+  "LinuxPlatformValue": "Linux x64"
 }

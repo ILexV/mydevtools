@@ -84,5 +84,9 @@
   "Offline_Title": "Sie sind offline",
   "Offline_Lead": "Diese Seite ist noch nicht zwischengespeichert. Stellen Sie die Verbindung wieder her, um sie zu laden, oder öffnen Sie ein bereits besuchtes Tool – diese funktionieren auch offline.",
   "Offline_Retry": "Erneut versuchen",
-  "Offline_Home": "Zur Startseite"
+  "Offline_Home": "Zur Startseite",
+  "Common_WholeFileTooLarge": "Diese Datei ist {0} groß. Dieses Werkzeug hält die Datei vollständig im Speicher und stoppt bei {1}.",
+  "Common_TextFileTooLarge": "Diese Textdatei ist größer als {0}. Öffnen Sie sie im Log-Analysator oder im Vergleich großer Dateien.",
+  "Common_VirtualPages": "Gezeichnet werden nur die Seiten im Blick. Drehen, Löschen, Bereiche und die Leiste gelten für das ganze Dokument.",
+  "Common_OpenWith": "Öffnen mit"
 }

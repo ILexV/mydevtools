@@ -84,5 +84,9 @@
   "Offline_Title": "Vous êtes hors ligne",
   "Offline_Lead": "Cette page n’est pas encore en cache. Reconnectez-vous pour la charger, ou ouvrez un outil déjà visité : ceux-ci fonctionnent hors ligne.",
   "Offline_Retry": "Réessayer",
-  "Offline_Home": "Aller à l’accueil"
+  "Offline_Home": "Aller à l’accueil",
+  "Common_WholeFileTooLarge": "Ce fichier fait {0}. Cet outil garde le fichier entier en mémoire et s’arrête à {1}.",
+  "Common_TextFileTooLarge": "Ce fichier texte dépasse {0}. Ouvrez-le dans l’analyseur de journaux ou la comparaison de gros fichiers.",
+  "Common_VirtualPages": "Seules les pages visibles sont dessinées. Rotation, suppression, plages et barre s’appliquent à tout le document.",
+  "Common_OpenWith": "Ouvrir avec"
 }

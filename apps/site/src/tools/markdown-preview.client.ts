@@ -13,7 +13,8 @@
  * Copy HTML / Download export the sanitized HTML with the original levels.
  */
 import { demoteHeadings, sanitizeHtml } from "@/tools/markdown-sanitize";
-import { bindEmptyState, bindLoadExample, copyWithFeedback, setFieldValue, syncEmptyState } from "@/scripts/tool-ui";
+import { readOpenText } from "@/scripts/read-open-text";
+import { bindDropzone, bindEmptyState, bindLoadExample, copyWithFeedback, setFieldValue, syncEmptyState } from "@/scripts/tool-ui";
 import { createAutomaticToolUse } from "@/scripts/analytics/automatic-use";
 
 interface MarkedGlobal {
@@ -108,6 +109,23 @@ function init(): void {
   const inputHost = root.querySelector<HTMLElement>("[data-md-input-host]");
   const outputPanel = root.querySelector<HTMLElement>("[data-md-output-panel]");
   const exampleBtn = root.querySelector<HTMLButtonElement>("[data-md-example]");
+  const fileDrop = root.querySelector<HTMLElement>("[data-md-drop]");
+  const fileInput = root.querySelector<HTMLInputElement>("[data-md-file]");
+  if (fileDrop && fileInput) {
+    bindDropzone(fileDrop, fileInput, (files) => {
+      const file = files[0];
+      if (!file) return;
+      void readOpenText(file).then((result) => {
+        if ("error" in result) {
+          errorDiv.textContent = result.error;
+          errorDiv.hidden = false;
+          return;
+        }
+        errorDiv.hidden = true;
+        setFieldValue(input, result.text);
+      });
+    });
+  }
   const syncInput = inputHost ? bindEmptyState(inputHost, input) : () => {};
   const copyHtmlBtn = root.querySelector<HTMLButtonElement>("[data-md-copy-html]");
   const copyMdBtn = root.querySelector<HTMLButtonElement>("[data-md-copy-md]");

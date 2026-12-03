@@ -1,4 +1,5 @@
 ---
+import { t } from "@/i18n/messages";
 import type { LocaleCode, LocaleMeta } from "@/registry/locales";
 import { LOCALES } from "@/registry/locales";
 import Seo from "@/components/Seo.astro";
@@ -72,6 +73,9 @@ const analyticsEnabled = process.env.ANALYTICS_ENABLED === "true";
     {preloadFonts.map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />)}
 
     {desktopHref && <meta name="mdt-desktop" content={desktopHref} />}
+    <meta name="mdt-whole-file-limit" content={t(locale, "common", "Common_WholeFileTooLarge")} />
+    <meta name="mdt-text-file-limit" content={t(locale, "common", "Common_TextFileTooLarge")} />
+    <meta name="mdt-open-with" content={t(locale, "common", "Common_OpenWith")} />
     <script is:inline>
       (function () {
         try {

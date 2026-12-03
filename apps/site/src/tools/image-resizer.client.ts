@@ -23,6 +23,8 @@ import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol
 import { bindDropzone, engineLost, revealOutput, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible, syncEmptyState } from "@/scripts/tool-ui";
 import { formatBytes } from "@/lib/format";
 import { readBlobBytes } from "@/scripts/blob-chunks";
+import { attachResultOpenWith } from "@/scripts/result-open-with";
+import { oversizedFileMessage } from "@/scripts/whole-file-message";
 import { startWallClockJob } from "@/lib/job-status";
 import { bindImageCompare } from "@/scripts/image-compare";
 import {
@@ -35,6 +37,7 @@ import {
   parseResizeDimensions,
   resizedName,
 } from "@/tools/image-tools";
+import { IMAGE_WHOLE_FILE_MAX_BYTES } from "@/tools/whole-file-limits";
 import { showImageError } from "@/tools/image-error-ui";
 
 interface Strings {
@@ -216,6 +219,12 @@ function init() {
       showError(isImageFile(file) ? strings!.errorUnsupported : strings!.errorNotImage);
       return;
     }
+    const tooBig = oversizedFileMessage(file.size, IMAGE_WHOLE_FILE_MAX_BYTES);
+    if (tooBig) {
+      clearSelection();
+      showError(tooBig);
+      return;
+    }
 
     currentFile = file;
     originalWidth = 0;
@@ -268,6 +277,11 @@ function init() {
   });
 
   async function wasmPreview(file: File) {
+    const tooBig = oversizedFileMessage(file.size, IMAGE_WHOLE_FILE_MAX_BYTES);
+    if (tooBig) {
+      showError(tooBig);
+      return;
+    }
     previewCtrl?.abort();
     const ctrl = new AbortController();
     previewCtrl = ctrl;
@@ -302,6 +316,11 @@ function init() {
   async function performResize() {
     if (!currentFile || job) return;
     const file = currentFile;
+    const tooBig = oversizedFileMessage(file.size, IMAGE_WHOLE_FILE_MAX_BYTES);
+    if (tooBig) {
+      showError(tooBig);
+      return;
+    }
     const dims = parseResizeDimensions(widthEl!.value, heightEl!.value);
     if ("error" in dims) {
       clearError();
@@ -341,6 +360,8 @@ function init() {
       resultUrl = URL.createObjectURL(blob);
       if (outputInfo) outputInfo.textContent = `${width}×${height}, ${formatBytes(blob.size, 2)}`;
       resultName = resizedName(file.name, width, height, format);
+      const host = dlBtn?.parentElement;
+      if (host) attachResultOpenWith(host, resultName, blob.type, () => blob);
       if (previewUrl) await compare.show({ url: previewUrl, size: file.size }, { url: resultUrl, size: blob.size });
       if (ctrl.signal.aborted || currentFile !== file) return;
       syncEmptyState(outputEl!, false);

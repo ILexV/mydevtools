@@ -44,5 +44,9 @@
   "CapabilityTitle": "Verfügbare Fähigkeit",
   "CapabilityBody": "Diese Version kann HTTP-Anfragen, WebSocket-Verbindungen, Server-Sent Events, den Tresor für Arbeitsbereiche und Geheimnisse, ICMP-Pfadverfolgung, DNS-Abfrage, TCP-Prüfung, TLS-Prüfung, WHOIS, ASN-Suche, den Portscanner und den Netzwerkscanner koppeln. Jedes Werkzeug fordert eine eigene benannte Fähigkeit an; die Kopplung gewährt zukünftige Fähigkeiten nicht automatisch, daher kann ein Werkzeug nach einem Update eine erneute Kopplung verlangen.",
   "VerifyTitle": "Download prüfen",
-  "VerifyBody": "Der Installer ist nicht digital signiert; Windows SmartScreen kann warnen oder ihn blockieren. Deaktivieren Sie den Windows-Schutz nicht. Vergleichen Sie den SHA-256-Wert der Datei mit dem obigen Wert, um die Integrität zu prüfen; ein passender Hash ersetzt keine Herausgebersignatur."
+  "VerifyBody": "Der Installer ist nicht digital signiert; Windows SmartScreen kann warnen oder ihn blockieren. Deaktivieren Sie den Windows-Schutz nicht. Vergleichen Sie den SHA-256-Wert der Datei mit dem obigen Wert, um die Integrität zu prüfen; ein passender Hash ersetzt keine Herausgebersignatur.",
+  "LinuxTitle": "Linux x64",
+  "LinuxDownloadButton": "Für Linux x64 herunterladen",
+  "LinuxHint": "Die Linux-Fassung ist eine unsignierte x64-Binärdatei für glibc-Systeme. Sie ist kein Installer und nicht codesigniert. Markieren Sie sie als ausführbar und starten Sie sie im Terminal.",
+  "LinuxPlatformValue": "Linux x64"
 }

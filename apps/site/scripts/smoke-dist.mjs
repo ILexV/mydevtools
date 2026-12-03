@@ -31,15 +31,19 @@ test("dist: every locale home + offline + 404 + manifest + sw + icons", { skip }
   assert.ok(key && read(key).trim() === key.slice(0, 32), "IndexNow key file");
 });
 
-test("local agent: release metadata matches the downloadable executable", { skip }, () => {
+test("local agent: release metadata matches the downloadable executables", { skip }, () => {
   const manifest = JSON.parse(read("downloads/local-agent.json"));
-  assert.equal(manifest.platform, "windows-x64");
-  assert.equal(manifest.file, "mydevtools-agent-windows-x64-setup.exe");
   assert.match(manifest.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/);
-  assert.match(manifest.sha256, /^[0-9a-f]{64}$/);
-  const executable = readFileSync(new URL(`downloads/${manifest.file}`, DIST));
-  assert.equal(executable.length, manifest.size);
-  assert.equal(createHash("sha256").update(executable).digest("hex"), manifest.sha256);
+  assert.ok(Array.isArray(manifest.artifacts));
+  const byPlatform = Object.fromEntries(manifest.artifacts.map((item) => [item.platform, item]));
+  assert.equal(byPlatform["windows-x64"]?.file, "mydevtools-agent-windows-x64-setup.exe");
+  assert.equal(byPlatform["linux-x64"]?.file, "mydevtools-agent-linux-x64");
+  for (const artifact of manifest.artifacts) {
+    assert.match(artifact.sha256, /^[0-9a-f]{64}$/);
+    const executable = readFileSync(new URL(`downloads/${artifact.file}`, DIST));
+    assert.equal(executable.length, artifact.size, artifact.file);
+    assert.equal(createHash("sha256").update(executable).digest("hex"), artifact.sha256, artifact.file);
+  }
 });
 
 test("seo: root and sitemap pages have one head description and no meta refresh", { skip }, () => {

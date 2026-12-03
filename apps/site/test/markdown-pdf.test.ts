@@ -91,9 +91,15 @@ test("a markdown file opens in markdown-to-pdf", () => {
   const available = new Set(TOOLS.map((tool) => tool.slug));
   const tools = toolsForFiles([{ name: "README.md", type: "" }], available);
   assert.equal(tools[0], "markdown-to-pdf");
+  assert.equal(tools.includes("markdown-preview"), true);
+  assert.equal(tools.includes("word-counter"), true);
   const markdown = toolsForFiles([{ name: "notes.markdown", type: "text/markdown" }], available);
   assert.equal(markdown[0], "markdown-to-pdf");
+  assert.equal(markdown.includes("markdown-preview"), true);
   const plain = toolsForFiles([{ name: "notes.txt", type: "text/plain" }], available);
   assert.equal(plain.includes("markdown-to-pdf"), false);
+  assert.equal(plain.includes("markdown-preview"), false);
   assert.equal(plain[0], "log-analyzer");
+  assert.equal(plain.includes("word-counter"), true);
+  assert.equal(plain.includes("text-case-converter"), true);
 });

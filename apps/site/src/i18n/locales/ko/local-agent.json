@@ -44,5 +44,9 @@
   "CapabilityTitle": "사용 가능한 기능",
   "CapabilityBody": "이 릴리스는 HTTP 요청, WebSocket 연결, Server-Sent Events, 작업 공간과 비밀 값용 보관소, ICMP 경로 추적, DNS 조회, TCP 확인, TLS 검사, WHOIS, ASN 조회, 포트 스캐너, 네트워크 스캐너를 페어링할 수 있습니다. 각 도구는 자체 명명된 기능을 요청하며 페어링으로 향후 기능이 자동 부여되지 않으므로, 업데이트 후 도구가 다시 페어링을 요청할 수 있습니다.",
   "VerifyTitle": "다운로드 확인",
-  "VerifyBody": "이 설치 프로그램에는 디지털 서명이 없어 Windows SmartScreen이 경고하거나 실행을 차단할 수 있습니다. Windows 보호 기능을 끄지 마세요. 다운로드한 파일의 SHA-256을 위 값과 비교해 무결성을 확인하세요. 해시 일치는 게시자 서명을 대신하지 않습니다."
+  "VerifyBody": "이 설치 프로그램에는 디지털 서명이 없어 Windows SmartScreen이 경고하거나 실행을 차단할 수 있습니다. Windows 보호 기능을 끄지 마세요. 다운로드한 파일의 SHA-256을 위 값과 비교해 무결성을 확인하세요. 해시 일치는 게시자 서명을 대신하지 않습니다.",
+  "LinuxTitle": "Linux x64",
+  "LinuxDownloadButton": "Linux x64용 다운로드",
+  "LinuxHint": "Linux 빌드는 glibc 시스템용 서명되지 않은 x64 바이너리 하나입니다. 설치 프로그램이 아니고 코드 서명도 없습니다. 실행 권한을 준 뒤 터미널에서 실행하세요.",
+  "LinuxPlatformValue": "Linux x64"
 }

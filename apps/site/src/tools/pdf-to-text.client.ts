@@ -16,6 +16,8 @@
  * mobile (`revealOutput`) and the summary is announced politely.
  */
 import { readBlobBytes } from "@/scripts/blob-chunks";
+import { attachResultOpenWith } from "@/scripts/result-open-with";
+import { oversizedFileMessage } from "@/scripts/whole-file-message";
 import { extractText, pdfModuleReady } from "@/scripts/wasm/pdf-client";
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
@@ -23,6 +25,7 @@ import { announce, bindDropzone, copyWithFeedback, engineLost, revealOutput, sep
 import { formatBytes, formatPlural, formatString } from "@/lib/format";
 import { paintByteJob } from "@/tools/byte-job-progress";
 import { classifyPdfError, countExtractedPages, isPdfFile, previewText, textFileName } from "@/tools/pdf-files";
+import { PDF_WHOLE_FILE_MAX_BYTES } from "@/tools/whole-file-limits";
 import { appendMeta, badge, buildFileRow, downloadLink, iconButton, PDF_ICONS, spinner } from "@/tools/pdf-file-ui";
 
 interface Strings {
@@ -159,7 +162,12 @@ function init() {
       appendMeta(meta, formatBytes(item.file.size, 2), strings.colSize);
 
       if (item.url) {
-        actions.append(downloadLink(item.url, textFileName(item.file.name), `${strings.downloadTxt}: ${item.file.name}`));
+        const name = textFileName(item.file.name);
+        actions.append(downloadLink(item.url, name, `${strings.downloadTxt}: ${item.file.name}`));
+        if (item.text !== null) {
+          const text = item.text;
+          attachResultOpenWith(actions, name, "text/plain", () => new Blob([text], { type: "text/plain;charset=utf-8" }));
+        }
       } else if (item.processing) {
         actions.append(spinner(strings.processing));
       } else if (item.error) {
@@ -246,14 +254,31 @@ function init() {
       previewNote.hidden = note === "";
     }
     if (copyBtn) copyBtn.disabled = text === "";
+    const host = downloadBtn?.parentElement;
+    if (host && previewItem?.text != null) {
+      const body = previewItem.text;
+      const name = textFileName(previewItem.file.name);
+      attachResultOpenWith(host, name, "text/plain", () => new Blob([body], { type: "text/plain;charset=utf-8" }));
+    }
   }
 
   function addFiles(incoming: File[]) {
     clearError();
     if (extracting) return;
     // Legacy parity: non-PDF entries are rejected (type or extension).
-    const valid = incoming.filter(isPdfFile);
-    if (valid.length < incoming.length) showError(strings.errorNotPdf);
+    const pdfs = incoming.filter(isPdfFile);
+    const notes: string[] = [];
+    if (pdfs.length < incoming.length) notes.push(strings.errorNotPdf);
+    let oversized = "";
+    const valid = pdfs.filter((file) => {
+      // lopdf holds the whole PDF. A file past the cap is not added, and earlier rows stay.
+      const tooBig = oversizedFileMessage(file.size, PDF_WHOLE_FILE_MAX_BYTES);
+      if (!tooBig) return true;
+      oversized = tooBig;
+      return false;
+    });
+    if (oversized) notes.push(oversized);
+    if (notes.length) showError(notes.join("\n"));
     if (valid.length === 0) return;
     for (const file of valid) files.push({ file, url: null, text: null, processing: false, error: null });
     render();
@@ -263,6 +288,11 @@ function init() {
     if (extracting) return;
     const queue = files.filter((f) => !f.url); // Legacy parity: skip already extracted.
     if (queue.length === 0) return;
+    const huge = queue.find((item) => oversizedFileMessage(item.file.size, PDF_WHOLE_FILE_MAX_BYTES));
+    if (huge) {
+      showError(oversizedFileMessage(huge.file.size, PDF_WHOLE_FILE_MAX_BYTES) ?? "");
+      return;
+    }
     const operation = startToolOperation("pdf-to-text");
 
     clearError();
@@ -292,6 +322,8 @@ function init() {
       opaque = false;
       const base = shownBytes;
       try {
+        const tooBig = oversizedFileMessage(item.file.size, PDF_WHOLE_FILE_MAX_BYTES);
+        if (tooBig) throw new Error(tooBig);
         const bytes = await readBlobBytes(item.file, {
           signal: ctrl.signal,
           onProgress: (loaded) => {

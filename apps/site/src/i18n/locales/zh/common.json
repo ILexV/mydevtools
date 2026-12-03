@@ -84,5 +84,9 @@
   "Offline_Title": "您已离线",
   "Offline_Lead": "此页面尚未缓存。请重新连接网络以加载，或打开您访问过的工具——它们可以离线使用。",
   "Offline_Retry": "重试",
-  "Offline_Home": "返回首页"
+  "Offline_Home": "返回首页",
+  "Common_WholeFileTooLarge": "此文件为 {0}。此工具会把整个文件放在内存中，超过 {1} 即停止。",
+  "Common_TextFileTooLarge": "此文本文件大于 {0}。请改用日志分析器或大文件对比打开。",
+  "Common_VirtualPages": "只绘制视野内的页面。旋转、删除、范围和工具栏仍作用于整份文档。",
+  "Common_OpenWith": "用…打开"
 }

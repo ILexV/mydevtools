@@ -44,5 +44,9 @@
   "CapabilityTitle": "Available capability",
   "CapabilityBody": "This release can pair HTTP requests, WebSocket connections, Server-Sent Events, the vault for workspaces and secrets, ICMP path traces, DNS lookup, TCP connect, TLS inspection, WHOIS and ASN lookup, the port scanner and the network scanner. Each tool asks for its own named capability; pairing does not grant future capabilities automatically, so after an update a tool may ask you to pair again.",
   "VerifyTitle": "Verify the download",
-  "VerifyBody": "This installer is not digitally signed; Windows SmartScreen may warn or block it. Do not disable Windows protection. Compare the SHA-256 value above with the downloaded file to check integrity; a matching hash is not a publisher signature."
+  "VerifyBody": "This installer is not digitally signed; Windows SmartScreen may warn or block it. Do not disable Windows protection. Compare the SHA-256 value above with the downloaded file to check integrity; a matching hash is not a publisher signature.",
+  "LinuxTitle": "Linux x64",
+  "LinuxDownloadButton": "Download for Linux x64",
+  "LinuxHint": "The Linux build is one unsigned x64 binary for glibc systems. It is not an installer and it is not code-signed. Mark it executable and run it in a terminal.",
+  "LinuxPlatformValue": "Linux x64"
 }

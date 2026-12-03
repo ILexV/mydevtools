@@ -5102,7 +5102,7 @@ test("OpenSSL matches AES-256-GCM and ChaCha20-Poly1305", (t) => afterWasm(async
   for (const [algorithm, nodeName] of cases) {
     const packed = encrypt(algorithm, key, salt, nonce, plain, aad);
     const extracted = Buffer.from(extract(packed));
-    const cipher = createCipheriv(nodeName, key, nonce, { authTagLength: 16 });
+    const cipher = createCipheriv(nodeName as "aes-256-gcm", key, nonce, { authTagLength: 16 });
     cipher.setAAD(aad);
     const sealed = Buffer.concat([cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
     assertSameBytes(extracted, sealed, nodeName);
@@ -5292,7 +5292,7 @@ test("MDT3 container chunks match Node and libsodium", (t) => afterWasm(async ()
   }
 
   function nodeSeal(name: string, nonce: Buffer, aad: Buffer, part: Buffer): Buffer {
-    const cipher = createCipheriv(name, key, nonce, { authTagLength: 16 });
+    const cipher = createCipheriv(name as "aes-256-gcm", key, nonce, { authTagLength: 16 });
     cipher.setAAD(aad);
     return Buffer.concat([cipher.update(part), cipher.final(), cipher.getAuthTag()]);
   }
@@ -5418,7 +5418,7 @@ test("MDT2 container chunks match Node and libsodium with an empty AAD", (t) => 
   }
 
   function nodeSeal(name: string, nonce: Buffer, aad: Buffer, part: Buffer): Buffer {
-    const cipher = createCipheriv(name, key, nonce, { authTagLength: 16 });
+    const cipher = createCipheriv(name as "aes-256-gcm", key, nonce, { authTagLength: 16 });
     cipher.setAAD(aad);
     return Buffer.concat([cipher.update(part), cipher.final(), cipher.getAuthTag()]);
   }

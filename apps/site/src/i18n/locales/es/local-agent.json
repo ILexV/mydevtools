@@ -44,5 +44,9 @@
   "CapabilityTitle": "Capacidad disponible",
   "CapabilityBody": "Esta versión puede vincular solicitudes HTTP, conexiones WebSocket, Server-Sent Events, la bóveda para espacios de trabajo y secretos, trazas de ruta ICMP, consulta DNS, comprobación TCP, inspección TLS, WHOIS y búsqueda ASN, el escáner de puertos y el escáner de red. Cada herramienta solicita su propia capacidad con nombre; la vinculación no concede capacidades futuras automáticamente, por lo que tras una actualización una herramienta puede pedirte vincular de nuevo.",
   "VerifyTitle": "Verifica la descarga",
-  "VerifyBody": "El instalador no tiene firma digital; Windows SmartScreen puede mostrar una advertencia o bloquearlo. No desactives la protección de Windows. Compara el SHA-256 del archivo con el valor anterior para comprobar su integridad; la coincidencia no sustituye la firma del editor."
+  "VerifyBody": "El instalador no tiene firma digital; Windows SmartScreen puede mostrar una advertencia o bloquearlo. No desactives la protección de Windows. Compara el SHA-256 del archivo con el valor anterior para comprobar su integridad; la coincidencia no sustituye la firma del editor.",
+  "LinuxTitle": "Linux x64",
+  "LinuxDownloadButton": "Descargar para Linux x64",
+  "LinuxHint": "La compilación de Linux es un binario x64 sin firmar para sistemas con glibc. No es un instalador ni tiene firma de código. Márquelo como ejecutable y ejecútelo en un terminal.",
+  "LinuxPlatformValue": "Linux x64"
 }

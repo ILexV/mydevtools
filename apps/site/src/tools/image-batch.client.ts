@@ -15,9 +15,12 @@ import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol
 import { bindDropzone, revealOutput, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible, syncEmptyState } from "@/scripts/tool-ui";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
 import { readBlobBytes } from "@/scripts/blob-chunks";
+import { attachResultOpenWith } from "@/scripts/result-open-with";
+import { oversizedFileMessage } from "@/scripts/whole-file-message";
 import { storedZip } from "@/tools/archive-format";
 import { downloadLink, iconButton, PDF_ICONS } from "@/tools/pdf-file-ui";
 import { formatSizeChange, isDecodableImage, isImageDecodeError, mimeFor, savingsPercent } from "@/tools/image-tools";
+import { IMAGE_WHOLE_FILE_MAX_BYTES } from "@/tools/whole-file-limits";
 import {
   batchOutputName,
   batchPoolSize,
@@ -38,6 +41,8 @@ interface Item {
   row: BatchRow;
   tr: HTMLTableRowElement;
   bytes: Uint8Array | null;
+  /** Finished image. The Open with menu reads it when opened. */
+  resultBlob: Blob | null;
   url: string | null;
 }
 
@@ -172,6 +177,10 @@ function init() {
     const act = cell(tr, 7);
     if (finished && item.url) {
       act.replaceChildren(downloadLink(item.url, row.outputName, `${s.Download}: ${row.outputName}`));
+      if (item.resultBlob) {
+        const blob = item.resultBlob;
+        attachResultOpenWith(act, row.outputName, blob.type || "application/octet-stream", () => blob);
+      }
     } else if (!act.querySelector("[data-ib-remove]")) {
       const btn = iconButton(PDF_ICONS.close, `${s.Remove}: ${row.name}`);
       btn.dataset.ibRemove = "";
@@ -184,6 +193,7 @@ function init() {
     if (item.url) URL.revokeObjectURL(item.url);
     item.url = null;
     item.bytes = null;
+    item.resultBlob = null;
     Object.assign(item.row, { outputName: "", outputBytes: 0, width: 0, height: 0, ms: 0, status: "waiting", error: undefined });
   }
 
@@ -198,10 +208,17 @@ function init() {
     if (busy) return;
     show(errorBox, "");
     const rejected: string[] = [];
+    let oversizedNote = "";
     const known = new Set(items.map((it) => `${it.file.name}\u0000${it.file.size}\u0000${it.file.lastModified}`));
     for (const file of files) {
       if (!isDecodableImage(file)) {
         rejected.push(file.name);
+        continue;
+      }
+      // image-rs decodes the whole file. Refuse before the row is added.
+      const tooBig = oversizedFileMessage(file.size, IMAGE_WHOLE_FILE_MAX_BYTES);
+      if (tooBig) {
+        oversizedNote = tooBig;
         continue;
       }
       const key = `${file.name}\u0000${file.size}\u0000${file.lastModified}`;
@@ -213,6 +230,7 @@ function init() {
         file,
         tr,
         bytes: null,
+        resultBlob: null,
         url: null,
         row: {
           name: file.name, inputBytes: file.size, outputName: "", outputBytes: 0,
@@ -223,7 +241,10 @@ function init() {
       rowsEl!.append(tr);
       paint(item);
     }
-    if (rejected.length) show(errorBox, formatString(s.ErrorNotImage, rejected.join(", ")));
+    const notes: string[] = [];
+    if (rejected.length) notes.push(formatString(s.ErrorNotImage, rejected.join(", ")));
+    if (oversizedNote) notes.push(oversizedNote);
+    if (notes.length) show(errorBox, notes.join("\n"));
     input!.value = "";
     syncControls();
   }
@@ -238,6 +259,11 @@ function init() {
     if (maxWidth === null || maxHeight === null) {
       show(errorBox, s.ErrorMaxSize);
       (maxWidth === null ? maxWidthInput : maxHeightInput)!.focus();
+      return;
+    }
+    const huge = items.find((it) => oversizedFileMessage(it.file.size, IMAGE_WHOLE_FILE_MAX_BYTES));
+    if (huge) {
+      show(errorBox, oversizedFileMessage(huge.file.size, IMAGE_WHOLE_FILE_MAX_BYTES) ?? "");
       return;
     }
     const selected = formatSel!.value;
@@ -295,6 +321,12 @@ function init() {
       paint(item);
       const t0 = performance.now();
       try {
+        const tooBig = oversizedFileMessage(file.size, IMAGE_WHOLE_FILE_MAX_BYTES);
+        if (tooBig) {
+          row.status = "failed";
+          row.error = tooBig;
+          return;
+        }
         // 1 MiB slices: cancel drops this file's partial buffer. The decoder still needs all of it.
         const source = await readBlobBytes(file, { signal: ctrl.signal });
         const r = await activePool.process(slot, source, { maxWidth, maxHeight, format, quality }, ctrl.signal, split.onModuleReady);
@@ -302,7 +334,9 @@ function init() {
         const keep = keepsOriginal({ keepIfLarger, inputBytes: file.size, outputBytes: r.bytes.length, sameFormat: isSameFormat(file, format), resized });
         if (format === "webp" && !r.webpLossy && quality < 100) lossless = true;
         item.bytes = keep ? source : r.bytes;
-        item.url = URL.createObjectURL(keep ? file : new Blob([r.bytes as BlobPart], { type: mimeFor(format) }));
+        const outBlob = keep ? file : new Blob([r.bytes as BlobPart], { type: mimeFor(format) });
+        item.resultBlob = outBlob;
+        item.url = URL.createObjectURL(outBlob);
         Object.assign(row, {
           status: keep ? "kept" : "done",
           outputName: batchOutputName(file.name, format, used),
@@ -369,6 +403,11 @@ function init() {
     if (sum.failed) notes.push(formatString(s.SummaryFailed, sum.failed));
     show(statsNote, sum.processed || sum.failed ? notes.join(" · ") : "");
     show(webpNote, lossless ? s.WebpLosslessNote : "");
+    if (actions && items.some((it) => it.bytes)) {
+      attachResultOpenWith(actions, "images.zip", "application/zip", () =>
+        storedZip(items.filter((it) => it.bytes && it.row.outputName).map((it) => ({ name: it.row.outputName, bytes: it.bytes! }))),
+      );
+    }
     if (ctrl.signal.aborted) {
       operation.cancel();
       show(noteBox, formatString(s.Canceled, sum.processed + sum.failed, items.length));

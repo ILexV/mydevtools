@@ -12,6 +12,58 @@ export interface OrganizerPage {
   rotate: number;
 }
 
+/**
+ * Page counts at or above this draw a window of cards instead of one card per page.
+ * Below it the grid stays a normal list, so a short PDF does not scroll inside a frame.
+ */
+export const PDF_ORGANIZER_VIRTUAL_FROM = 400;
+
+/** Minimum card track, matching the grid's `minmax(8.5rem, 1fr)` at a 16px root. */
+export const PDF_ORGANIZER_CARD_MIN_PX = 136;
+
+/** Gap between organizer cards, in CSS pixels. */
+export const PDF_ORGANIZER_GRID_GAP_PX = 12;
+
+export interface VirtualPageWindow {
+  /** First page index to mount. */
+  start: number;
+  /** Index one past the last mounted page. */
+  end: number;
+  /** How many rows the whole document needs. */
+  rows: number;
+  /** Rows skipped above the mounted window. */
+  offsetRows: number;
+}
+
+/**
+ * Which page cards to mount for the current scroll position.
+ * `columns` below 1 is treated as one column. A row height below 1 is treated as 1
+ * so the window still advances. Indexes stay inside `pageCount`.
+ */
+export function virtualPageWindow(
+  pageCount: number,
+  columns: number,
+  scrollTop: number,
+  viewport: number,
+  rowHeight: number,
+  overscanRows = 2,
+): VirtualPageWindow {
+  const cols = Math.max(1, Math.floor(columns));
+  const row = rowHeight > 0 ? rowHeight : 1;
+  const rows = pageCount <= 0 ? 0 : Math.ceil(pageCount / cols);
+  const firstRow = Math.max(0, Math.floor(Math.max(0, scrollTop) / row) - overscanRows);
+  const visibleRows = Math.max(1, Math.ceil(Math.max(0, viewport) / row) + overscanRows * 2);
+  const start = Math.min(pageCount, firstRow * cols);
+  const end = Math.min(pageCount, (firstRow + visibleRows) * cols);
+  return { start, end, rows, offsetRows: firstRow };
+}
+
+/** How many card columns fit. A width that cannot hold one card still returns one. */
+export function organizerColumns(widthPx: number, cardMin = PDF_ORGANIZER_CARD_MIN_PX, gap = PDF_ORGANIZER_GRID_GAP_PX): number {
+  if (widthPx <= 0) return 1;
+  return Math.max(1, Math.floor((widthPx + gap) / (cardMin + gap)));
+}
+
 /** Initial list: every source page once, unrotated. */
 export function initialPages(count: number): OrganizerPage[] {
   return Array.from({ length: count }, (_, source) => ({ source, rotate: 0 }));

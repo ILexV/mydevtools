@@ -2,7 +2,10 @@
  * PDF Organizer client controller. One PDF (pick or drop) → page sizes from the
  * pdf worker (`pdfPageInfo`) and a card per page; thumbnails are drawn lazily
  * by pdf.js as cards scroll into view (`pdf-thumbnails.ts`; on failure the
- * cards keep numbered placeholders and a note says so). Pages can be selected
+ * cards keep numbered placeholders and a note says so). At 400 pages and above
+ * only the visible window of cards is mounted (`virtualPageWindow`); rotate,
+ * delete, ranges and the toolbar still edit the whole document. A file past
+ * the whole-file cap is refused before the bytes are read. Pages can be selected
  * (checkbox or thumbnail click), rotated, deleted, moved by buttons or drag and
  * drop, and reset. Save builds one PDF, or splits every N pages / by ranges of
  * edited positions, via `organizePdf` (one worker job, Cancel terminates it);
@@ -15,6 +18,8 @@ import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol
 import { bindDropzone, engineLost, revealOutput, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible } from "@/scripts/tool-ui";
 import { formatBytes, formatString } from "@/lib/format";
 import { readBlobBytes } from "@/scripts/blob-chunks";
+import { attachResultOpenWith } from "@/scripts/result-open-with";
+import { oversizedFileMessage } from "@/scripts/whole-file-message";
 import { paintByteJob } from "@/tools/byte-job-progress";
 import { classifyPdfError, isPdfFile } from "@/tools/pdf-files";
 import { appendMeta, buildFileRow, downloadLink, iconButton, PDF_ICONS } from "@/tools/pdf-file-ui";
@@ -25,12 +30,17 @@ import {
   displayRotation,
   initialPages,
   isUnchanged,
+  organizerColumns,
   outputNames,
   paperName,
   parseRanges,
+  PDF_ORGANIZER_GRID_GAP_PX,
+  PDF_ORGANIZER_VIRTUAL_FROM,
   rotatePage,
+  virtualPageWindow,
   type OrganizerPage,
 } from "@/tools/pdf-organizer";
+import { PDF_WHOLE_FILE_MAX_BYTES } from "@/tools/whole-file-limits";
 import { storedZip } from "@/tools/archive-format";
 import { openThumbnails, type ThumbnailSource } from "@/tools/pdf-thumbnails";
 
@@ -89,6 +99,7 @@ interface ResultFile {
   name: string;
   bytes: Uint8Array;
   url: string;
+  blob: Blob;
 }
 
 function readStrings(): Strings | null {
@@ -116,6 +127,8 @@ function init() {
   const pagesPanel = $<HTMLElement>("[data-pdfo-pages]");
   const metaEl = $<HTMLElement>("[data-pdfo-meta]");
   const grid = $<HTMLOListElement>("[data-pdfo-grid]");
+  const scrollHost = $<HTMLElement>("[data-pdfo-scroll]");
+  const virtualNote = $<HTMLElement>("[data-pdfo-virtual-note]");
   const thumbsNote = $<HTMLElement>("[data-pdfo-thumbs-note]");
   const selectAllBtn = $<HTMLButtonElement>("[data-pdfo-select-all]");
   const selectNoneBtn = $<HTMLButtonElement>("[data-pdfo-select-none]");
@@ -162,16 +175,51 @@ function init() {
   let results: ResultFile[] = [];
   let dragSource: number | null = null;
 
-  const observer =
-    "IntersectionObserver" in window
-      ? new IntersectionObserver((entries) => {
-          for (const entry of entries) {
-            if (!entry.isIntersecting) continue;
-            const source = Number((entry.target as HTMLElement).dataset.source);
-            requestThumb(source);
-          }
-        }, { rootMargin: "300px" })
-      : null;
+  let observer: IntersectionObserver | null = null;
+  let observerRoot: Element | null = null;
+  let rowHeight = 240;
+  let measuredOnce = false;
+  let paintFrame = 0;
+
+  /** IntersectionObserver rooted at the scroll frame while the grid is virtual, otherwise the viewport. */
+  function thumbObserver(root: Element | null): IntersectionObserver | null {
+    if (observer && observerRoot === root) return observer;
+    observer?.disconnect();
+    observer = null;
+    observerRoot = root;
+    if (!("IntersectionObserver" in window)) return null;
+    observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        requestThumb(Number((entry.target as HTMLElement).dataset.source));
+      }
+    }, { root: root ?? undefined, rootMargin: "300px" });
+    return observer;
+  }
+
+  function virtualNow(): boolean {
+    return pages.length >= PDF_ORGANIZER_VIRTUAL_FROM;
+  }
+
+  scrollHost?.addEventListener("scroll", () => {
+    if (!virtualNow() || paintFrame) return;
+    paintFrame = requestAnimationFrame(() => {
+      paintFrame = 0;
+      render();
+    });
+  }, { passive: true });
+
+  if (scrollHost && "ResizeObserver" in window) {
+    let lastWidth = 0;
+    new ResizeObserver(() => {
+      if (!virtualNow()) return;
+      const width = scrollHost.clientWidth;
+      if (width === lastWidth) return;
+      lastWidth = width;
+      measuredOnce = false;
+      render();
+    }).observe(scrollHost);
+  }
 
   function showError(message: string) {
     if (!errorBox) return;
@@ -285,37 +333,67 @@ function init() {
     return !isUnchanged(pages, info.length, [pages.map((_, i) => i)]);
   }
 
-  /** Re-order card nodes (canvases survive) and refresh labels, buttons and toolbar. */
-  function render(focus?: { source: number; act: string }) {
-    // Re-attach nodes only when the order changed: detaching hundreds of cards on every rotate or select is slow.
-    const nodes = grid!.children;
-    if (nodes.length !== pages.length || pages.some((p, i) => nodes[i] !== cards.get(p.source)!.li)) {
-      grid!.replaceChildren(...pages.map((p) => cards.get(p.source)!.li));
+  function cardFor(source: number): Card {
+    let card = cards.get(source);
+    if (!card) {
+      card = buildCard(source);
+      cards.set(source, card);
     }
-    pages.forEach((page, pos) => {
-      const card = cards.get(page.source)!;
-      const label = formatString(strings.pageLabel, pos + 1);
-      card.title.textContent = label;
-      card.from.textContent = page.source !== pos ? formatString(strings.fromSource, page.source + 1) : "";
-      card.meta.textContent = sizeText(info[page.source], page);
-      card.check.checked = selected.has(page.source);
-      card.check.setAttribute("aria-label", label);
-      card.li.classList.toggle("is-selected", selected.has(page.source));
-      const name = (text: string) => `${text}: ${label}`;
-      const set = (btn: HTMLButtonElement, text: string, disabled = false) => {
-        btn.title = name(text);
-        btn.setAttribute("aria-label", name(text));
-        btn.disabled = busy || disabled;
-      };
-      set(card.buttons.earlier, strings.moveEarlier, pos === 0);
-      set(card.buttons.later, strings.moveLater, pos === pages.length - 1);
-      set(card.buttons.left, strings.rotateLeft);
-      set(card.buttons.right, strings.rotateRight);
-      set(card.buttons.delete, strings.deletePage);
-      card.check.disabled = busy;
-      card.li.draggable = !busy;
-      applyRotation(card, page);
-    });
+    return card;
+  }
+
+  /** Drop cards whose pages were deleted or scrolled out of the virtual window. */
+  function retainCards(keep: ReadonlySet<number>) {
+    for (const [source, card] of cards) {
+      if (keep.has(source)) continue;
+      observer?.unobserve(card.li);
+      card.li.remove();
+      cards.delete(source);
+    }
+  }
+
+  function clearCardLayout(card: Card) {
+    card.li.style.position = "";
+    card.li.style.left = "";
+    card.li.style.top = "";
+    card.li.style.width = "";
+  }
+
+  function fillCard(page: OrganizerPage, pos: number) {
+    const card = cards.get(page.source)!;
+    const label = formatString(strings.pageLabel, pos + 1);
+    card.title.textContent = label;
+    card.from.textContent = page.source !== pos ? formatString(strings.fromSource, page.source + 1) : "";
+    card.meta.textContent = sizeText(info[page.source], page);
+    card.check.checked = selected.has(page.source);
+    card.check.setAttribute("aria-label", label);
+    card.li.classList.toggle("is-selected", selected.has(page.source));
+    const name = (text: string) => `${text}: ${label}`;
+    const set = (btn: HTMLButtonElement, text: string, disabled = false) => {
+      btn.title = name(text);
+      btn.setAttribute("aria-label", name(text));
+      btn.disabled = busy || disabled;
+    };
+    set(card.buttons.earlier, strings.moveEarlier, pos === 0);
+    set(card.buttons.later, strings.moveLater, pos === pages.length - 1);
+    set(card.buttons.left, strings.rotateLeft);
+    set(card.buttons.right, strings.rotateRight);
+    set(card.buttons.delete, strings.deletePage);
+    card.check.disabled = busy;
+    card.li.draggable = !busy;
+    applyRotation(card, page);
+  }
+
+  function watchMounted(root: Element | null) {
+    const io = thumbObserver(root);
+    if (io) {
+      for (const card of cards.values()) io.observe(card.li);
+    } else {
+      for (const source of cards.keys()) requestThumb(source);
+    }
+  }
+
+  function finishRender(focus?: { source: number; act: string }) {
     if (metaEl) metaEl.textContent = formatString(strings.pagesMeta, pages.length, info.length);
     const count = selected.size;
     if (selectedEl) selectedEl.textContent = count ? formatString(strings.selectedCount, count) : "";
@@ -325,15 +403,98 @@ function init() {
     if (deleteSelectedBtn) deleteSelectedBtn.disabled = busy || count === 0;
     if (resetBtn) resetBtn.disabled = busy || !isEdited();
     runBtn!.disabled = busy;
-    if (focus) {
-      const card = cards.get(focus.source);
-      let target: HTMLElement | undefined = card?.buttons[focus.act as keyof Card["buttons"]];
-      if (!card || !card.li.isConnected) {
-        target = grid!.querySelector<HTMLElement>(".pdfo-card .ds-check") ?? selectAllBtn ?? undefined;
-      } else if (target && (target as HTMLButtonElement).disabled) target = card.check;
-      // focus() forces a layout of the whole grid: skip it when focus is already there (rotate, select).
-      if (target && document.activeElement !== target) target.focus();
+    if (!focus) return;
+    const card = cards.get(focus.source);
+    let target: HTMLElement | undefined = card?.buttons[focus.act as keyof Card["buttons"]];
+    if (!card || !card.li.isConnected) {
+      target = grid!.querySelector<HTMLElement>(".pdfo-card .ds-check") ?? selectAllBtn ?? undefined;
+    } else if (target && (target as HTMLButtonElement).disabled) target = card.check;
+    // focus() forces a layout of the whole grid: skip it when focus is already there (rotate, select).
+    if (target && document.activeElement !== target) target.focus();
+  }
+
+  /** Every page gets a card. Used below the virtual threshold, including after deletes shrink a long PDF. */
+  function paintAll(focus?: { source: number; act: string }) {
+    scrollHost?.classList.remove("is-virtual");
+    grid!.classList.remove("is-virtual");
+    grid!.style.position = "";
+    grid!.style.height = "";
+    if (virtualNote) virtualNote.hidden = true;
+    const live = new Set(pages.map((page) => page.source));
+    for (const page of pages) cardFor(page.source);
+    retainCards(live);
+    for (const card of cards.values()) clearCardLayout(card);
+    const nodes = grid!.children;
+    if (nodes.length !== pages.length || pages.some((page, index) => nodes[index] !== cards.get(page.source)!.li)) {
+      grid!.replaceChildren(...pages.map((page) => cards.get(page.source)!.li));
     }
+    pages.forEach((page, pos) => fillCard(page, pos));
+    watchMounted(null);
+    finishRender(focus);
+  }
+
+  /**
+   * Mount only the cards in the scroll window. Positions are absolute because
+   * a partial CSS grid would pack the window at the start of the list.
+   */
+  function paintVirtual(focus?: { source: number; act: string }) {
+    const host = scrollHost;
+    if (!host) {
+      paintAll(focus);
+      return;
+    }
+    host.classList.add("is-virtual");
+    grid!.classList.add("is-virtual");
+    if (virtualNote) virtualNote.hidden = false;
+    const width = host.clientWidth;
+    const cols = organizerColumns(width);
+    if (focus) {
+      const pos = pages.findIndex((page) => page.source === focus.source);
+      if (pos >= 0) {
+        const top = Math.floor(pos / cols) * rowHeight;
+        const view = host.clientHeight || 480;
+        if (top < host.scrollTop || top + rowHeight > host.scrollTop + view) host.scrollTop = top;
+      }
+    }
+    const range = virtualPageWindow(pages.length, cols, host.scrollTop, host.clientHeight || 480, rowHeight);
+    const visible = pages.slice(range.start, range.end);
+    retainCards(new Set(visible.map((page) => page.source)));
+    const gap = PDF_ORGANIZER_GRID_GAP_PX;
+    const colWidth = cols <= 1 ? width : (width - gap * (cols - 1)) / cols;
+    grid!.style.position = "relative";
+    grid!.style.height = `${range.rows * rowHeight}px`;
+    for (let i = 0; i < visible.length; i++) {
+      const page = visible[i]!;
+      const pos = range.start + i;
+      const card = cardFor(page.source);
+      const col = pos % cols;
+      card.li.style.position = "absolute";
+      card.li.style.width = `${colWidth}px`;
+      card.li.style.left = `${col * (colWidth + gap)}px`;
+      card.li.style.top = `${Math.floor(pos / cols) * rowHeight}px`;
+      fillCard(page, pos);
+      if (!card.li.isConnected) grid!.append(card.li);
+    }
+    watchMounted(host);
+    if (!measuredOnce) {
+      const sample = visible[0] ? cards.get(visible[0].source) : undefined;
+      if (sample && sample.li.offsetHeight > 0) {
+        const next = sample.li.offsetHeight + gap;
+        measuredOnce = true;
+        if (Math.abs(next - rowHeight) > 4) {
+          rowHeight = next;
+          paintVirtual(focus);
+          return;
+        }
+      }
+    }
+    finishRender(focus);
+  }
+
+  /** Re-order card nodes (canvases survive) and refresh labels, buttons and toolbar. */
+  function render(focus?: { source: number; act: string }) {
+    if (virtualNow()) paintVirtual(focus);
+    else paintAll(focus);
   }
 
   /** Any page edit invalidates the previous result. */
@@ -369,6 +530,15 @@ function init() {
     thumbs?.destroy();
     thumbs = null;
     observer?.disconnect();
+    observer = null;
+    observerRoot = null;
+    measuredOnce = false;
+    rowHeight = 240;
+    scrollHost?.classList.remove("is-virtual");
+    grid!.classList.remove("is-virtual");
+    grid!.style.position = "";
+    grid!.style.height = "";
+    if (virtualNote) virtualNote.hidden = true;
     cards.clear();
     grid!.replaceChildren();
     selected.clear();
@@ -396,6 +566,11 @@ function init() {
     clearMessages();
     if (!isPdfFile(picked)) {
       showError(strings.errorNotPdf);
+      return;
+    }
+    const tooBig = oversizedFileMessage(picked.size, PDF_WHOLE_FILE_MAX_BYTES);
+    if (tooBig) {
+      showError(tooBig);
       return;
     }
     resetState();
@@ -446,7 +621,6 @@ function init() {
       bytes = data;
       info = pageInfo;
       pages = initialPages(pageInfo.length);
-      for (let i = 0; i < pageInfo.length; i++) cards.set(i, buildCard(i));
       setDropzoneHasFile(zone!, true);
       pagesPanel!.hidden = false;
       outputPanel!.hidden = false;
@@ -568,17 +742,18 @@ function init() {
     try {
       const outputs = await organizePdf(bytes, buildPlans(pages, groups), ctrl.signal, split.onModuleReady);
       const names = outputNames(file.name, groups);
-      results = outputs.map((out, i) => ({
-        name: names[i],
-        bytes: out,
-        url: URL.createObjectURL(new Blob([out.slice()], { type: "application/pdf" })),
-      }));
+      results = outputs.map((out, i) => {
+        const blob = new Blob([out.slice()], { type: "application/pdf" });
+        return { name: names[i], bytes: out, url: URL.createObjectURL(blob), blob };
+      });
       resultList!.replaceChildren(
         ...results.map((r, i) => {
           const { li, meta, actions } = buildFileRow(r.name, i);
           appendMeta(meta, formatString(strings.resultPages, groups[i].length));
           appendMeta(meta, formatBytes(r.bytes.length, 2));
           actions.append(downloadLink(r.url, r.name, `${strings.download}: ${r.name}`));
+          const blob = r.blob;
+          attachResultOpenWith(actions, r.name, "application/pdf", () => blob);
           return li;
         }),
       );

@@ -8,6 +8,7 @@
  */
 import { t } from "@/i18n/messages";
 import type { LocaleCode } from "@/registry/locales";
+import FileDrop from "@/components/tool/FileDrop.astro";
 import StatusMessage from "@/components/tool/StatusMessage.astro";
 import ToolPanel from "@/components/tool/ToolPanel.astro";
 import OutputPanel from "@/components/tool/OutputPanel.astro";
@@ -102,6 +103,15 @@ const stringsJson = JSON.stringify({
           <span>{s.syncScroll}</span>
         </label>
       </div>
+      <FileDrop
+        compact
+        title={t(lang, "common", "Common_FileDropTitle")}
+        sub={t(lang, "common", "Common_FileDropSubtitle")}
+        buttonLabel={t(lang, "common", "Common_FileChooseButton")}
+        accept=".md,.markdown,text/markdown"
+        data-md-drop
+        inputProps={{ "data-md-file": true }}
+      />
       <div class="ds-editor is-empty md-editor" data-md-input-host>
         <textarea
           id="md-preview-input"

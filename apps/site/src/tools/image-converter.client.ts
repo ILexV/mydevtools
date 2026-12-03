@@ -19,9 +19,12 @@ import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol
 import { bindDropzone, engineLost, revealOutput, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible } from "@/scripts/tool-ui";
 import { formatBytes } from "@/lib/format";
 import { readBlobBytes } from "@/scripts/blob-chunks";
+import { attachResultOpenWith } from "@/scripts/result-open-with";
+import { oversizedFileMessage } from "@/scripts/whole-file-message";
 import { startWallClockJob } from "@/lib/job-status";
 import { bindImageCompare } from "@/scripts/image-compare";
 import { convertedName, isDecodableImage, isImageDecodeError, isImageFile, mimeFor } from "@/tools/image-tools";
+import { IMAGE_WHOLE_FILE_MAX_BYTES } from "@/tools/whole-file-limits";
 import { showImageError } from "@/tools/image-error-ui";
 
 interface Strings {
@@ -170,6 +173,12 @@ function init() {
       showError(isImageFile(file) ? strings!.errorUnsupported : strings!.errorNotImage);
       return;
     }
+    const tooBig = oversizedFileMessage(file.size, IMAGE_WHOLE_FILE_MAX_BYTES);
+    if (tooBig) {
+      clearSelection();
+      showError(tooBig);
+      return;
+    }
     currentFile = file;
     selectedEl!.hidden = false;
     setDropzoneHasFile(zone!, true);
@@ -193,6 +202,11 @@ function init() {
   async function handleConvert() {
     if (!currentFile || job) return;
     const file = currentFile;
+    const tooBig = oversizedFileMessage(file.size, IMAGE_WHOLE_FILE_MAX_BYTES);
+    if (tooBig) {
+      showError(tooBig);
+      return;
+    }
     const targetFormat = formatSel!.value;
     // The slider is only shown for jpeg/webp; a value left below 90 from an
     // earlier jpeg run must not silently palette-quantize "PNG (Lossless)".
@@ -225,6 +239,8 @@ function init() {
       if (outputSizeEl) outputSizeEl.textContent = formatBytes(blob.size, 2);
       if (webpNote) webpNote.hidden = !(targetFormat === "webp" && !webpLossy && quality < 100);
       resultName = convertedName(file.name, targetFormat);
+      const host = downloadBtn?.parentElement;
+      if (host) attachResultOpenWith(host, resultName, blob.type, () => blob);
       // Decode before revealing; a result the browser can't display (TIFF,
       // TGA) keeps the comparison hidden, an undisplayable source shows result only.
       await compare.show(previewUrl ? { url: previewUrl, size: file.size } : null, { url: resultUrl, size: blob.size });

@@ -88,5 +88,5 @@
   "Common_WholeFileTooLarge": "Diese Datei ist {0} groß. Dieses Werkzeug hält die Datei vollständig im Speicher und stoppt bei {1}.",
   "Common_TextFileTooLarge": "Diese Textdatei ist größer als {0}. Öffnen Sie sie im Log-Analysator oder im Vergleich großer Dateien.",
   "Common_VirtualPages": "Gezeichnet werden nur die Seiten im Blick. Drehen, Löschen, Bereiche und die Leiste gelten für das ganze Dokument.",
-  "Common_OpenWith": "Öffnen mit"
+  "Common_OpenWith": "Datei öffnen mit"
 }

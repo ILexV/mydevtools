@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { acceptsFile, deliveryPlan } from "../src/desktop/file-delivery.ts";
 import { fileExtension, manifestAccept, toolsForFiles } from "../src/desktop/file-routes.ts";
-import { linkDelivery, parseFrameMessage } from "../src/desktop/frame-bridge.ts";
+import { linkDelivery, parseFrameMessage, parseOpenWithMessage, resultHandoffKind } from "../src/desktop/frame-bridge.ts";
 import { addLink, dropWindows, incoming, linkProblem, outgoing, type WindowLink } from "../src/desktop/links.ts";
 import { defaultPrefs, parsePrefs, serializePrefs } from "../src/desktop/persistence.ts";
 import { BUILTIN_WORKSPACES, scenarioWindows } from "../src/desktop/workspaces.ts";
@@ -86,6 +86,13 @@ test("files are routed to matching tools first, then to any-file tools", () => {
     assert.equal(opened.includes("archive-explorer"), false, name);
     assert.equal(opened[0], "hash-calculator", name);
   }
+  assert.equal(toolsForFiles([{ name: "data.bin.gz", type: "application/gzip" }], slugs)[0], "archive-explorer");
+  assert.equal(toolsForFiles([{ name: "data.bin.zst", type: "application/zstd" }], slugs)[0], "archive-explorer");
+  assert.equal(toolsForFiles([{ name: "data.bin.br", type: "application/x-brotli" }], slugs)[0], "archive-explorer");
+  const csv = toolsForFiles([{ name: "export.csv", type: "text/csv" }], slugs);
+  assert.equal(csv[0], "csv-explorer");
+  assert.equal(csv.includes("data-format-converter"), true);
+  assert.equal(csv.includes("local-data-playground"), true);
   for (const route of Object.values(manifestAccept())) for (const ext of route) assert.match(ext, /^\.[a-z0-9]+$/);
 });
 
@@ -167,4 +174,20 @@ test("starter card dismissal persists and hidden widgets stay hidden once known"
   const reloaded = parsePrefs(serializePrefs(prefs), slugs, new Set(["encoding"]));
   assert.equal(reloaded?.startersDismissed, true);
   assert.deepEqual(reloaded?.widgets, ["favorites"]);
+});
+
+test("a desktop window posts a saved file handle and a full page parks it", () => {
+  assert.equal(resultHandoffKind(true, true), "post-handle");
+  assert.equal(resultHandoffKind(true, false), "park-handle");
+  assert.equal(resultHandoffKind(false, true), "copy-blob");
+  assert.equal(resultHandoffKind(false, false), "copy-blob");
+  const isTool = (slug: string) => slug === "hash-calculator";
+  const file = new File(["abc"], "rows.csv", { type: "text/csv" });
+  assert.deepEqual(
+    parseOpenWithMessage({ type: "mdt:open-with-files", slug: "hash-calculator", files: [file] }, isTool),
+    { type: "files", slug: "hash-calculator", files: [file] },
+  );
+  assert.equal(parseOpenWithMessage({ type: "mdt:open-with-handles", slug: "hash-calculator", handles: [{ name: "rows.csv" }] }, isTool), null);
+  assert.equal(parseOpenWithMessage({ type: "mdt:open-with-files", slug: "missing", files: [file] }, isTool), null);
+  assert.equal(parseOpenWithMessage({ type: "mdt:open-with-files", slug: "hash-calculator", files: [] }, isTool), null);
 });

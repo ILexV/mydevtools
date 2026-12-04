@@ -70,6 +70,8 @@ export const FILE_ROUTES: readonly FileRoute[] = [
     mimeTypes: ["application/zip", "application/x-tar", "application/gzip", "application/zstd"],
     slugs: ["archive-explorer", "compression-benchmark"],
   },
+  // Brotli has no magic number; the archive explorer trusts the .br name. A benchmark save uses this route.
+  { extensions: [".br"], mimeTypes: ["application/x-brotli"], slugs: ["archive-explorer", "compression-benchmark"] },
   { extensions: [".pub", ".pem", ".key"], mimeTypes: ["application/x-pem-file"], slugs: ["openssh-keys"] },
   { extensions: [".aead"], mimeTypes: ["application/x-mdt-aead"], slugs: ["aead-file"] },
 ];

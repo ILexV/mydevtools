@@ -3,6 +3,7 @@ import { createExplorerTable, type ExplorerTable } from "@/scripts/explorer-tabl
 import { formatString, progressPercent } from "@/lib/format";
 import { formatByteJob, formatCountJob } from "@/lib/job-status";
 import { classifyWorkerError } from "@/scripts/wasm/worker-protocol";
+import { clearResultOpenWith, offerSavedFile } from "@/scripts/result-open-with";
 import { saveStreamedFile } from "@/scripts/stream-save";
 import { DATA_FORMAT_EXPORT_FALLBACK_BYTES } from "@/tools/data-limits";
 import type { DataEncoding, DataFormat, EngineProgress, LocalDataEngine, TableInfo } from "@/tools/data-engine";
@@ -241,8 +242,11 @@ async function initConverter(): Promise<void> {
     const api = engine;
     const format = value("output-format") as DataFormat;
     const mimeType = format === "parquet" ? "application/vnd.apache.parquet" : format === "csv" ? "text/csv" : format === "jsonl" ? "application/x-ndjson" : "application/json";
-    await saveStreamedFile({
-      suggestedName: `${file.name.replace(/\.[^.]+$/u, "")}-converted.${format}`,
+    const suggestedName = `${file.name.replace(/\.[^.]+$/u, "")}-converted.${format}`;
+    const saveHost = get<HTMLButtonElement>("download").closest<HTMLElement>(".ds-action-row");
+    clearResultOpenWith(saveHost);
+    const saved = await saveStreamedFile({
+      suggestedName,
       mimeType,
       extensions: [`.${format}`],
       fallbackMaxBytes: DATA_FORMAT_EXPORT_FALLBACK_BYTES,
@@ -251,6 +255,7 @@ async function initConverter(): Promise<void> {
       const query = await api.query(await projection(), {}, signal);
       return api.exportResult(query.id, { format, delimiter: value("output-delimiter") as Delimiter, header: checked("output-header"), sink }, signal, updateProgress);
     });
+    offerSavedFile(saveHost, suggestedName, mimeType, saved);
     show(strings.Saved);
   }));
 

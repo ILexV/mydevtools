@@ -6,6 +6,7 @@
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { createExplorerTable, type ExplorerTable } from "@/scripts/explorer-table";
 import { bindDropzone, setDropzoneHasFile, syncEmptyState } from "@/scripts/tool-ui";
+import { clearResultOpenWith, offerSavedFile } from "@/scripts/result-open-with";
 import { saveWorkerStreamedFile, StreamSaveError } from "@/scripts/stream-save";
 import { localizeResourceError, localizeResourceLimit } from "@/scripts/wasm/worker-protocol";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
@@ -497,16 +498,21 @@ function init(): void {
     const text = result.mode === "text";
     const sessionId = result.sessionId;
     const stem = (name: string) => name.replace(/\.[^.]+$/u, "") || "file";
+    const suggestedName = `${stem(fileA?.name ?? "a")}-vs-${stem(fileB?.name ?? "b")}.${text ? "diff" : "csv"}`;
+    const mimeType = text ? "text/x-diff;charset=utf-8" : "text/csv;charset=utf-8";
+    const saveHost = downloadButton?.closest<HTMLElement>(".ds-action-row") ?? null;
+    clearResultOpenWith(saveHost);
     setBusy(true, strings.StatusExporting);
     try {
-      await saveWorkerStreamedFile({
-        suggestedName: `${stem(fileA?.name ?? "a")}-vs-${stem(fileB?.name ?? "b")}.${text ? "diff" : "csv"}`,
-        mimeType: text ? "text/x-diff;charset=utf-8" : "text/csv;charset=utf-8",
+      const saved = await saveWorkerStreamedFile({
+        suggestedName,
+        mimeType,
         extensions: [text ? "diff" : "csv"],
         fallbackMaxBytes: FILE_DIFF_EXPORT_FALLBACK_BYTES,
         signal: controller.signal,
       }, (stream, workerSignal) => api.exportReport(sessionId, stream, workerSignal, (info) => updateProgress(info, true)));
       if (token !== generation) return;
+      offerSavedFile(saveHost, suggestedName, mimeType, saved);
       activeAbort = null;
       setBusy(false);
       showStatus(strings.StatusExported);

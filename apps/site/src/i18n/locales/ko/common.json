@@ -88,5 +88,5 @@
   "Common_WholeFileTooLarge": "이 파일은 {0}입니다. 이 도구는 파일 전체를 메모리에 두므로 {1}에서 멈춥니다.",
   "Common_TextFileTooLarge": "이 텍스트 파일은 {0}보다 큽니다. 로그 분석기나 대용량 파일 비교에서 여세요.",
   "Common_VirtualPages": "보이는 페이지만 그립니다. 회전, 삭제, 범위, 도구 모음은 문서 전체에 적용됩니다.",
-  "Common_OpenWith": "다음으로 열기"
+  "Common_OpenWith": "파일을 다음으로 열기"
 }

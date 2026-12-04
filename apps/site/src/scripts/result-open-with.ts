@@ -5,6 +5,7 @@
  * The file is not written to localStorage.
  */
 
+import { resultHandoffKind } from "@/desktop/frame-bridge";
 import { openWithVisibleCount, toolsForFiles } from "@/desktop/file-routes";
 import { TOOLS } from "@/registry/tools";
 import { HANDOFF_MAX_BLOB_BYTES, handoffBlobTooLarge, parkHandoff } from "@/scripts/file-handoff";
@@ -105,6 +106,37 @@ export function attachResultOpenWith(
   sources.set(details, { name, type, getBlob, getHandle });
 }
 
+/**
+ * Drops a previous file offer so a failed or canceled streamed save does not
+ * keep the old file. The file itself is not deleted and is not stored.
+ */
+export function clearResultOpenWith(host: HTMLElement | null): void {
+  host?.querySelector("[data-result-open-with]")?.remove();
+}
+
+/**
+ * Offers a streamed export in other tools. A file-picker handle is handed off
+ * as a handle; the in-memory download keeps its blob. Nothing is written to
+ * localStorage. Call after the save succeeds.
+ */
+export function offerSavedFile(
+  host: HTMLElement | null,
+  name: string,
+  type: string,
+  saved: { handle?: FileSystemFileHandle | null; blob?: Blob | null },
+): void {
+  if (!host) return;
+  if (saved.handle) {
+    const handle = saved.handle;
+    attachResultOpenWith(host, name, type, () => new Blob([], { type }), () => handle);
+    return;
+  }
+  if (saved.blob) {
+    const blob = saved.blob;
+    attachResultOpenWith(host, name, type, () => blob);
+  }
+}
+
 /** Opens the result menu on the side that has room and keeps it inside the viewport. */
 function placeResultMenu(host: HTMLDetailsElement, menu: HTMLElement): void {
   host.classList.remove("is-above");
@@ -147,11 +179,25 @@ function goToTool(slug: string, key: string): void {
   location.assign(`${url.pathname}${url.search}`);
 }
 
-/** Hands the result to another tool. A saved file handle is parked as-is; bytes are copied only under the hand-off cap. */
+/**
+ * Hands the result to another tool. A full page parks a saved file handle.
+ * A desktop window posts that handle to the shell, which reads it later, so
+ * the 64 MiB IndexedDB copy is skipped. Bytes are copied only when there is
+ * no handle, and only under the hand-off cap.
+ */
 async function openResultIn(slug: string, source: ResultSource, menu: HTMLElement): Promise<void> {
   const embedded = window.parent !== window && new URLSearchParams(location.search).get("embed") === "1";
   const handle = source.getHandle?.() ?? null;
-  if (handle && !embedded) {
+  const kind = resultHandoffKind(Boolean(handle), embedded);
+  if (kind === "post-handle" && handle) {
+    try {
+      window.parent.postMessage({ type: "mdt:open-with-handles", slug, handles: [handle] }, location.origin);
+      return;
+    } catch {
+      // A browser that cannot clone the handle falls through to the byte copy, still under the cap.
+    }
+  }
+  if (kind === "park-handle" && handle) {
     const key = await parkHandoff({ handles: [handle] });
     goToTool(slug, key);
     return;

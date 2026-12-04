@@ -6,6 +6,7 @@
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { createExplorerTable, type ExplorerTable } from "@/scripts/explorer-table";
 import { bindDropzone, setDropzoneHasFile, syncEmptyState } from "@/scripts/tool-ui";
+import { clearResultOpenWith, offerSavedFile } from "@/scripts/result-open-with";
 import { saveWorkerStreamedFile, StreamSaveError } from "@/scripts/stream-save";
 import { localizeResourceError, localizeResourceLimit } from "@/scripts/wasm/worker-protocol";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
@@ -731,10 +732,14 @@ function init(): void {
     const format = exportFormat.value === "jsonl" ? "jsonl" : "csv";
     const stem = summary.fileName.replace(/\.[^.]+$/u, "") || "parquet";
     const sessionId = summary.sessionId;
+    const suggestedName = `${stem}${source === "groups" ? "-groups" : viewRows !== summary.rows ? "-filtered" : ""}.${format}`;
+    const mimeType = format === "csv" ? "text/csv;charset=utf-8" : "application/x-ndjson;charset=utf-8";
+    const saveHost = downloadButton?.closest<HTMLElement>(".ds-action-row") ?? null;
+    clearResultOpenWith(saveHost);
     try {
-      await saveWorkerStreamedFile({
-        suggestedName: `${stem}${source === "groups" ? "-groups" : viewRows !== summary.rows ? "-filtered" : ""}.${format}`,
-        mimeType: format === "csv" ? "text/csv;charset=utf-8" : "application/x-ndjson;charset=utf-8",
+      const saved = await saveWorkerStreamedFile({
+        suggestedName,
+        mimeType,
         extensions: [format],
         fallbackMaxBytes: PARQUET_MAX_EXPORT_BYTES,
         signal: controller.signal,
@@ -747,6 +752,7 @@ function init(): void {
         bom: format === "csv" && exportBom.checked,
       }, stream, workerSignal, updateProgress));
       if (token !== generation || !summary) return;
+      offerSavedFile(saveHost, suggestedName, mimeType, saved);
       activeAbort = null;
       setBusy(false);
       showStatus(strings.StatusExported);

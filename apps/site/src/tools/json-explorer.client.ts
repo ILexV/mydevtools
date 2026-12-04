@@ -1,5 +1,6 @@
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { createExplorerTable, type ExplorerColumn } from "@/scripts/explorer-table";
+import { clearResultOpenWith, offerSavedFile } from "@/scripts/result-open-with";
 import { saveStreamedFile, StreamSaveError } from "@/scripts/stream-save";
 import { localizeResourceError, localizeResourceLimit } from "@/scripts/wasm/worker-protocol";
 import { bindDropzone, setDropzoneHasFile, syncEmptyState } from "@/scripts/tool-ui";
@@ -475,10 +476,14 @@ function init(): void {
     let exportedRows = 0;
     let streamedBytes = 0;
     let cursor: JsonExportCursor | null = null;
+    const suggestedName = `json-explorer-filtered.${kind}`;
+    const mimeType = kind === "csv" ? "text/csv;charset=utf-8" : "application/x-ndjson;charset=utf-8";
+    const saveHost = (exportJsonl ?? exportCsv)?.closest<HTMLElement>(".ds-action-row") ?? null;
+    clearResultOpenWith(saveHost);
     try {
       const saved = await saveStreamedFile({
-        suggestedName: `json-explorer-filtered.${kind}`,
-        mimeType: kind === "csv" ? "text/csv;charset=utf-8" : "application/x-ndjson;charset=utf-8",
+        suggestedName,
+        mimeType,
         extensions: [kind],
         fallbackMaxBytes: JSON_EXPLORER_LIMITS.exportBytes,
       }, async (sink) => {
@@ -497,6 +502,8 @@ function init(): void {
           }));
         } while (cursor);
       });
+      if (runGeneration !== generation) return;
+      offerSavedFile(saveHost, suggestedName, mimeType, saved);
       showStatus(formatTemplate(strings.statusExported, {
         rows: new Intl.NumberFormat().format(exportedRows),
         size: humanBytes(saved.bytesWritten),

@@ -27,7 +27,7 @@ import { desktopReducer } from "./reducer.ts";
 import { deskUndoOverflow } from "./shortcut-history.ts";
 import { arrangeShortcuts, cellSize, moveShortcut, packedPositions, stripColumns } from "./shortcuts.ts";
 import { cycleWindow, isEditableTarget, isMacPlatform, shellCommand, type ShellCommand } from "./shell-keys.ts";
-import { linkDelivery, parseFrameMessage, transferDelivery, type FrameMessage, type TransferDelivery } from "./frame-bridge.ts";
+import { linkDelivery, parseFrameMessage, parseOpenWithMessage, transferDelivery, type FrameMessage, type OpenWithMessage, type TransferDelivery } from "./frame-bridge.ts";
 import { deliverFiles } from "./file-delivery.ts";
 import { openWithVisibleCount, toolsForFiles } from "./file-routes.ts";
 import { takeLaunchFiles } from "./launch-store.ts";
@@ -347,14 +347,30 @@ export function bootDesktop(): void {
     void openLaunchedFiles();
   });
 
-  /** A result's "Open with" from an embedded tool. Files are cloned for this message only and are not stored. */
-  function openWithFilesFrom(data: unknown): { slug: string; files: File[] } | null {
-    if (!data || typeof data !== "object") return null;
-    const record = data as { type?: unknown; slug?: unknown; files?: unknown };
-    if (record.type !== "mdt:open-with-files" || typeof record.slug !== "string" || !Array.isArray(record.files)) return null;
-    const files = record.files.filter((file): file is File => file instanceof File);
-    if (!tools.has(record.slug) || files.length === 0) return null;
-    return { slug: record.slug, files };
+  /** A result's "Open with" from an embedded tool. A saved handle is read here; the bytes are not copied into IndexedDB. */
+  function acceptOpenWith(message: OpenWithMessage): void {
+    if (message.type === "handles") {
+      void readHandles(message.slug, message.handles);
+      return;
+    }
+    openFilesIn(message.slug, message.files);
+  }
+
+  /** Reads picker handles when a tool is chosen, then delivers those files. A revoked permission is skipped. */
+  async function readHandles(slug: string, handles: readonly FileSystemFileHandle[]): Promise<void> {
+    const files: File[] = [];
+    for (const handle of handles) {
+      try {
+        files.push(await handle.getFile());
+      } catch {
+        // The save permission can be revoked before the person picks a tool.
+      }
+    }
+    if (files.length === 0) {
+      showToast(text("FileNotAccepted"));
+      return;
+    }
+    openFilesIn(slug, files);
   }
 
   function onToolMessage(event: MessageEvent<unknown>): void {
@@ -367,9 +383,9 @@ export function bootDesktop(): void {
       onPopoutMessage(event);
       return;
     }
-    const opened = openWithFilesFrom(event.data);
+    const opened = parseOpenWithMessage(event.data, (slug) => tools.has(slug));
     if (opened) {
-      openFilesIn(opened.slug, opened.files);
+      acceptOpenWith(opened);
       return;
     }
     const message = parseFrameMessage(event.data, sourceSlug, (slug) => tools.has(slug));
@@ -434,9 +450,9 @@ export function bootDesktop(): void {
     for (const [id, popout] of popouts) {
       const source = popout.frame?.contentWindow ?? popout.win;
       if (source !== event.source) continue;
-      const opened = openWithFilesFrom(event.data);
+      const opened = parseOpenWithMessage(event.data, (slug) => tools.has(slug));
       if (opened) {
-        openFilesIn(opened.slug, opened.files);
+        acceptOpenWith(opened);
         return;
       }
       const message = parseFrameMessage(event.data, popout.slug, (slug) => tools.has(slug));

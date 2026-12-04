@@ -6,8 +6,8 @@
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { createExplorerTable, type ExplorerTable } from "@/scripts/explorer-table";
 import { bindDropzone, engineLost, forgetEngine, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible, syncEmptyState } from "@/scripts/tool-ui";
-import { attachResultOpenWith } from "@/scripts/result-open-with";
-import { saveWorkerStreamedFile, StreamSaveError, type StreamSaveResult } from "@/scripts/stream-save";
+import { clearResultOpenWith, offerSavedFile } from "@/scripts/result-open-with";
+import { saveWorkerStreamedFile, StreamSaveError } from "@/scripts/stream-save";
 import { localizeResourceError, localizeResourceLimit } from "@/scripts/wasm/worker-protocol";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
 import { ARCHIVE_EXPORT_FALLBACK_BYTES, ZIP_METHOD_NAMES } from "@/tools/archive-format";
@@ -451,24 +451,6 @@ function init(): void {
     }
   }
 
-  /**
-   * Offers the saved archive or extracted file in other tools. A picker handle
-   * is handed off as a handle; the in-memory fallback keeps its blob. Nothing
-   * is written to localStorage.
-   */
-  function offerSavedFile(host: HTMLElement | null, name: string, type: string, saved: StreamSaveResult<unknown>): void {
-    if (!host) return;
-    if (saved.handle) {
-      const handle = saved.handle;
-      attachResultOpenWith(host, name, type, () => new Blob([], { type }), () => handle);
-      return;
-    }
-    if (saved.blob) {
-      const blob = saved.blob;
-      attachResultOpenWith(host, name, type, () => blob);
-    }
-  }
-
   function renderExtractResult(result: ExtractSummary): void {
     if (!extractResult) return;
     const skipped = result.skippedUnsafe + result.skippedLinks + result.skippedEncrypted + result.skippedUnsupported + result.failed;
@@ -523,7 +505,7 @@ function init(): void {
         const suggestedName = target === "file" ? selectedName || "file" : `${stem}-selected.zip`;
         const mimeType = target === "file" ? "application/octet-stream" : "application/zip";
         const saveHost = extractZip?.closest<HTMLElement>(".ds-action-row") ?? null;
-        saveHost?.querySelector("[data-result-open-with]")?.remove();
+        clearResultOpenWith(saveHost);
         const saved = await saveWorkerStreamedFile({
           suggestedName,
           mimeType,
@@ -616,7 +598,7 @@ function init(): void {
     const suggestedName = `${stem}.${formatValue}`;
     const mimeType = formatValue === "zip" ? "application/zip" : formatValue === "tar" ? "application/x-tar" : formatValue === "tar.gz" ? "application/gzip" : "application/zstd";
     const saveHost = createButton?.closest<HTMLElement>(".ds-action-row") ?? null;
-    saveHost?.querySelector("[data-result-open-with]")?.remove();
+    clearResultOpenWith(saveHost);
     try {
       const saved = await saveWorkerStreamedFile({
         suggestedName,

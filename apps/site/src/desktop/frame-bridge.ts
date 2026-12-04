@@ -107,3 +107,38 @@ export function transferDelivery(request: Extract<FrameMessage, { type: "mdt:tra
     payload: request.payload,
   };
 }
+
+/**
+ * Where a saved file handle goes. An embedded desktop window posts the handle
+ * to the shell. A full page parks it. Without a handle the bytes are copied
+ * under the hand-off cap. The 64 MiB check applies only to that copy.
+ */
+export function resultHandoffKind(hasHandle: boolean, embedded: boolean): "post-handle" | "park-handle" | "copy-blob" {
+  if (hasHandle && embedded) return "post-handle";
+  if (hasHandle) return "park-handle";
+  return "copy-blob";
+}
+
+export type OpenWithMessage =
+  | { type: "files"; slug: string; files: File[] }
+  | { type: "handles"; slug: string; handles: FileSystemFileHandle[] };
+
+/**
+ * "Open with" from a tool window. `files` is the blob fallback. `handles` is
+ * a saved file-picker reference: the shell calls getFile() later and does not
+ * copy the bytes through IndexedDB. An unknown tool or an empty list is dropped.
+ */
+export function parseOpenWithMessage(data: unknown, isTool: (slug: string) => boolean): OpenWithMessage | null {
+  if (!data || typeof data !== "object") return null;
+  const record = data as { type?: unknown; slug?: unknown; files?: unknown; handles?: unknown };
+  if (typeof record.slug !== "string" || !isTool(record.slug)) return null;
+  if (record.type === "mdt:open-with-files" && Array.isArray(record.files)) {
+    const files = record.files.filter((file): file is File => file instanceof File);
+    return files.length > 0 ? { type: "files", slug: record.slug, files } : null;
+  }
+  if (record.type === "mdt:open-with-handles" && Array.isArray(record.handles) && typeof FileSystemFileHandle !== "undefined") {
+    const handles = record.handles.filter((handle): handle is FileSystemFileHandle => handle instanceof FileSystemFileHandle);
+    return handles.length > 0 ? { type: "handles", slug: record.slug, handles } : null;
+  }
+  return null;
+}

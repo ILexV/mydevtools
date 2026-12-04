@@ -5,6 +5,7 @@
  */
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { bindDropzone, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible, syncEmptyState } from "@/scripts/tool-ui";
+import { clearResultOpenWith, offerSavedFile } from "@/scripts/result-open-with";
 import { saveStreamedFile, saveWorkerStreamedFile, StreamSaveError } from "@/scripts/stream-save";
 import { createJobWorker, type JobProgress, type JobWorker } from "@/scripts/wasm/job-worker";
 import { localizeResourceError } from "@/scripts/wasm/worker-protocol";
@@ -237,7 +238,7 @@ function init(): void {
       save.textContent = strings.Save;
       save.setAttribute("aria-label", formatString(strings.SaveLabel, codecLabel(result.codec), result.codec === "gzip-native" ? "" : String(result.level)).trim());
       save.disabled = busy;
-      save.addEventListener("click", () => void saveCompressed(results[index]));
+      save.addEventListener("click", () => void saveCompressed(results[index], action));
       action.append(save);
       row.append(action);
       return row;
@@ -372,24 +373,27 @@ function init(): void {
     }
   }
 
-  async function saveCompressed(result: BenchResult | undefined): Promise<void> {
+  async function saveCompressed(result: BenchResult | undefined, saveHost: HTMLElement | null): Promise<void> {
     if (busy || !file || !result) return;
     hideError();
     const token = generation;
     const controller = new AbortController();
     activeAbort = controller;
     const source = file;
+    const ext = codecExtension(result.codec);
+    const suggestedName = `${source.name}.${ext}`;
+    const mimeType = result.codec === "zstd" ? "application/zstd" : result.codec === "brotli" ? "application/x-brotli" : "application/gzip";
+    clearResultOpenWith(saveHost);
     setBusy(true, undefined, false);
     try {
       activeWorker = spawn();
       const worker = activeWorker;
-      const ext = codecExtension(result.codec);
       const saveSplit = beginMeasurement(strings.StatusSaving);
       let saved;
       try {
         saved = await saveWorkerStreamedFile({
-          suggestedName: `${source.name}.${ext}`,
-          mimeType: result.codec === "zstd" ? "application/zstd" : result.codec === "brotli" ? "application/x-brotli" : "application/gzip",
+          suggestedName,
+          mimeType,
           extensions: [ext],
           fallbackMaxBytes: BENCH_EXPORT_FALLBACK_BYTES,
           signal: controller.signal,
@@ -406,6 +410,7 @@ function init(): void {
       worker.terminate();
       activeWorker = null;
       setBusy(false);
+      offerSavedFile(saveHost, suggestedName, mimeType, saved);
       const value = saved.value;
       showStatus(formatString(strings.StatusSaved, formatBytes(value.kind === "save" ? value.outputBytes : saved.bytesWritten)));
     } catch (error) {
@@ -422,13 +427,18 @@ function init(): void {
   async function downloadCsv(): Promise<void> {
     if (busy || results.length === 0) return;
     const bytes = new TextEncoder().encode(resultsCsv(results));
+    const suggestedName = `${(file?.name ?? "data").replace(/\.[^.]+$/u, "")}-compression.csv`;
+    const mimeType = "text/csv;charset=utf-8";
+    const saveHost = csvButton?.closest<HTMLElement>(".ds-action-row") ?? null;
+    clearResultOpenWith(saveHost);
     try {
-      await saveStreamedFile({
-        suggestedName: `${(file?.name ?? "data").replace(/\.[^.]+$/u, "")}-compression.csv`,
-        mimeType: "text/csv;charset=utf-8",
+      const saved = await saveStreamedFile({
+        suggestedName,
+        mimeType,
         extensions: ["csv"],
         fallbackMaxBytes: BENCH_EXPORT_FALLBACK_BYTES,
       }, async (sink) => { await sink.write(bytes); });
+      offerSavedFile(saveHost, suggestedName, mimeType, saved);
     } catch (error) {
       if (!isAbort(error)) showError(error);
     }

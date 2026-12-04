@@ -50,7 +50,9 @@ const stringsJson = JSON.stringify({
         <label class="ds-check-row"><input class="ds-check" type="checkbox" data-converter-output-header checked /><span>{t(lang, ns, "OutputHeader")}</span></label>
       </div>
       <p class="ds-hint">{t(lang, ns, "OutputHint")}</p>
-      <button type="button" class="ds-btn ds-btn-primary" data-converter-download>{t(lang, ns, "Download")}</button>
+      <div class="ds-action-row">
+        <button type="button" class="ds-btn ds-btn-primary" data-converter-download>{t(lang, ns, "Download")}</button>
+      </div>
     </ToolPanel>
   </section>
 </div>

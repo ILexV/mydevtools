@@ -88,5 +88,5 @@
   "Common_WholeFileTooLarge": "このファイルは {0} です。このツールはファイル全体をメモリに置くため、{1} で停止します。",
   "Common_TextFileTooLarge": "このテキストファイルは {0} を超えています。ログ解析か大容量ファイル比較で開いてください。",
   "Common_VirtualPages": "見えているページだけを描きます。回転、削除、範囲、ツールバーは文書全体に効きます。",
-  "Common_OpenWith": "別のツールで開く"
+  "Common_OpenWith": "ファイルを別のツールで開く"
 }

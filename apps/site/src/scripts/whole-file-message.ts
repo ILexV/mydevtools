@@ -26,9 +26,9 @@ export function textFileLimitMessage(max: number): string {
   return formatString(text, formatBytes(max));
 }
 
-/** Label of the "Open with" menu. */
+/** Label of the file-result menu. It names the file so it is not the text "Open in…" menu. */
 export function openWithLabel(): string {
-  return template("mdt-open-with", "Open with");
+  return template("mdt-open-with", "Open file with");
 }
 
 /** Localized refusal when `size` is past `max`, or null when the file still fits. */

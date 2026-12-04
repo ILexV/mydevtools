@@ -3,6 +3,7 @@ import { formatCountJob } from "@/lib/job-status";
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { createExplorerTable, type ExplorerTable } from "@/scripts/explorer-table";
 import { loadEditorKit, type MdtEditor } from "@/scripts/codemirror-loader";
+import { clearResultOpenWith, offerSavedFile } from "@/scripts/result-open-with";
 import { saveStreamedFile, saveWorkerStreamedFile, StreamSaveError } from "@/scripts/stream-save";
 import { bindDropzone, engineLost, forgetEngine, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible, syncEmptyState } from "@/scripts/tool-ui";
 import { classifyWorkerError } from "@/scripts/wasm/worker-protocol";
@@ -566,11 +567,15 @@ function init(): void {
     if (!summary || busy) return;
     const format = exportFormat.value as SqliteExportFormat;
     const name = summary.source === "table" ? summary.name : "query-result";
+    const suggestedName = `${name.replace(/[\\/:*?"<>|]+/gu, "_") || "result"}.${format}`;
+    const mimeType = SQLITE_EXPORT_MIME[format];
+    const saveHost = exportButton.closest<HTMLElement>(".ds-action-row");
+    clearResultOpenWith(saveHost);
     const abort = startBusy(strings.StatusExporting);
     try {
       const saved = await saveWorkerStreamedFile({
-        suggestedName: `${name.replace(/[\\/:*?"<>|]+/gu, "_") || "result"}.${format}`,
-        mimeType: SQLITE_EXPORT_MIME[format],
+        suggestedName,
+        mimeType,
         extensions: [format],
         fallbackMaxBytes: SQLITE_EXPORT_FALLBACK_BYTES,
         signal: abort.signal,
@@ -585,6 +590,7 @@ function init(): void {
           (value) => numberFormat.format(Math.round(value)),
         ).text;
       }));
+      offerSavedFile(saveHost, suggestedName, mimeType, saved);
       showStatus(formatString(strings.StatusExported, numberFormat.format(saved.value), formatBytes(saved.bytesWritten)));
     } catch (error) {
       if (abort.signal.aborted || (error instanceof StreamSaveError && error.code === "aborted")) {
@@ -602,15 +608,20 @@ function init(): void {
   async function downloadDatabase(): Promise<void> {
     if (!info || !file || busy) return;
     const abort = startBusy(strings.StatusExporting);
+    const suggestedName = editedFileName(file.name);
+    const mimeType = "application/vnd.sqlite3";
+    const saveHost = downloadButton.closest<HTMLElement>(".ds-action-row");
     try {
       const bytes = await worker.download(abort.signal);
+      clearResultOpenWith(saveHost);
       const saved = await saveStreamedFile({
-        suggestedName: editedFileName(file.name),
-        mimeType: "application/vnd.sqlite3",
+        suggestedName,
+        mimeType,
         extensions: [file.name.split(".").pop() || "sqlite"],
         fallbackMaxBytes: Math.max(bytes.length, 1),
         signal: abort.signal,
       }, (sink) => sink.write(bytes));
+      offerSavedFile(saveHost, suggestedName, mimeType, saved);
       dirty = false;
       showStatus(formatString(strings.StatusDownloaded, formatBytes(saved.bytesWritten)));
     } catch (error) {

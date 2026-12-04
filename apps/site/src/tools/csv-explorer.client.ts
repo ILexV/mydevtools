@@ -1,6 +1,7 @@
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
 import { createExplorerTable, type ExplorerColumn, type ExplorerTable } from "@/scripts/explorer-table";
+import { clearResultOpenWith, offerSavedFile } from "@/scripts/result-open-with";
 import { saveWorkerStreamedFile, StreamSaveError } from "@/scripts/stream-save";
 import { localizeResourceError, localizeResourceLimit } from "@/scripts/wasm/worker-protocol";
 import { bindDropzone, setDropzoneHasFile, syncEmptyState } from "@/scripts/tool-ui";
@@ -820,10 +821,14 @@ function init(): void {
     const format = exportFormat.value as CsvExportFormat;
     const stem = summary.fileName.replace(/\.[^.]+$/u, "") || "export";
     const sessionId = summary.sessionId;
+    const suggestedName = `${stem}-${source === "groups" ? "groups" : "filtered"}.${format}`;
+    const mimeType = CSV_EXPORT_MIME[format];
+    const saveHost = downloadButton?.closest<HTMLElement>(".ds-action-row") ?? null;
+    clearResultOpenWith(saveHost);
     try {
-      await saveWorkerStreamedFile({
-        suggestedName: `${stem}-${source === "groups" ? "groups" : "filtered"}.${format}`,
-        mimeType: CSV_EXPORT_MIME[format],
+      const saved = await saveWorkerStreamedFile({
+        suggestedName,
+        mimeType,
         extensions: [format],
         fallbackMaxBytes: CSV_MAX_EXPORT_BYTES,
         signal: controller.signal,
@@ -836,6 +841,7 @@ function init(): void {
         bom: format === "csv" && exportBom.checked,
       }, stream, workerSignal, updateProgress));
       if (token !== generation || !summary) return;
+      offerSavedFile(saveHost, suggestedName, mimeType, saved);
       activeAbort = null;
       setBusy(false);
       showStatus(strings.StatusDone);

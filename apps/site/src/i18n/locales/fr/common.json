@@ -88,5 +88,5 @@
   "Common_WholeFileTooLarge": "Ce fichier fait {0}. Cet outil garde le fichier entier en mémoire et s’arrête à {1}.",
   "Common_TextFileTooLarge": "Ce fichier texte dépasse {0}. Ouvrez-le dans l’analyseur de journaux ou la comparaison de gros fichiers.",
   "Common_VirtualPages": "Seules les pages visibles sont dessinées. Rotation, suppression, plages et barre s’appliquent à tout le document.",
-  "Common_OpenWith": "Ouvrir avec"
+  "Common_OpenWith": "Ouvrir le fichier avec"
 }

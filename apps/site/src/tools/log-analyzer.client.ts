@@ -1,6 +1,7 @@
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
 import { createExplorerTable, type ExplorerColumn, type ExplorerTable } from "@/scripts/explorer-table";
+import { clearResultOpenWith, offerSavedFile } from "@/scripts/result-open-with";
 import { saveWorkerStreamedFile, StreamSaveError } from "@/scripts/stream-save";
 import { localizeResourceError, localizeResourceLimit } from "@/scripts/wasm/worker-protocol";
 import { bindDropzone, setDropzoneHasFile, syncEmptyState } from "@/scripts/tool-ui";
@@ -567,15 +568,20 @@ function init(): void {
     setBusy(true, strings.StatusExporting);
     const stem = summary.fileName.replace(/\.[^.]+$/u, "") || "log";
     const sessionId = summary.sessionId;
+    const suggestedName = `${stem}-filtered.log`;
+    const mimeType = "text/plain;charset=utf-8";
+    const saveHost = downloadButton?.closest<HTMLElement>(".ds-action-row") ?? null;
+    clearResultOpenWith(saveHost);
     try {
-      await saveWorkerStreamedFile({
-        suggestedName: `${stem}-filtered.log`,
-        mimeType: "text/plain;charset=utf-8",
+      const saved = await saveWorkerStreamedFile({
+        suggestedName,
+        mimeType,
         extensions: ["log", "txt", "jsonl", "ndjson"],
         fallbackMaxBytes: LOG_ANALYZER_LIMITS.maxExportFallbackBytes,
         signal: controller.signal,
       }, (stream, workerSignal) => api.exportResult(sessionId, stream, workerSignal, updateProgress));
       if (token !== generation || !summary) return;
+      offerSavedFile(saveHost, suggestedName, mimeType, saved);
       activeAbort = null;
       setBusy(false);
       showStatus(strings.StatusDone);

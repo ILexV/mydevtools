@@ -3,6 +3,7 @@ import { formatByteJob, formatCountJob } from "@/lib/job-status";
 import { classifyWorkerError } from "@/scripts/wasm/worker-protocol";
 import { createExplorerTable, type ExplorerTable } from "@/scripts/explorer-table";
 import { loadEditorKit, type MdtEditor } from "@/scripts/codemirror-loader";
+import { clearResultOpenWith, offerSavedFile } from "@/scripts/result-open-with";
 import { saveStreamedFile, StreamSaveError } from "@/scripts/stream-save";
 import { DATA_PARQUET_EXPORT_FALLBACK_BYTES, DATA_TEXT_EXPORT_FALLBACK_BYTES } from "@/tools/data-limits";
 import { bindDropzone, setDropzoneHasFile, syncEmptyState } from "@/scripts/tool-ui";
@@ -377,10 +378,14 @@ function init(): void {
     clearError();
     setBusy(true, strings.StatusExporting);
     showStatus(strings.StatusExporting);
+    const suggestedName = `query-result.${format}`;
+    const mimeType = MIME_BY_FORMAT[format];
+    const saveHost = exportButton?.closest<HTMLElement>(".ds-action-row") ?? null;
+    clearResultOpenWith(saveHost);
     try {
       const result = await saveStreamedFile({
-        suggestedName: `query-result.${format}`,
-        mimeType: MIME_BY_FORMAT[format],
+        suggestedName,
+        mimeType,
         extensions: [format],
         fallbackMaxBytes: format === "parquet" ? DATA_PARQUET_EXPORT_FALLBACK_BYTES : DATA_TEXT_EXPORT_FALLBACK_BYTES,
         signal: activeAbort.signal,
@@ -390,6 +395,7 @@ function init(): void {
         header: exportHeader?.checked ?? true,
         sink,
       }, activeAbort!.signal, updateProgress));
+      offerSavedFile(saveHost, suggestedName, mimeType, result);
       showStatus(formatString(strings.StatusExported, formatBytes(result.bytesWritten)));
     } catch (error) {
       if (activeAbort.signal.aborted || (error instanceof StreamSaveError && error.code === "aborted")) showStatus(strings.StatusCanceled);

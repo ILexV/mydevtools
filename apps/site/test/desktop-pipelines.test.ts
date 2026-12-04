@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { acceptsFile, deliveryPlan } from "../src/desktop/file-delivery.ts";
-import { fileExtension, manifestAccept, toolsForFiles } from "../src/desktop/file-routes.ts";
+import { fileExtension, manifestAccept, pemArmorKind, toolsForFileList, toolsForFiles } from "../src/desktop/file-routes.ts";
 import { linkDelivery, parseFrameMessage, parseOpenWithMessage, resultHandoffKind } from "../src/desktop/frame-bridge.ts";
 import { addLink, dropWindows, incoming, linkProblem, outgoing, type WindowLink } from "../src/desktop/links.ts";
 import { defaultPrefs, parsePrefs, serializePrefs } from "../src/desktop/persistence.ts";
@@ -94,6 +94,18 @@ test("files are routed to matching tools first, then to any-file tools", () => {
   assert.equal(toolsForFiles([{ name: "notes.yaml", type: "" }], slugs)[0], "yaml-beautifier-validator");
   assert.equal(toolsForFiles([{ name: "notes.yml", type: "application/yaml" }], slugs)[0], "yaml-beautifier-validator");
   assert.equal(toolsForFiles([{ name: "notes.yaml", type: "text/plain" }], slugs)[0], "yaml-beautifier-validator");
+  assert.equal(toolsForFiles([{ name: "session.har", type: "application/json" }], slugs)[0], "http-client");
+  assert.equal(toolsForFiles([{ name: "session.har", type: "application/json" }], slugs).includes("json-explorer"), true);
+  assert.equal(toolsForFiles([{ name: "session.har", type: "" }], slugs).includes("json-explorer"), false);
+  assert.equal(toolsForFiles([{ name: "notes.json", type: "application/json" }], slugs)[0], "json-explorer");
+  assert.equal(toolsForFiles([{ name: "site.crt", type: "" }], slugs)[0], "x509");
+  assert.equal(toolsForFiles([{ name: "site.cer", type: "application/pkix-cert" }], slugs)[0], "x509");
+  assert.equal(toolsForFiles([{ name: "site.der", type: "" }], slugs)[0], "x509");
+  assert.equal(toolsForFiles([{ name: "key.pem", type: "application/x-pem-file" }], slugs)[0], "openssh-keys");
+  assert.equal(toolsForFiles([{ name: "key.pem", type: "", pemArmor: "key" }], slugs).includes("x509"), false);
+  assert.equal(toolsForFiles([{ name: "cert.pem", type: "", pemArmor: "certificate" }], slugs)[0], "x509");
+  assert.equal(toolsForFiles([{ name: "req.pem", type: "", pemArmor: "request" }], slugs)[0], "x509");
+  assert.equal(toolsForFiles([{ name: "cert.pem", type: "", pemArmor: "certificate" }], slugs).includes("openssh-keys"), true);
   assert.equal(toolsForFiles([{ name: "SHA256SUMS", type: "" }], slugs)[0], "hash-calculator");
   assert.equal(toolsForFiles([{ name: "dist/app.sha256", type: "" }], slugs)[0], "hash-calculator");
   assert.equal(toolsForFiles([{ name: "readme-sha256.txt", type: "text/plain" }], slugs)[0], "log-analyzer");
@@ -143,6 +155,38 @@ test("accept attributes match extensions, wildcards and exact types", () => {
   assert.equal(acceptsFile("image/*,.tga", { name: "x.webp", type: "image/webp" }), true);
   assert.equal(acceptsFile("image/*,.tga", { name: "x.txt", type: "text/plain" }), false);
   assert.equal(acceptsFile(".json, application/json", { name: "x", type: "application/json" }), true);
+  assert.deepEqual(
+    deliveryPlan(
+      [{ multiple: false, accept: ".har" }, { multiple: false, accept: ".csv,.json,text/csv,application/json" }],
+      [{ name: "session.har", type: "application/json" }],
+    ),
+    [{ inputIndex: 0, fileIndexes: [0] }],
+  );
+});
+
+test("a .pem is classified from its first armor line and other files are not read", async () => {
+  assert.equal(pemArmorKind("-----BEGIN CERTIFICATE REQUEST-----\n"), "request");
+  assert.equal(pemArmorKind("-----BEGIN CERTIFICATE-----\n"), "certificate");
+  assert.equal(pemArmorKind("-----BEGIN RSA PRIVATE KEY-----\n"), "key");
+  assert.equal(pemArmorKind("-----BEGIN OPENSSH PRIVATE KEY-----\n"), "key");
+  assert.equal(pemArmorKind("-----BEGIN PUBLIC KEY-----\n"), null);
+  const pem = (label: string) => ({
+    name: "a.pem",
+    type: "",
+    slice: () => new Blob([`noise\n-----BEGIN ${label}-----\nMIIB\n`]),
+  });
+  assert.equal((await toolsForFileList([pem("CERTIFICATE")], slugs))[0], "x509");
+  assert.equal((await toolsForFileList([pem("ENCRYPTED PRIVATE KEY")], slugs)).includes("x509"), false);
+  let peeked = false;
+  await toolsForFileList([{
+    name: "notes.txt",
+    type: "text/plain",
+    slice: () => {
+      peeked = true;
+      return new Blob(["-----BEGIN CERTIFICATE-----"]);
+    },
+  }], slugs);
+  assert.equal(peeked, false);
 });
 
 test("links refuse self, a second source and cycles; closing a window drops its links", () => {

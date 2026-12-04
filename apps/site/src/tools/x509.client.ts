@@ -24,6 +24,8 @@ import {
   bytesToHex,
   X509_ALG,
 } from "@/scripts/wasm/crypto-client";
+import { bindEditorFileDrop } from "@/scripts/codemirror-loader";
+import { forgetZoneFiles, rememberZoneFiles } from "@/scripts/page-files";
 import {
   bindEmptyState,
   bindLoadExample,
@@ -98,6 +100,7 @@ function init() {
   const outputPanel = root.querySelector<HTMLElement>("[data-x509-output-panel]");
   const parseHost = root.querySelector<HTMLElement>("[data-x509-parse-host]");
   const exampleBtn = root.querySelector<HTMLButtonElement>("[data-x509-example]");
+  const fileInput = root.querySelector<HTMLInputElement>("[data-x509-file]");
 
   if (!subject || !validity || !san || !parseInput || !output || !warnings || !errorEl) return;
   const sanArea: HTMLTextAreaElement = san;
@@ -373,11 +376,48 @@ function init() {
           [],
         );
         setFieldValue(parseArea, certificate.trim());
+        if (parseHost) forgetZoneFiles(parseHost);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       }
     });
   }
+
+  /**
+   * Open and drop put the whole certificate or CSR into the parse field.
+   * Parse stays a separate click. The File is remembered for "Open this file
+   * on desktop" and forgotten when an example or a paste replaces it.
+   */
+  function isCertFile(file: File): boolean {
+    const name = file.name.toLowerCase();
+    return name.endsWith(".crt") || name.endsWith(".cer") || name.endsWith(".der") || name.endsWith(".pem")
+      || file.type === "application/pkix-cert" || file.type === "application/x-pem-file"
+      || file.type === "application/x-x509-ca-cert" || file.type === "application/x-x509-user-cert";
+  }
+
+  async function loadCertFile(file: File) {
+    try {
+      setFieldValue(parseArea, await file.text());
+      errorBox.hidden = true;
+      errorBox.textContent = "";
+      parseArea.removeAttribute("aria-invalid");
+      if (parseHost) rememberZoneFiles(parseHost, [file]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  if (fileInput) {
+    fileInput.addEventListener("change", () => {
+      const file = fileInput.files?.[0];
+      fileInput.value = "";
+      if (file) void loadCertFile(file);
+    });
+  }
+  if (parseHost) bindEditorFileDrop(parseHost, isCertFile, (file) => void loadCertFile(file));
+  parseArea.addEventListener("paste", () => {
+    if (parseHost) forgetZoneFiles(parseHost);
+  });
 
   downloadBtn?.addEventListener("click", () => {
     if (!outputArea.value) return;

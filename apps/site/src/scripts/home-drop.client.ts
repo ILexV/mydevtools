@@ -8,7 +8,7 @@
  * refused past the cap.
  */
 
-import { openWithVisibleCount, toolsForFiles } from "@/desktop/file-routes";
+import { openWithVisibleCount, toolsForFileList } from "@/desktop/file-routes";
 import { TOOLS } from "@/registry/tools";
 import { HANDOFF_MAX_BLOB_BYTES, handoffBlobTooLarge, parkHandoff } from "@/scripts/file-handoff";
 import { formatBytes, formatString } from "@/lib/format";
@@ -78,6 +78,7 @@ function init(): void {
   const titles = catalog();
   let handles: FileSystemFileHandle[] = [];
   let files: File[] = [];
+  let menuGeneration = 0;
 
   const showError = (message: string) => {
     error.textContent = message;
@@ -86,26 +87,33 @@ function init(): void {
   };
 
   const showMenu = (next: File[]) => {
+    const generation = ++menuGeneration;
     files = next;
     error.hidden = true;
     list.replaceChildren();
-    const matches = toolsForFiles(next, AVAILABLE);
-    const slugs = matches.slice(0, openWithVisibleCount(matches.length));
-    if (slugs.length === 0) {
-      showError(strings.none);
-      return;
-    }
-    for (const slug of slugs) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "ds-btn ds-btn-small";
-      button.textContent = titles[slug]?.title || slug;
-      button.addEventListener("click", () => {
-        void openIn(titles[slug]?.href || `/${document.documentElement.lang.slice(0, 2)}/${slug}/`);
-      });
-      list.append(button);
-    }
-    menu.hidden = false;
+    // A .pem is classified from its first armor line before the menu is filled.
+    void toolsForFileList(next, AVAILABLE).then((matches) => {
+      if (generation !== menuGeneration) return;
+      const slugs = matches.slice(0, openWithVisibleCount(matches.length));
+      if (slugs.length === 0) {
+        showError(strings.none);
+        return;
+      }
+      for (const slug of slugs) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "ds-btn ds-btn-small";
+        button.textContent = titles[slug]?.title || slug;
+        button.addEventListener("click", () => {
+          void openIn(titles[slug]?.href || `/${document.documentElement.lang.slice(0, 2)}/${slug}/`);
+        });
+        list.append(button);
+      }
+      menu.hidden = false;
+    }).catch(() => {
+      if (generation !== menuGeneration) return;
+      showError(strings.failed);
+    });
   };
 
   const openIn = async (href: string) => {

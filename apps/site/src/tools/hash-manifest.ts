@@ -195,6 +195,19 @@ export function baseName(path: string): string {
 }
 
 /**
+ * Whether a dropped payload is named by this checksum list.
+ * Exact base name first, then case-insensitive — the same match `verifyManifest`
+ * uses. Directories and a leading `./` are stripped. The hash page starts
+ * Calculate on its own only when one drop holds both the list and such a file.
+ */
+export function manifestNamesPayload(manifest: Manifest, fileName: string): boolean {
+  const name = baseName(fileName);
+  if (manifest.entries.some((entry) => baseName(entry.path) === name)) return true;
+  const lower = name.toLowerCase();
+  return manifest.entries.some((entry) => baseName(entry.path).toLowerCase() === lower);
+}
+
+/**
  * Algorithms to select so every entry can be checked: the named algorithm,
  * or for untagged entries the most common one of that digest length — only
  * when no selected algorithm already yields that length (by `HEX_LENGTH`).

@@ -13,7 +13,8 @@
  * A checksum file (SHA256SUMS, *.sha256, md5sum or BSD list; `hash-manifest.ts`)
  * is verified against the same cached digests by file name: per-file OK /
  * mismatch badges, a summary and the list of problems. Loading it selects the
- * algorithms it needs.
+ * algorithms it needs. Dropping that list together with a file it names starts
+ * Calculate; a list on its own stays pending until the button is clicked.
  */
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { hashFile, hashModuleReady, hashText, type ProgressInfo } from "@/scripts/wasm/hash-client";
@@ -21,7 +22,7 @@ import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol
 import { HASH_ALGORITHMS, DEFAULT_HASH_ALGORITHMS } from "@/tools/hash-algorithms";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
 import { matchingDigests, parseExpectedHash } from "@/tools/hash-compare";
-import { algorithmsToSelect, hashManifestTooLarge, manifestIssueList, parseManifest, takeChecksumManifest, verifyManifest, type Manifest, type ManifestRow } from "@/tools/hash-manifest";
+import { algorithmsToSelect, hashManifestTooLarge, manifestIssueList, manifestNamesPayload, parseManifest, takeChecksumManifest, verifyManifest, type Manifest, type ManifestRow } from "@/tools/hash-manifest";
 import { rememberZoneFiles } from "@/scripts/page-files";
 import { formatDuration } from "@/tools/aead-file-helpers";
 import { exportHashResults, HASH_EXPORT_TYPES, type HashExportFormat, type HashResultGroup } from "@/tools/hash-results";
@@ -275,6 +276,11 @@ function init() {
       invalidateDigests();
     }
     renderFiles();
+    // This drop held a parsed checksum list and a file it names: run the
+    // existing Calculate path. A list alone, a later file drop, or a name
+    // that did not parse stays on "Press Calculate to compare."
+    const loaded = manifestHit && manifest && manifestSource === manifestHit ? manifest : null;
+    if (loaded && rest.some((file) => manifestNamesPayload(loaded, file.name))) void handleCalculate();
   }
 
   textarea?.addEventListener("input", () => {

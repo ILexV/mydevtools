@@ -29,7 +29,7 @@ import { arrangeShortcuts, cellSize, moveShortcut, packedPositions, stripColumns
 import { cycleWindow, isEditableTarget, isMacPlatform, shellCommand, type ShellCommand } from "./shell-keys.ts";
 import { linkDelivery, parseFrameMessage, parseOpenWithMessage, transferDelivery, type FrameMessage, type OpenWithMessage, type TransferDelivery } from "./frame-bridge.ts";
 import { deliverFiles } from "./file-delivery.ts";
-import { openWithVisibleCount, toolsForFiles } from "./file-routes.ts";
+import { openWithVisibleCount, toolsForFileList } from "./file-routes.ts";
 import { takeLaunchFiles } from "./launch-store.ts";
 import { deskFileLaunch } from "./open-request.ts";
 import { takeHandoffFiles } from "@/scripts/file-handoff";
@@ -3510,14 +3510,19 @@ export function bootDesktop(): void {
     return Object.keys(STRUCTURED_TARGETS).find((type) => isTransferMediaType(type) && STRUCTURED_TARGETS[type].includes(slug)) ?? null;
   }
 
+  let openWithGeneration = 0;
   function showOpenWith(files: File[], x: number, y: number): void {
-    const matches = toolsForFiles(files, slugs);
-    const choices = matches.slice(0, openWithVisibleCount(matches.length));
-    const heading = files.length === 1 ? fill("OpenFileWith", { name: files[0]!.name }) : fill("OpenFilesWith", { count: files.length });
-    const items: MenuEntry[] = [{ kind: "label", label: heading }];
-    for (const slug of choices) items.push({ kind: "item", label: toolInfo(slug).label, run: () => openFilesIn(slug, files) });
-    if (choices.length === 0) items.push({ kind: "label", label: text("NoToolForFile") });
-    showMenu(items, x, y);
+    const generation = ++openWithGeneration;
+    // Sniff .pem armor before the menu so a certificate and a private key disagree.
+    void toolsForFileList(files, slugs).then((matches) => {
+      if (generation !== openWithGeneration) return;
+      const choices = matches.slice(0, openWithVisibleCount(matches.length));
+      const heading = files.length === 1 ? fill("OpenFileWith", { name: files[0]!.name }) : fill("OpenFilesWith", { count: files.length });
+      const items: MenuEntry[] = [{ kind: "label", label: heading }];
+      for (const slug of choices) items.push({ kind: "item", label: toolInfo(slug).label, run: () => openFilesIn(slug, files) });
+      if (choices.length === 0) items.push({ kind: "label", label: text("NoToolForFile") });
+      showMenu(items, x, y);
+    });
   }
 
   function showTextTargets(payload: string, mediaType: string, x: number, y: number): void {

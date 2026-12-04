@@ -72,6 +72,7 @@ import {
 import { bindCookiesDialog, cookieItem, type CookiesDialogStrings } from "@/tools/http-cookies-dialog";
 import { openTabIds, requestFingerprint, tabAfterClose, withOpenTab } from "@/tools/http-tabs";
 import { exportPostman, importPostman, PostmanError, postmanCollectionTooLarge, type PostmanImport } from "@/tools/http-postman";
+import { HarError, harTooLarge, importHar, type HarImport } from "@/tools/http-har";
 import { bodyTexts, hasBody, type BodyFields } from "@/tools/http-body";
 import { createFileField, FileStore } from "@/tools/http-file-field";
 import { createFormDataEditor, createRowsEditor, type FormDataStrings } from "@/tools/http-rows-editor";
@@ -115,6 +116,11 @@ interface Strings extends StreamStrings, CookiesDialogStrings, CertificatesStrin
   CurlErrorQuote: string;
   CodeCopied: string;
   ImportPostman: string;
+  ImportHar: string;
+  HarImported: string;
+  HarErrorFormat: string;
+  HarOmittedHeaders: string;
+  HarUnsupported: string;
   ExportPostman: string;
   PostmanImported: string;
   PostmanEnvironmentImported: string;
@@ -454,7 +460,7 @@ function init(): void {
     workspace.requests.push(initial);
   }
   type TreeTarget = { kind: "root" } | { kind: HttpWorkspaceItemKind; id: string };
-  type TreeAction = "new-request" | "new-folder" | "import-curl" | "import-postman" | "export-postman" | "run" | "cookies" | "client-settings" | "settings" | "rename"
+  type TreeAction = "new-request" | "new-folder" | "import-curl" | "import-postman" | "import-har" | "export-postman" | "run" | "cookies" | "client-settings" | "settings" | "rename"
     | "move" | "delete";
   let workspaceDirty = false;
   let currentRequest = workspace.requests.find((request) => request.id === workspace.selectedId)!;
@@ -1600,6 +1606,7 @@ function init(): void {
             { action: "new-folder", label: workspaceUi.strings.NewFolder },
             { action: "import-curl", label: workspaceUi.strings.ImportCurl },
             { action: "import-postman", label: workspaceUi.strings.ImportPostman },
+            { action: "import-har", label: workspaceUi.strings.ImportHar },
             { action: "export-postman", label: workspaceUi.strings.ExportPostman },
             { action: "run", label: workspaceUi.strings.RunCollection, separate: true },
           ]
@@ -1609,6 +1616,7 @@ function init(): void {
               { action: "new-folder", label: workspaceUi.strings.NewFolder },
               { action: "import-curl", label: workspaceUi.strings.ImportCurl },
               { action: "import-postman", label: workspaceUi.strings.ImportPostman },
+              { action: "import-har", label: workspaceUi.strings.ImportHar },
               { action: "export-postman", label: workspaceUi.strings.ExportPostman },
               { action: "run", label: workspaceUi.strings.RunCollection, separate: true },
               { action: "settings", label: workspaceUi.strings.FolderSettings, separate: true },
@@ -1621,6 +1629,7 @@ function init(): void {
               { action: "new-folder", label: workspaceUi.strings.NewFolder },
               { action: "import-curl", label: workspaceUi.strings.ImportCurl },
               { action: "import-postman", label: workspaceUi.strings.ImportPostman },
+              { action: "import-har", label: workspaceUi.strings.ImportHar },
               { action: "rename", label: workspaceUi.strings.RenameRequest, separate: true },
               { action: "move", label: workspaceUi.strings.MoveItem },
               { action: "delete", label: workspaceUi.strings.DeleteRequest, danger: true, separate: true },
@@ -2460,6 +2469,84 @@ function init(): void {
     showMessage(status, notes.join(" "));
   }
 
+  /**
+   * HAR import: the hidden file input is also how a hand-off delivers a .har.
+   * Cookie and Authorization stay out of the saved request. The folder is
+   * created under the tree item the menu was opened on.
+   */
+  let harParent: string | null = null;
+  const harInput = root.querySelector<HTMLInputElement>("[data-http-har-file]");
+  const takeHarInput = () => {
+    if (!harInput) return;
+    const file = harInput.files?.[0];
+    harInput.value = "";
+    if (file) void importHarFile(file);
+  };
+  if (harInput) harInput.addEventListener("change", takeHarInput);
+  if (harInput?.files && harInput.files.length > 0) takeHarInput();
+
+  function harFileName(name: string): string {
+    const base = name.replace(/\.har$/iu, "").trim();
+    return base || "HAR";
+  }
+
+  function isHarDrop(file: File): boolean {
+    return file.name.toLowerCase().endsWith(".har") || file.type.toLowerCase() === "application/har+json";
+  }
+
+  root.addEventListener("dragover", (event) => {
+    if (event.target instanceof Element && event.target.closest("input[type=file]")) return;
+    if (![...(event.dataTransfer?.types ?? [])].includes("Files")) return;
+    event.preventDefault();
+  });
+  root.addEventListener("drop", (event) => {
+    if (event.target instanceof Element && event.target.closest("input[type=file]")) return;
+    const file = [...(event.dataTransfer?.files ?? [])].find(isHarDrop);
+    if (!file) return;
+    event.preventDefault();
+    harParent = parentForTarget(targetExists(treeSelection) ? treeSelection : { kind: "root" });
+    void importHarFile(file);
+  });
+
+  async function importHarFile(file: File): Promise<void> {
+    const status = workspaceUi.root.querySelector<HTMLElement>("[data-http-request-status]")!;
+    const error = workspaceUi.root.querySelector<HTMLElement>("[data-http-request-error]")!;
+    hideMessage(status);
+    hideMessage(error);
+    let result: HarImport;
+    try {
+      if (harTooLarge(file.size)) throw new HarError();
+      result = importHar(JSON.parse(await file.text()), harParent, requestId, harFileName(file.name));
+    } catch {
+      showMessage(error, s.HarErrorFormat);
+      return;
+    }
+    if (active || (harParent !== null && !workspace.folders.some((folder) => folder.id === harParent))
+      || !saveWorkspaceNow()) return;
+    workspace.folders.push(...result.folders);
+    workspace.requests.push(...result.requests);
+    expandFolderAncestors(harParent);
+    workspaceDirty = true;
+    if (!saveWorkspaceNow()) {
+      const added = new Set([...result.folders, ...result.requests].map((entry) => entry.id));
+      workspace.folders = workspace.folders.filter((folder) => !added.has(folder.id));
+      workspace.requests = workspace.requests.filter((request) => !added.has(request.id));
+      workspaceDirty = false;
+      return;
+    }
+    const imported = result.folders[0];
+    if (imported) {
+      treeSelection = { kind: "folder", id: imported.id };
+      workspace.selectedFolderId = imported.id;
+    }
+    renderSavedList(imported ? treeSelection : undefined);
+    const notes = [s.HarImported.replace("{requests}", String(result.requests.length)).replace("{name}", imported?.name ?? file.name)];
+    if (result.omittedHeaders) notes.push(s.HarOmittedHeaders.replace("{count}", String(result.omittedHeaders)));
+    if (result.unsupported.length) notes.push(s.HarUnsupported.replace("{items}", result.unsupported.join(", ")));
+    if (result.files.length) notes.push(s.CurlFiles.replace("{files}", [...new Set(result.files)].join(", ")));
+    showMessage(status, notes.join(" "));
+  }
+
   /** Downloads a folder, or the whole tree, as `<name>.postman_collection.json`. */
   function exportCollection(folderId: string | null): void {
     if (!saveWorkspaceNow()) return;
@@ -2681,6 +2768,11 @@ function init(): void {
     if (action === "import-postman") {
       postmanParent = parentForTarget(target);
       postmanInput.click();
+      return;
+    }
+    if (action === "import-har") {
+      harParent = parentForTarget(target);
+      harInput?.click();
       return;
     }
     if (action === "run") {

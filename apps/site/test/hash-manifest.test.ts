@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { algoFromManifestName, algorithmsToSelect, baseName, checksumListText, checksumManifestName, hashManifestTooLarge, MANIFEST_MAX_BYTES, MANIFEST_MAX_ISSUES, manifestIssueList, parseManifest, takeChecksumManifest, verifyManifest, type ManifestGroup } from "../src/tools/hash-manifest.ts";
+import { algoFromManifestName, algorithmsToSelect, baseName, checksumListText, checksumManifestName, hashManifestTooLarge, MANIFEST_MAX_BYTES, MANIFEST_MAX_ISSUES, manifestIssueList, manifestNamesPayload, parseManifest, takeChecksumManifest, verifyManifest, type ManifestGroup } from "../src/tools/hash-manifest.ts";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
@@ -94,6 +94,14 @@ test("hash-manifest: baseName strips directories and ./", () => {
   assert.equal(baseName("./dist/a.zip"), "a.zip");
   assert.equal(baseName("C:\\out\\b.iso"), "b.iso");
   assert.equal(baseName("c.txt"), "c.txt");
+});
+
+test("hash-manifest: a payload matches a checksum entry by base name, exact then case-insensitive", () => {
+  const manifest = parseManifest(`${A}  ./dist/App.bin\n${M}  other.txt`, "SHA256SUMS");
+  assert.equal(manifestNamesPayload(manifest, "App.bin"), true);
+  assert.equal(manifestNamesPayload(manifest, "dir/app.bin"), true);
+  assert.equal(manifestNamesPayload(manifest, "missing.bin"), false);
+  assert.equal(manifestNamesPayload(manifest, "SHA256SUMS"), false);
 });
 
 test("hash-manifest: verifyManifest reports ok, failed, missing, pending, no-algorithm and unlisted", () => {

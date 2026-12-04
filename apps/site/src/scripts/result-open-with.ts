@@ -6,7 +6,7 @@
  */
 
 import { resultHandoffKind } from "@/desktop/frame-bridge";
-import { openWithVisibleCount, toolsForFiles } from "@/desktop/file-routes";
+import { fileExtension, openWithVisibleCount, PEM_ARMOR_PEEK_BYTES, pemArmorKind, toolsForFiles, type PemArmor } from "@/desktop/file-routes";
 import { TOOLS } from "@/registry/tools";
 import { HANDOFF_MAX_BLOB_BYTES, handoffBlobTooLarge, parkHandoff } from "@/scripts/file-handoff";
 import { openWithLabel, wholeFileLimitMessage } from "@/scripts/whole-file-message";
@@ -49,6 +49,44 @@ interface ResultSource {
 }
 
 const sources = new WeakMap<HTMLDetailsElement, ResultSource>();
+const menuGeneration = new WeakMap<HTMLDetailsElement, number>();
+
+/**
+ * Fills an Open with menu. A saved .pem is classified from its first 4 KiB
+ * (a file-picker handle is read the same way) so a certificate offers X.509
+ * and a private key stays on OpenSSH keys. Other names are not read.
+ */
+async function fillResultMenu(host: HTMLDetailsElement, list: HTMLElement, source: ResultSource, generation: number): Promise<void> {
+  let pemArmor: PemArmor | null | undefined;
+  if (fileExtension(source.name) === ".pem") {
+    try {
+      const handle = source.getHandle?.() ?? null;
+      const blob = handle ? await handle.getFile() : source.getBlob();
+      pemArmor = pemArmorKind(await blob.slice(0, PEM_ARMOR_PEEK_BYTES).text());
+    } catch {
+      pemArmor = null;
+    }
+  }
+  if (!host.open || menuGeneration.get(host) !== generation) return;
+  const matches = toolsForFiles([{ name: source.name, type: source.type, pemArmor }], AVAILABLE)
+    .filter((slug) => slug !== currentSlug());
+  const slugs = matches.slice(0, openWithVisibleCount(matches.length));
+  list.replaceChildren();
+  for (const slug of slugs) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "mdt-transfer-option";
+    button.textContent = toolTitle(slug);
+    button.addEventListener("click", () => {
+      host.open = false;
+      void openResultIn(slug, source, list);
+    });
+    list.append(button);
+  }
+  // Keep the list on screen: a result near the bottom opens upward, and a
+  // left-aligned control on a phone is shifted back inside the viewport.
+  placeResultMenu(host, list);
+}
 
 /**
  * Puts an "Open with" menu in `container`. The menu is filled from the file
@@ -83,24 +121,10 @@ export function attachResultOpenWith(
       if (!host.open) return;
       const source = sources.get(host);
       if (!source) return;
+      const generation = (menuGeneration.get(host) ?? 0) + 1;
+      menuGeneration.set(host, generation);
       list.replaceChildren();
-      const matches = toolsForFiles([{ name: source.name, type: source.type }], AVAILABLE)
-        .filter((slug) => slug !== currentSlug());
-      const slugs = matches.slice(0, openWithVisibleCount(matches.length));
-      for (const slug of slugs) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "mdt-transfer-option";
-        button.textContent = toolTitle(slug);
-        button.addEventListener("click", () => {
-          host.open = false;
-          void openResultIn(slug, source, list);
-        });
-        list.append(button);
-      }
-      // Keep the list on screen: a result near the bottom opens upward, and a
-      // left-aligned control on a phone is shifted back inside the viewport.
-      placeResultMenu(host, list);
+      void fillResultMenu(host, list, source, generation);
     });
   }
   sources.set(details, { name, type, getBlob, getHandle });

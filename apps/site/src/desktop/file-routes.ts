@@ -54,6 +54,9 @@ export const FILE_ROUTES: readonly FileRoute[] = [
     mimeTypes: ["image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp", "image/tiff"],
     slugs: ["image-batch", "image-compressor", "image-converter", "image-resizer", "qr-scanner"],
   },
+  // Before .json. A browser that reports application/json for a HAR still lists the HTTP client first.
+  // The MIME is not application/json: manifestAccept keys each route by mimeTypes[0].
+  { extensions: [".har"], mimeTypes: ["application/har+json"], slugs: ["http-client"] },
   { extensions: [".json"], mimeTypes: ["application/json"], slugs: ["json-explorer", "json-beautifier", "data-format-converter", "local-data-playground"] },
   { extensions: [".jsonl", ".ndjson"], mimeTypes: ["application/x-ndjson"], slugs: ["json-explorer", "log-analyzer", "local-data-playground", "data-format-converter"] },
   { extensions: [".csv", ".tsv"], mimeTypes: ["text/csv", "text/tab-separated-values"], slugs: ["csv-explorer", "data-format-converter", "local-data-playground"] },
@@ -76,6 +79,8 @@ export const FILE_ROUTES: readonly FileRoute[] = [
   },
   // Brotli has no magic number; the archive explorer trusts the .br name. A benchmark save uses this route.
   { extensions: [".br"], mimeTypes: ["application/x-brotli"], slugs: ["archive-explorer", "compression-benchmark"] },
+  // .crt/.cer/.der are certificates. .pem stays on OpenSSH unless its first armor line is a certificate or a request.
+  { extensions: [".crt", ".cer", ".der"], mimeTypes: ["application/pkix-cert"], slugs: ["x509"] },
   { extensions: [".pub", ".pem", ".key"], mimeTypes: ["application/x-pem-file"], slugs: ["openssh-keys"] },
   { extensions: [".aead"], mimeTypes: ["application/x-mdt-aead"], slugs: ["aead-file"] },
 ];
@@ -99,11 +104,50 @@ export function fileExtension(name: string): string {
   return dot > 0 ? name.slice(dot).toLowerCase() : "";
 }
 
+/** First PEM armor label: certificate and CSR open in X.509; a private key stays on OpenSSH. */
+export type PemArmor = "certificate" | "request" | "key";
+
+/** Bytes read from the start of a .pem. The BEGIN line is near the top; the rest of the file is not read. */
+export const PEM_ARMOR_PEEK_BYTES = 4096;
+
+export interface RoutedFile {
+  name: string;
+  type: string;
+  /**
+   * Set after the first `-----BEGIN …-----` line of a .pem was read.
+   * `certificate` and `request` list X.509 before OpenSSH. `key` and null
+   * leave the .pem route as it is. Absent means the file was not sniffed.
+   */
+  pemArmor?: PemArmor | null;
+}
+
+/**
+ * Classifies a PEM prefix. REQUEST is tested before CERTIFICATE because
+ * `BEGIN CERTIFICATE REQUEST` contains `BEGIN CERTIFICATE`. A private key
+ * (`PRIVATE KEY`, including OPENSSH, RSA, EC, ENCRYPTED and DSA) is `key`.
+ * Public keys and text without an armor line are null.
+ */
+export function pemArmorKind(prefix: string): PemArmor | null {
+  const match = /-----BEGIN ([A-Z0-9 ]+)-----/.exec(prefix);
+  if (!match) return null;
+  const label = match[1] ?? "";
+  if (label.includes("PRIVATE KEY")) return "key";
+  if (label.includes("CERTIFICATE REQUEST")) return "request";
+  if (label.includes("CERTIFICATE")) return "certificate";
+  return null;
+}
+
+/** Reads the first 4 KiB of a .pem and classifies its armor. Other callers should skip non-.pem files. */
+export async function peekPemArmor(blob: Blob): Promise<PemArmor | null> {
+  return pemArmorKind(await blob.slice(0, PEM_ARMOR_PEEK_BYTES).text());
+}
+
 /**
  * Ranked tools for a set of files: tools that fit every file come first in table
  * order, then the generic any-file tools. Unknown slugs are dropped.
+ * A .pem certificate or CSR (`pemArmor`) is listed in X.509 before OpenSSH.
  */
-export function toolsForFiles(files: readonly { name: string; type: string }[], available: ReadonlySet<string>): string[] {
+export function toolsForFiles(files: readonly RoutedFile[], available: ReadonlySet<string>): string[] {
   if (files.length === 0) return [];
   const perFile = files.map((file) => {
     const extension = fileExtension(file.name);
@@ -112,6 +156,8 @@ export function toolsForFiles(files: readonly { name: string; type: string }[], 
     // SHA256SUMS / *.sha256 open the hash tool first. A name that only mentions
     // an algorithm (readme-sha256.txt) stays on its normal route.
     if (checksumManifestName(file.name)) slugs.push("hash-calculator");
+    // Only a sniffed .pem. .crt/.cer/.der already have their own route, and a private key stays on OpenSSH.
+    if (extension === ".pem" && (file.pemArmor === "certificate" || file.pemArmor === "request")) slugs.push("x509");
     for (const route of FILE_ROUTES) {
       if (route.extensions.includes(extension) || (type && route.mimeTypes.includes(type))) slugs.push(...route.slugs);
     }
@@ -124,6 +170,26 @@ export function toolsForFiles(files: readonly { name: string; type: string }[], 
     if (available.has(slug) && !result.includes(slug) && openWithOffersTool(slug, files.length)) result.push(slug);
   }
   return result;
+}
+
+type PeekableFile = RoutedFile & { slice?: (start: number, end?: number) => Blob };
+
+/**
+ * `toolsForFiles` after reading the first 4 KiB of each .pem. Files that are
+ * not .pem are not sniffed, so a checksum list or a HAR is never opened to
+ * classify it. Home, the desktop and result menus share this so they agree.
+ */
+export async function toolsForFileList(files: readonly PeekableFile[], available: ReadonlySet<string>): Promise<string[]> {
+  const described = await Promise.all(files.map(async (file) => {
+    if (file.pemArmor !== undefined || fileExtension(file.name) !== ".pem" || typeof file.slice !== "function") return file;
+    try {
+      const pemArmor = pemArmorKind(await file.slice(0, PEM_ARMOR_PEEK_BYTES).text());
+      return { name: file.name, type: file.type, pemArmor };
+    } catch {
+      return { name: file.name, type: file.type, pemArmor: null };
+    }
+  }));
+  return toolsForFiles(described, available);
 }
 
 /** `file_handlers[0].accept` for the web app manifest: each route's main MIME type → its extensions. */

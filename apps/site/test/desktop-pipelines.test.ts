@@ -55,6 +55,23 @@ test("files are routed to matching tools first, then to any-file tools", () => {
   assert.equal(TOOLS.find((tool) => tool.slug === "image-compressor")?.capabilities.file, "single");
   assert.deepEqual(twoImages, ["image-batch", "hash-calculator"]);
   assert.equal(toolsForFiles([{ name: "a.png", type: "image/png" }], slugs).includes("image-compressor"), true);
+  assert.equal(toolsForFiles([{ name: "a.png", type: "image/png" }], slugs).includes("qr-scanner"), true);
+  assert.equal(toolsForFiles([{ name: "a.webp", type: "" }], slugs).includes("qr-scanner"), true);
+  assert.equal(toolsForFiles([{ name: "a.gif", type: "image/gif" }], slugs).includes("qr-scanner"), false);
+  assert.equal(toolsForFiles([{ name: "a.gif", type: "" }], slugs).includes("image-compressor"), true);
+  assert.equal(toolsForFiles([{ name: "a.bmp", type: "image/bmp" }], slugs).includes("qr-scanner"), false);
+  assert.equal(toolsForFiles([{ name: "a.tif", type: "" }], slugs).includes("image-resizer"), true);
+  assert.equal(toolsForFiles([{ name: "a.ico", type: "image/x-icon" }], slugs).includes("image-converter"), true);
+  assert.equal(toolsForFiles([{ name: "a.ico", type: "image/x-icon" }], slugs).includes("qr-scanner"), false);
+  assert.equal(toolsForFiles([{ name: "a.tga", type: "" }], slugs).includes("image-batch"), true);
+  assert.equal(toolsForFiles([{ name: "a.avif", type: "image/avif" }], slugs).includes("image-compressor"), false);
+  assert.equal(toolsForFiles([{ name: "a.avif", type: "image/avif" }], slugs).includes("qr-scanner"), false);
+  assert.equal(toolsForFiles([{ name: "a.avif", type: "" }], slugs)[0], "hash-calculator");
+  assert.equal(toolsForFiles([{ name: "photo", type: "image/avif" }], slugs).includes("image-batch"), false);
+  assert.equal(toolsForFiles([{ name: "a.avif", type: "image/png" }], slugs).includes("qr-scanner"), false);
+  assert.equal(toolsForFiles([{ name: "notes.txt", type: "text/plain" }], slugs).includes("markdown-to-pdf"), false);
+  assert.deepEqual(manifestAccept()["image/png"], [".png", ".jpg", ".jpeg", ".webp"]);
+  assert.deepEqual(manifestAccept()["image/gif"], [".gif", ".bmp", ".tif", ".tiff", ".ico", ".tga"]);
   assert.deepEqual(
     toolsForFiles(
       [{ name: "a.txt", type: "text/plain" }, { name: "b.txt", type: "text/plain" }],

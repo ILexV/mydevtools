@@ -6,7 +6,7 @@
   "DropTitle": "Drop a log file here",
   "DropButton": "Choose file",
   "DropChange": "Choose another file",
-  "DropHint": ".log, .txt, .jsonl or .ndjson. The file stays on this device.",
+  "DropHint": ".log, .txt, .clef, .jsonl or .ndjson. The file stays on this device.",
   "PrivacyNote": "A local Web Worker scans the file in bounded chunks. Input content and filters are never uploaded or persisted.",
   "SettingsTitle": "Import settings",
   "PresetLabel": "Log format",

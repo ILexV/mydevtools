@@ -6,7 +6,7 @@
   "DropTitle": "여기에 로그 파일을 놓으세요",
   "DropButton": "파일 선택",
   "DropChange": "다른 파일 선택",
-  "DropHint": ".log, .txt, .jsonl 또는 .ndjson. 파일은 이 기기에만 유지됩니다.",
+  "DropHint": ".log, .txt, .clef, .jsonl 또는 .ndjson. 파일은 이 기기에만 유지됩니다.",
   "PrivacyNote": "로컬 Web Worker가 제한된 크기의 청크로 파일을 스캔합니다. 입력 내용과 필터는 업로드되거나 저장되지 않습니다.",
   "SettingsTitle": "가져오기 설정",
   "PresetLabel": "로그 형식",

@@ -6,7 +6,7 @@
   "DropTitle": "将日志文件拖放到此处",
   "DropButton": "选择文件",
   "DropChange": "选择其他文件",
-  "DropHint": ".log、.txt、.jsonl 或 .ndjson。文件始终保留在此设备上。",
+  "DropHint": ".log、.txt、.clef、.jsonl 或 .ndjson。文件始终保留在此设备上。",
   "PrivacyNote": "本地 Web Worker 会以大小受限的分块扫描文件。输入内容和筛选条件绝不会被上传或持久化。",
   "SettingsTitle": "导入设置",
   "PresetLabel": "日志格式",

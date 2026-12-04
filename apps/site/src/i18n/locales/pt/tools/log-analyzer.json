@@ -6,7 +6,7 @@
   "DropTitle": "Solte um arquivo de log aqui",
   "DropButton": "Escolher arquivo",
   "DropChange": "Escolher outro arquivo",
-  "DropHint": ".log, .txt, .jsonl ou .ndjson. O arquivo permanece neste dispositivo.",
+  "DropHint": ".log, .txt, .clef, .jsonl ou .ndjson. O arquivo permanece neste dispositivo.",
   "PrivacyNote": "Um Web Worker local verifica o arquivo em blocos limitados. O conteúdo de entrada e os filtros nunca são enviados nem armazenados.",
   "SettingsTitle": "Configurações de importação",
   "PresetLabel": "Formato do log",

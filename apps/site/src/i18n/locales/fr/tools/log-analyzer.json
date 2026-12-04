@@ -6,7 +6,7 @@
   "DropTitle": "Déposez un fichier journal ici",
   "DropButton": "Choisir un fichier",
   "DropChange": "Choisir un autre fichier",
-  "DropHint": ".log, .txt, .jsonl ou .ndjson. Le fichier reste sur cet appareil.",
+  "DropHint": ".log, .txt, .clef, .jsonl ou .ndjson. Le fichier reste sur cet appareil.",
   "PrivacyNote": "Un Web Worker local analyse le fichier par blocs de taille limitée. Le contenu et les filtres ne sont jamais téléversés ni conservés.",
   "SettingsTitle": "Paramètres d’importation",
   "PresetLabel": "Format du journal",

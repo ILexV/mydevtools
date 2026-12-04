@@ -6,7 +6,7 @@
   "DropTitle": "लॉग फ़ाइल यहाँ छोड़ें",
   "DropButton": "फ़ाइल चुनें",
   "DropChange": "दूसरी फ़ाइल चुनें",
-  "DropHint": ".log, .txt, .jsonl या .ndjson। फ़ाइल इसी डिवाइस पर रहती है।",
+  "DropHint": ".log, .txt, .clef, .jsonl या .ndjson। फ़ाइल इसी डिवाइस पर रहती है।",
   "PrivacyNote": "एक स्थानीय Web Worker फ़ाइल को सीमित आकार के खंडों में स्कैन करता है। इनपुट सामग्री और फ़िल्टर कभी अपलोड या संग्रहीत नहीं किए जाते।",
   "SettingsTitle": "इंपोर्ट सेटिंग",
   "PresetLabel": "लॉग फ़ॉर्मेट",

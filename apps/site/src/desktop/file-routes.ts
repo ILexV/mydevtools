@@ -49,10 +49,18 @@ export interface FileRoute {
 
 export const FILE_ROUTES: readonly FileRoute[] = [
   { extensions: [".pdf"], mimeTypes: ["application/pdf"], slugs: ["pdf-organizer", "pdf-to-text", "pdf-compressor", "pdf-merger"] },
+  // Index 1 is the unknown-image fallback below. QR scanner reads only PNG, JPEG and WebP.
+  // .avif is omitted: the image tools and the scanner both reject it.
   {
-    extensions: [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".ico", ".tga", ".avif"],
-    mimeTypes: ["image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp", "image/tiff"],
+    extensions: [".png", ".jpg", ".jpeg", ".webp"],
+    mimeTypes: ["image/png", "image/jpeg", "image/webp"],
     slugs: ["image-batch", "image-compressor", "image-converter", "image-resizer", "qr-scanner"],
+  },
+  // The same decoders as the PNG route, without the QR scanner.
+  {
+    extensions: [".gif", ".bmp", ".tif", ".tiff", ".ico", ".tga"],
+    mimeTypes: ["image/gif", "image/bmp", "image/x-ms-bmp", "image/tiff", "image/x-icon", "image/vnd.microsoft.icon", "image/x-tga", "image/x-targa"],
+    slugs: ["image-batch", "image-compressor", "image-converter", "image-resizer"],
   },
   // Before .json. A browser that reports application/json for a HAR still lists the HTTP client first.
   // The MIME is not application/json: manifestAccept keys each route by mimeTypes[0].
@@ -146,6 +154,14 @@ export async function peekPemArmor(blob: Blob): Promise<PemArmor | null> {
 }
 
 /**
+ * True for a .avif name or a browser that reports image/avif.
+ * The image tools and the QR scanner do not decode AVIF, so it stays on the any-file tools.
+ */
+function isAvifFile(file: { name: string; type: string }): boolean {
+  return fileExtension(file.name) === ".avif" || file.type.toLowerCase() === "image/avif";
+}
+
+/**
  * Ranked tools for a set of files: tools that fit every file come first in table
  * order, then the generic any-file tools. Unknown slugs are dropped.
  * A .pem certificate or CSR (`pemArmor`) is listed in X.509 before OpenSSH.
@@ -155,6 +171,7 @@ export function toolsForFiles(files: readonly RoutedFile[], available: ReadonlyS
   const perFile = files.map((file) => {
     const extension = fileExtension(file.name);
     const type = file.type.toLowerCase();
+    const avif = isAvifFile(file);
     const slugs: string[] = [];
     // SHA256SUMS / *.sha256 open the hash tool first. A name that only mentions
     // an algorithm (readme-sha256.txt) stays on its normal route.
@@ -162,9 +179,12 @@ export function toolsForFiles(files: readonly RoutedFile[], available: ReadonlyS
     // Only a sniffed .pem. .crt/.cer/.der and .csr already have their own route, and a private key stays on OpenSSH.
     if (extension === ".pem" && (file.pemArmor === "certificate" || file.pemArmor === "request")) slugs.push("x509");
     for (const route of FILE_ROUTES) {
+      // A .avif file stays off every image route even if the browser also reports another image MIME.
+      if (avif && route.mimeTypes[0]?.startsWith("image/")) continue;
       if (route.extensions.includes(extension) || (type && route.mimeTypes.includes(type))) slugs.push(...route.slugs);
     }
-    if (slugs.length === 0 && type.startsWith("image/")) slugs.push(...FILE_ROUTES[1]!.slugs);
+    // Unknown image/* (HEIC and the like) still opens the PNG tools. AVIF does not.
+    if (slugs.length === 0 && type.startsWith("image/") && !avif) slugs.push(...FILE_ROUTES[1]!.slugs);
     return slugs;
   });
   const shared = perFile[0]!.filter((slug) => perFile.every((slugs) => slugs.includes(slug)));

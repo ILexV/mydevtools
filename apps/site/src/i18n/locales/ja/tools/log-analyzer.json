@@ -6,7 +6,7 @@
   "DropTitle": "ここにログファイルをドロップ",
   "DropButton": "ファイルを選択",
   "DropChange": "別のファイルを選択",
-  "DropHint": ".log、.txt、.jsonl、.ndjson に対応。ファイルはこのデバイス内に保持されます。",
+  "DropHint": ".log、.txt、.clef、.jsonl、.ndjson に対応。ファイルはこのデバイス内に保持されます。",
   "PrivacyNote": "ローカルの Web Worker がファイルを上限付きのチャンク単位でスキャンします。入力内容やフィルターがアップロードまたは保存されることはありません。",
   "SettingsTitle": "インポート設定",
   "PresetLabel": "ログ形式",

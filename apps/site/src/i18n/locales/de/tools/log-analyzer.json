@@ -6,7 +6,7 @@
   "DropTitle": "Logdatei hier ablegen",
   "DropButton": "Datei auswählen",
   "DropChange": "Andere Datei auswählen",
-  "DropHint": ".log, .txt, .jsonl oder .ndjson. Die Datei verbleibt auf diesem Gerät.",
+  "DropHint": ".log, .txt, .clef, .jsonl oder .ndjson. Die Datei verbleibt auf diesem Gerät.",
   "PrivacyNote": "Ein lokaler Web Worker durchsucht die Datei in begrenzten Blöcken. Eingabeinhalte und Filter werden weder hochgeladen noch gespeichert.",
   "SettingsTitle": "Importeinstellungen",
   "PresetLabel": "Logformat",

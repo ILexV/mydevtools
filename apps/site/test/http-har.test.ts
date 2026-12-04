@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { exportHar, HarError, HAR_IMPORT_MAX_BYTES, harTooLarge, importHar } from "../src/tools/http-har.ts";
+import { exportHar, exportHarRequest, HarError, HAR_IMPORT_MAX_BYTES, harTooLarge, importHar } from "../src/tools/http-har.ts";
 import type { HttpSavedFolder, HttpSavedRequest, HttpWorkspace } from "../src/tools/http-workspace.ts";
 
 test("a HAR of exactly 16 MiB is still accepted and one extra byte is refused", () => {
@@ -217,6 +217,28 @@ test("exports the selected folder as HAR without the cookie jar", () => {
     { name: "token", value: "{{token}}" },
   ]);
   assert.equal(queryKey.url, "https://shop.example/search");
+});
+
+test("one saved request exports as a single HAR entry", () => {
+  assert.equal(exportHarRequest.length, 2);
+  const folders: HttpSavedFolder[] = [
+    { id: "a", name: "Orders", parentId: null, expanded: true, auth: { type: "bearer", token: "folder-token" } },
+  ];
+  const workspace = tree([
+    saved({
+      id: "one", folderId: "a", name: "Get order", method: "GET", url: "https://shop.example/one",
+      headers: [{ name: "Cookie", value: "sid=typed", enabled: true }],
+    }),
+    saved({ id: "two", folderId: "a", name: "Other", method: "POST", url: "https://shop.example/two" }),
+  ], folders);
+  const entries = entriesOf(exportHarRequest(workspace, "one"));
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0]!.request.url, "https://shop.example/one");
+  assert.equal(entries[0]!.request.headers.some((header) => header.name === "Cookie"), true);
+  assert.equal(entries[0]!.request.headers.some((header) => header.value === "Bearer folder-token"), true);
+  assert.equal(JSON.stringify(exportHarRequest(workspace, "one")).includes("https://shop.example/two"), false);
+  assert.equal(entriesOf(exportHarRequest(workspace, "missing")).length, 0);
+  assert.equal(exportHar.length, 2);
 });
 
 test("oauth and aws auth are not turned into signed headers", () => {

@@ -72,7 +72,7 @@ import {
 import { bindCookiesDialog, cookieItem, type CookiesDialogStrings } from "@/tools/http-cookies-dialog";
 import { openTabIds, requestFingerprint, tabAfterClose, withOpenTab } from "@/tools/http-tabs";
 import { exportPostman, importPostman, PostmanError, postmanCollectionTooLarge, type PostmanImport } from "@/tools/http-postman";
-import { exportHar, HarError, harTooLarge, importHar, type HarImport } from "@/tools/http-har";
+import { exportHar, exportHarRequest, HarError, harTooLarge, importHar, type HarImport } from "@/tools/http-har";
 import { bodyTexts, hasBody, type BodyFields } from "@/tools/http-body";
 import { createFileField, FileStore } from "@/tools/http-file-field";
 import { createFormDataEditor, createRowsEditor, type FormDataStrings } from "@/tools/http-rows-editor";
@@ -1633,6 +1633,7 @@ function init(): void {
               { action: "import-curl", label: workspaceUi.strings.ImportCurl },
               { action: "import-postman", label: workspaceUi.strings.ImportPostman },
               { action: "import-har", label: workspaceUi.strings.ImportHar },
+              { action: "export-har", label: workspaceUi.strings.ExportHar },
               { action: "rename", label: workspaceUi.strings.RenameRequest, separate: true },
               { action: "move", label: workspaceUi.strings.MoveItem },
               { action: "delete", label: workspaceUi.strings.DeleteRequest, danger: true, separate: true },
@@ -2564,11 +2565,17 @@ function init(): void {
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
   }
 
-  /** Downloads a folder, or the whole tree, as `<name>.har`. The cookie jar is not included. */
-  function exportHarFile(folderId: string | null): void {
+  /**
+   * Downloads a folder, the whole tree, or one saved request as `<name>.har`.
+   * A request export uses that request's name. The cookie jar is not included.
+   */
+  function exportHarFile(folderId: string | null, requestId?: string): void {
     if (!saveWorkspaceNow()) return;
-    const name = folderId === null ? "MyDevTools" : workspace.folders.find((folder) => folder.id === folderId)?.name ?? "MyDevTools";
-    const har = exportHar(workspace, folderId);
+    const request = requestId ? workspace.requests.find((entry) => entry.id === requestId) : undefined;
+    if (requestId && !request) return;
+    const name = request?.name
+      || (folderId === null ? "MyDevTools" : workspace.folders.find((folder) => folder.id === folderId)?.name ?? "MyDevTools");
+    const har = request ? exportHarRequest(workspace, request.id) : exportHar(workspace, folderId);
     const blob = new Blob([`${JSON.stringify(har, null, 2)}\n`], { type: "application/har+json" });
     const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -2801,7 +2808,7 @@ function init(): void {
       return;
     }
     if (action === "export-har") {
-      if (target.kind !== "request") exportHarFile(target.kind === "folder" ? target.id : null);
+      exportHarFile(target.kind === "folder" ? target.id : null, target.kind === "request" ? target.id : undefined);
       return;
     }
     if (target.kind === "root") return;

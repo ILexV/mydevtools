@@ -338,6 +338,17 @@ function harEntry(workspace: HttpWorkspace, request: HttpSavedRequest): Record<s
   };
 }
 
+/** HAR 1.2 log. The creator version is the field Chrome expects, not a release. */
+function harLog(workspace: HttpWorkspace, requests: readonly HttpSavedRequest[]): Record<string, unknown> {
+  return {
+    log: {
+      version: "1.2",
+      creator: { name: "MyDevTools", version: "1.0" },
+      entries: requests.map((request) => harEntry(workspace, request)),
+    },
+  };
+}
+
 /**
  * Exports a folder, or the whole tree when `folderId` is null, as HAR 1.2.
  * The cookie jar is not an argument: only headers the user saved are written.
@@ -345,11 +356,14 @@ function harEntry(workspace: HttpWorkspace, request: HttpSavedRequest): Record<s
  * field Chrome expects, not a MyDevTools release.
  */
 export function exportHar(workspace: HttpWorkspace, folderId: string | null): Record<string, unknown> {
-  return {
-    log: {
-      version: "1.2",
-      creator: { name: "MyDevTools", version: "1.0" },
-      entries: requestsIn(workspace, folderId).map((request) => harEntry(workspace, request)),
-    },
-  };
+  return harLog(workspace, requestsIn(workspace, folderId));
+}
+
+/**
+ * Exports one saved request as HAR 1.2. A missing id writes an empty log.
+ * Folder auth still applies. The cookie jar is not read, and `{{var}}` plus
+ * `{{secret:…}}` stay as typed, the same rules as a folder export.
+ */
+export function exportHarRequest(workspace: HttpWorkspace, requestId: string): Record<string, unknown> {
+  return harLog(workspace, workspace.requests.filter((request) => request.id === requestId));
 }

@@ -46,7 +46,12 @@ test("files are routed to matching tools first, then to any-file tools", () => {
   assert.ok(!mixed.includes("image-batch") && !mixed.includes("pdf-organizer"));
   assert.equal(mixed[0], "hash-calculator");
   const unknownImage = toolsForFiles([{ name: "photo", type: "image/heic" }], slugs);
-  assert.equal(unknownImage[0], "image-batch");
+  assert.equal(unknownImage[0], "hash-calculator");
+  assert.equal(unknownImage.includes("image-batch"), false);
+  assert.equal(unknownImage.includes("image-compressor"), false);
+  assert.equal(unknownImage.includes("qr-scanner"), false);
+  assert.equal(toolsForFiles([{ name: "photo.heic", type: "" }], slugs)[0], "hash-calculator");
+  assert.equal(toolsForFiles([{ name: "icon.svg", type: "image/svg+xml" }], slugs).includes("image-converter"), false);
   assert.deepEqual(toolsForFiles([], slugs), []);
   const twoImages = toolsForFiles(
     [{ name: "a.png", type: "image/png" }, { name: "b.png", type: "image/png" }],

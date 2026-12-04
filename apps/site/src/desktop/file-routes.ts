@@ -49,8 +49,9 @@ export interface FileRoute {
 
 export const FILE_ROUTES: readonly FileRoute[] = [
   { extensions: [".pdf"], mimeTypes: ["application/pdf"], slugs: ["pdf-organizer", "pdf-to-text", "pdf-compressor", "pdf-merger"] },
-  // Index 1 is the unknown-image fallback below. QR scanner reads only PNG, JPEG and WebP.
-  // .avif is omitted: the image tools and the scanner both reject it.
+  // QR scanner reads only PNG, JPEG and WebP. .avif is omitted: the image tools and
+  // the scanner both reject it. An image MIME that matches no route (HEIC, SVG,
+  // JPEG XL) stays on the any-file tools, the same as AVIF.
   {
     extensions: [".png", ".jpg", ".jpeg", ".webp"],
     mimeTypes: ["image/png", "image/jpeg", "image/webp"],
@@ -183,8 +184,6 @@ export function toolsForFiles(files: readonly RoutedFile[], available: ReadonlyS
       if (avif && route.mimeTypes[0]?.startsWith("image/")) continue;
       if (route.extensions.includes(extension) || (type && route.mimeTypes.includes(type))) slugs.push(...route.slugs);
     }
-    // Unknown image/* (HEIC and the like) still opens the PNG tools. AVIF does not.
-    if (slugs.length === 0 && type.startsWith("image/") && !avif) slugs.push(...FILE_ROUTES[1]!.slugs);
     return slugs;
   });
   const shared = perFile[0]!.filter((slug) => perFile.every((slugs) => slugs.includes(slug)));

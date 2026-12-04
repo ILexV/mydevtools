@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { algoFromManifestName, algorithmsToSelect, baseName, hashManifestTooLarge, MANIFEST_MAX_BYTES, MANIFEST_MAX_ISSUES, manifestIssueList, parseManifest, verifyManifest, type ManifestGroup } from "../src/tools/hash-manifest.ts";
+import { algoFromManifestName, algorithmsToSelect, baseName, checksumListText, checksumManifestName, hashManifestTooLarge, MANIFEST_MAX_BYTES, MANIFEST_MAX_ISSUES, manifestIssueList, parseManifest, takeChecksumManifest, verifyManifest, type ManifestGroup } from "../src/tools/hash-manifest.ts";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
@@ -52,6 +52,36 @@ test("hash-manifest: algorithm from manifest name applies only to matching lengt
   assert.equal(algoFromManifestName("checksums.txt"), null);
   const m = parseManifest(`${A}  a.bin\n${M}  b.bin`, "SHA256SUMS");
   assert.deepEqual(m.entries.map((e) => e.algo), ["sha256", null]);
+});
+
+test("hash-manifest: checksum names are lists, and a name that only mentions an algorithm is not", () => {
+  for (const name of ["SHA256SUMS", "sha256sum", "MD5SUMS", "SHA512SUMS", "dir/B3SUMS", "CHECKSUMS.md5", "app-1.0.tar.gz.sha512", "app.sha256", "file.b3", "SHA256SUMS.txt"]) {
+    assert.equal(checksumManifestName(name), true, name);
+  }
+  for (const name of ["readme-sha256.txt", "checksums.txt", "notes.txt", "photo.png", "SHA256SUMS.asc"]) {
+    assert.equal(checksumManifestName(name), false, name);
+  }
+  const line = `${A}  app.bin\n`;
+  assert.equal(checksumListText("SHA256SUMS", line), true);
+  assert.equal(checksumListText("SHA256SUMS", "not a list\n"), false);
+  assert.equal(checksumListText("readme-sha256.txt", line), false);
+});
+
+test("hash-manifest: takeChecksumManifest keeps the first parsed list and leaves a bad name as a file", async () => {
+  const line = `${A}  app.bin\n`;
+  const list = new File([line], "SHA256SUMS");
+  const payload = new File(["payload"], "app.bin");
+  const bad = new File(["nope\n"], "SHA256SUMS");
+  const second = new File([`${M}  b.bin\n`], "MD5SUMS");
+  const readme = new File([line], "readme-sha256.txt");
+  assert.equal(await takeChecksumManifest([list, payload]), list);
+  assert.equal(await takeChecksumManifest([bad, payload]), null);
+  assert.equal(await takeChecksumManifest([readme]), null);
+  assert.equal(await takeChecksumManifest([list, second]), list);
+  const huge = new File([line], "SHA256SUMS");
+  Object.defineProperty(huge, "size", { value: MANIFEST_MAX_BYTES + 1 });
+  assert.equal(huge.size, MANIFEST_MAX_BYTES + 1);
+  assert.equal(await takeChecksumManifest([huge]), null);
 });
 
 test("hash-manifest: algorithmsToSelect adds named or common algorithms only when needed", () => {

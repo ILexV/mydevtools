@@ -7,6 +7,8 @@
  * page actually reads. Registry `file: "multi"` also covers archive creation,
  * and `optional` covers both the hash list and a one-file Base64 drop.
  */
+import { checksumManifestName } from "../tools/hash-manifest.ts";
+
 /**
  * Pages that put every dropped file into one input.
  * Hash is optional in the registry because it also takes text, but the file
@@ -64,6 +66,8 @@ export const FILE_ROUTES: readonly FileRoute[] = [
   { extensions: [".xml"], mimeTypes: ["application/xml", "text/xml"], slugs: ["xml-beautifier"] },
   { extensions: [".log", ".clef"], mimeTypes: ["text/x-log"], slugs: ["log-analyzer", "large-file-diff"] },
   { extensions: [".md", ".markdown"], mimeTypes: ["text/markdown"], slugs: ["markdown-to-pdf", "markdown-preview", "word-counter"] },
+  // Before .txt so a browser that reports text/plain for notes.yaml still lists the YAML tool first.
+  { extensions: [".yaml", ".yml"], mimeTypes: ["application/yaml", "text/yaml"], slugs: ["yaml-beautifier-validator"] },
   { extensions: [".txt"], mimeTypes: ["text/plain"], slugs: ["log-analyzer", "word-counter", "text-case-converter", "text-diff-viewer", "large-file-diff"] },
   {
     extensions: [".zip", ".tar", ".gz", ".tgz", ".zst"],
@@ -105,6 +109,9 @@ export function toolsForFiles(files: readonly { name: string; type: string }[], 
     const extension = fileExtension(file.name);
     const type = file.type.toLowerCase();
     const slugs: string[] = [];
+    // SHA256SUMS / *.sha256 open the hash tool first. A name that only mentions
+    // an algorithm (readme-sha256.txt) stays on its normal route.
+    if (checksumManifestName(file.name)) slugs.push("hash-calculator");
     for (const route of FILE_ROUTES) {
       if (route.extensions.includes(extension) || (type && route.mimeTypes.includes(type))) slugs.push(...route.slugs);
     }

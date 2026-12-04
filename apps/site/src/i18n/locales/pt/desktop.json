@@ -2,6 +2,8 @@
   "Title": "Área de trabalho",
   "OpenDesktop": "Área de trabalho",
   "OpenToolOnDesktop": "Abrir na área de trabalho",
+  "OpenFileOnDesktop": "Abrir este arquivo na área de trabalho",
+  "OpenFileTooLarge": "O arquivo é maior que {0} e esta página não tem um identificador de arquivo, então ele não é copiado para a área de trabalho.",
   "BackToCatalog": "Voltar ao catálogo",
   "Search": "Pesquisar",
   "SearchPlaceholder": "Pesquisar ferramentas",

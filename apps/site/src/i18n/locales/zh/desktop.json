@@ -2,6 +2,8 @@
   "Title": "桌面",
   "OpenDesktop": "桌面",
   "OpenToolOnDesktop": "在桌面打开",
+  "OpenFileOnDesktop": "在桌面打开此文件",
+  "OpenFileTooLarge": "文件大于 {0}，而且此页面没有文件句柄，因此不会把它复制到桌面。",
   "BackToCatalog": "返回目录",
   "Search": "搜索",
   "SearchPlaceholder": "搜索工具",

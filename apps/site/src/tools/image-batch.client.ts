@@ -12,6 +12,7 @@
 import { createImageWorkerPool, type ImageWorkerPool } from "@/scripts/wasm/image-tools-client";
 import { startToolOperation } from "@/scripts/analytics/instrumentation";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
+import { rememberZoneFiles } from "@/scripts/page-files";
 import { bindDropzone, revealOutput, separateWasmLoad, setDropzoneHasFile, setFileProgressVisible, syncEmptyState } from "@/scripts/tool-ui";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
 import { readBlobBytes } from "@/scripts/blob-chunks";
@@ -134,6 +135,7 @@ function init() {
     for (const el of [formatSel, qualityRange, maxWidthInput, maxHeightInput, keepInput, input]) el!.disabled = busy;
     zone!.setAttribute("aria-disabled", String(busy));
     setDropzoneHasFile(zone!, has);
+    rememberZoneFiles(zone!, items.map((item) => item.file));
     for (const btn of rowsEl!.querySelectorAll<HTMLButtonElement>("[data-ib-remove]")) btn.disabled = busy;
     const total = items.reduce((sum, it) => sum + it.file.size, 0);
     if (metaEl) metaEl.textContent = has ? formatString(s.QueueMeta, items.length, formatBytes(total, 2)) : "";
@@ -205,7 +207,10 @@ function init() {
   }
 
   function addFiles(files: File[]) {
-    if (busy) return;
+    if (busy) {
+      syncControls();
+      return;
+    }
     show(errorBox, "");
     const rejected: string[] = [];
     let oversizedNote = "";
@@ -460,7 +465,11 @@ function init() {
     if (files.length) saveBlob(storedZip(files), "images.zip");
   });
   csvBtn?.addEventListener("click", () => {
-    saveBlob(new Blob([reportCsv(items.map((it) => it.row))], { type: "text/csv;charset=utf-8" }), "image-batch-report.csv");
+    // CSV report is a real table file. Offer csv explorer / converter / playground
+    // on the actions row; per-image blobs and images.zip already have their menus.
+    const blob = new Blob([reportCsv(items.map((it) => it.row))], { type: "text/csv;charset=utf-8" });
+    if (actions) attachResultOpenWith(actions, "image-batch-report.csv", blob.type, () => blob);
+    saveBlob(blob, "image-batch-report.csv");
   });
 
   syncControls();

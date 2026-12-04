@@ -7,6 +7,7 @@
  */
 import { convertCase, type CaseType } from "@/tools/text-case";
 import { readOpenText } from "@/scripts/read-open-text";
+import { forgetZoneFiles } from "@/scripts/page-files";
 import { bindDropzone, bindEmptyState, bindLoadExample, copyWithFeedback, setFieldValue } from "@/scripts/tool-ui";
 import { startToolOperation } from "@/scripts/analytics/instrumentation";
 
@@ -40,10 +41,15 @@ function init(): void {
   const errorEl = root.querySelector<HTMLElement>("[data-tcc-error]");
   const inputHost = root.querySelector<HTMLElement>("[data-tcc-input-host]");
   const exampleBtn = root.querySelector<HTMLButtonElement>("[data-tcc-example]");
+  const fileDrop = root.querySelector<HTMLElement>("[data-tcc-drop]");
+  const fileInput = root.querySelector<HTMLInputElement>("[data-tcc-file]");
   const syncInput = inputHost ? bindEmptyState(inputHost, input) : () => {};
   if (exampleBtn && strings.example) {
     const sample = strings.example;
-    bindLoadExample(exampleBtn, () => setFieldValue(input, sample));
+    bindLoadExample(exampleBtn, () => {
+      setFieldValue(input, sample);
+      if (fileDrop) forgetZoneFiles(fileDrop);
+    });
   }
   const showError = (message: string | null) => {
     if (!errorEl) return;
@@ -51,14 +57,13 @@ function init(): void {
     errorEl.hidden = message === null;
   };
 
-  const fileDrop = root.querySelector<HTMLElement>("[data-tcc-drop]");
-  const fileInput = root.querySelector<HTMLInputElement>("[data-tcc-file]");
   if (fileDrop && fileInput) {
     bindDropzone(fileDrop, fileInput, (files) => {
       const file = files[0];
       if (!file) return;
       void readOpenText(file).then((result) => {
         if ("error" in result) {
+          forgetZoneFiles(fileDrop);
           showError(result.error);
           return;
         }
@@ -90,6 +95,7 @@ function init(): void {
       input.value = "";
       syncInput();
       showError(null);
+      if (fileDrop) forgetZoneFiles(fileDrop);
       input.focus();
       return;
     }

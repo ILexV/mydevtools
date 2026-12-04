@@ -24,6 +24,7 @@ import { encodeFile, decodeFile } from "@/scripts/wasm/encoding-file-client";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
 import { detectFileType, isLikelyText } from "@/tools/base64";
 import { charIndexToUtf16, classifyEncodingError, ENCODING_PREVIEW_CHARS, outputFileName, previewText, type EncodingErrorKey } from "@/tools/encoding-ui";
+import { rememberZoneFiles } from "@/scripts/page-files";
 import { attachResultOpenWith } from "@/scripts/result-open-with";
 import { onReady } from "@/tools/encoding-tool";
 
@@ -341,6 +342,8 @@ function init() {
 
   function setFile(file: File | null) {
     currentFile = file;
+    const holder = drop ?? fileInput;
+    if (holder) rememberZoneFiles(holder, file ? [file] : []);
     if (file) {
       inputArea.value = "";
       resetOutput();

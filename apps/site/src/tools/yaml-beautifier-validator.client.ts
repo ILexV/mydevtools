@@ -8,7 +8,8 @@
  * compact output placeholder until there is a result.
  */
 import { startToolOperation } from "@/scripts/analytics/instrumentation";
-import { loadEditorKit, type MdtEditor } from "@/scripts/codemirror-loader";
+import { bindEditorFileDrop, loadEditorKit, type MdtEditor } from "@/scripts/codemirror-loader";
+import { forgetZoneFiles, rememberZoneFiles } from "@/scripts/page-files";
 import { bindLoadExample, copyWithFeedback, revealOutput, syncEmptyState, withPreparing } from "@/scripts/tool-ui";
 import { presentDiagnostic, type DiagnosticStrings } from "@/tools/parse-diagnostics";
 import { yamlDiagnostic } from "@/tools/yaml-diagnostics";
@@ -85,6 +86,7 @@ async function init() {
   const inputHost = root.querySelector<HTMLElement>("[data-yaml-input-host]");
   const outputPanel = root.querySelector<HTMLElement>("[data-yaml-output-panel]");
   const exampleBtn = root.querySelector<HTMLButtonElement>("[data-yaml-example]");
+  const fileInput = root.querySelector<HTMLInputElement>("[data-yaml-file]");
 
   let inputEditor: MdtEditor;
   let outputEditor: MdtEditor;
@@ -126,7 +128,12 @@ async function init() {
   }
   syncInput();
   syncOutput();
-  if (exampleBtn) bindLoadExample(exampleBtn, () => inputEditor.setValue(EXAMPLE), inputEditor.view.contentDOM);
+  if (exampleBtn) {
+    bindLoadExample(exampleBtn, () => {
+      inputEditor.setValue(EXAMPLE);
+      if (inputHost) forgetZoneFiles(inputHost);
+    }, inputEditor.view.contentDOM);
+  }
 
   /** Parser error (string from the WASM) → diagnostic on the input text that was parsed; null clears. */
   function showError(error: string | null, yaml = "") {
@@ -190,22 +197,53 @@ async function init() {
     }),
   );
 
+  /**
+   * Open reads the whole file into the editor, the same way the JSON formatter does.
+   * There is no separate size ceiling. Format stays a separate click.
+   */
+  async function loadFile(file: File) {
+    try {
+      inputEditor.setValue(await file.text());
+      outputEditor.setValue("");
+      showError(null);
+      showStatus(null);
+      if (inputHost) rememberZoneFiles(inputHost, [file]);
+    } catch (e) {
+      showError(message(e));
+    }
+  }
+
+  function isYamlFile(file: File): boolean {
+    const name = file.name.toLowerCase();
+    return name.endsWith(".yaml") || name.endsWith(".yml")
+      || file.type === "application/yaml" || file.type === "text/yaml" || file.type === "text/x-yaml";
+  }
+
   clearBtn?.addEventListener("click", () => {
     inputEditor.setValue("");
     outputEditor.setValue("");
     showError(null);
     showStatus(null);
+    if (inputHost) forgetZoneFiles(inputHost);
     inputEditor.focus();
   });
 
   pasteBtn?.addEventListener("click", async () => {
     try {
       inputEditor.setValue(await navigator.clipboard.readText());
+      if (inputHost) forgetZoneFiles(inputHost);
       inputEditor.focus();
     } catch {
       /* clipboard read denied/unavailable — user can paste with Ctrl/Cmd-V */
     }
   });
+
+  fileInput?.addEventListener("change", () => {
+    const file = fileInput.files?.[0];
+    if (file) void loadFile(file);
+    fileInput.value = "";
+  });
+  if (inputHost) bindEditorFileDrop(inputHost, isYamlFile, (file) => void loadFile(file));
 
   copyBtn?.addEventListener("click", () => {
     const text = outputEditor.getValue();

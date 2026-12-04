@@ -13,6 +13,7 @@
  */
 import { startToolOperation } from "@/scripts/analytics/instrumentation";
 import { bindEditorFileDrop, downloadText, loadEditorKit, type MdtEditor } from "@/scripts/codemirror-loader";
+import { forgetZoneFiles, rememberZoneFiles } from "@/scripts/page-files";
 import { bindLoadExample, copyWithFeedback, syncEmptyState } from "@/scripts/tool-ui";
 import { presentDiagnostic, shiftDiagnostic, type DiagnosticStrings, type ParseDiagnostic } from "@/tools/parse-diagnostics";
 import { locateXmlError, xmlEngineDiagnostic } from "@/tools/xml-diagnostics";
@@ -97,7 +98,12 @@ async function init(): Promise<void> {
     if (copyBtn) copyBtn.disabled = empty;
   }
   syncEmpty();
-  if (exampleBtn) bindLoadExample(exampleBtn, () => editor.setValue(EXAMPLE), editor.view.contentDOM);
+  if (exampleBtn) {
+    bindLoadExample(exampleBtn, () => {
+      editor.setValue(EXAMPLE);
+      forgetZoneFiles(editorHost);
+    }, editor.view.contentDOM);
+  }
 
   // Settings persistence (parity). Input text is intentionally NOT persisted.
   try {
@@ -146,6 +152,7 @@ async function init(): Promise<void> {
   function clearAll() {
     editor.setValue("");
     setError("");
+    forgetZoneFiles(editorHost);
     editor.focus();
   }
 
@@ -153,6 +160,7 @@ async function init(): Promise<void> {
     try {
       editor.setValue(await file.text());
       setError("");
+      rememberZoneFiles(editorHost, [file]);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }

@@ -12,6 +12,8 @@
  */
 import { startToolOperation } from "@/scripts/analytics/instrumentation";
 import { bindEditorFileDrop, downloadText, loadEditorKit, type MdtEditor } from "@/scripts/codemirror-loader";
+import { forgetZoneFiles, rememberZoneFiles } from "@/scripts/page-files";
+import { attachResultOpenWith } from "@/scripts/result-open-with";
 import { bindLoadExample, copyWithFeedback, syncEmptyState } from "@/scripts/tool-ui";
 import { locateJsonError } from "@/tools/json-diagnostics";
 import { formatJson } from "@/tools/json-format";
@@ -117,7 +119,12 @@ async function init() {
     if (copyBtn) copyBtn.disabled = empty;
   }
   syncEmpty();
-  if (exampleBtn) bindLoadExample(exampleBtn, () => editor.setValue(EXAMPLE), editor.view.contentDOM);
+  if (exampleBtn) {
+    bindLoadExample(exampleBtn, () => {
+      editor.setValue(EXAMPLE);
+      forgetZoneFiles(editorHost);
+    }, editor.view.contentDOM);
+  }
 
   // Restore saved settings (input text persistence intentionally dropped — privacy).
   const savedIndent = storageGet(KEYS.indent);
@@ -164,13 +171,16 @@ async function init() {
   function clearAll() {
     editor.setValue("");
     setError("");
+    forgetZoneFiles(editorHost);
     editor.focus();
   }
 
   async function loadFile(file: File) {
+    // The whole file is read into the editor. There is no separate size ceiling.
     try {
       editor.setValue(await file.text());
       setError("");
+      rememberZoneFiles(editorHost, [file]);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -186,7 +196,15 @@ async function init() {
     if (file) void loadFile(file);
     fileInput.value = ""; // re-selecting the same file fires change again
   });
-  saveBtn?.addEventListener("click", () => downloadText(editor.getValue(), "formatted.json", "application/json"));
+  saveBtn?.addEventListener("click", () => {
+    if (!saveBtn) return;
+    const text = editor.getValue();
+    const blob = new Blob([text], { type: "application/json" });
+    const host = saveBtn.parentElement;
+    // formatted.json is a real JSON file. Offer json explorer / converter / playground.
+    if (host) attachResultOpenWith(host, "formatted.json", "application/json", () => blob);
+    downloadText(text, "formatted.json", "application/json");
+  });
 
   // Auto-format on settings change (legacy parity; settings persist, input does not).
   indentSelect?.addEventListener("change", () => {

@@ -2,6 +2,8 @@
   "Title": "デスクトップ",
   "OpenDesktop": "デスクトップ",
   "OpenToolOnDesktop": "デスクトップで開く",
+  "OpenFileOnDesktop": "このファイルをデスクトップで開く",
+  "OpenFileTooLarge": "ファイルが {0} を超えていて、このページはファイルハンドルを持たないため、デスクトップにはコピーしません。",
   "BackToCatalog": "カタログに戻る",
   "Search": "検索",
   "SearchPlaceholder": "ツールを検索",

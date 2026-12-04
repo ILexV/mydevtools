@@ -19,6 +19,7 @@ import {
   numberCodeLines,
   type MarkdownPdfOptions,
 } from "@/tools/markdown-pdf";
+import { forgetZoneFiles, rememberZoneFiles } from "@/scripts/page-files";
 import { bindDropzone, bindEmptyState, bindLoadExample, setFieldValue, syncEmptyState } from "@/scripts/tool-ui";
 import { createAutomaticToolUse } from "@/scripts/analytics/automatic-use";
 
@@ -348,6 +349,7 @@ function init(): void {
     telemetry.changed();
     if (file.size > MARKDOWN_PDF_MAX_BYTES) {
       showError(ui.errorTooLarge);
+      rememberZoneFiles(root!, []);
       return;
     }
     let text: string;
@@ -355,10 +357,12 @@ function init(): void {
       text = await file.text();
     } catch {
       showError(ui.errorRead);
+      forgetZoneFiles(root!);
       return;
     }
     if (looksBinary(text)) {
       showError(ui.errorBinary);
+      forgetZoneFiles(root!);
       return;
     }
     docTitle = markdownPdfTitle(file.name, ui.defaultTitle);
@@ -386,6 +390,7 @@ function init(): void {
       docTitle = strings.defaultTitle;
       if (fileName) fileName.textContent = "";
       setFieldValue(input, "");
+      forgetZoneFiles(root);
     });
   }
 
@@ -394,6 +399,7 @@ function init(): void {
       docTitle = strings.defaultTitle;
       if (fileName) fileName.textContent = "";
       setFieldValue(input, strings.example);
+      forgetZoneFiles(root);
     });
   }
 

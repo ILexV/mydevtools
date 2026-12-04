@@ -112,6 +112,7 @@ const stringsJson = JSON.stringify({
       changeLabel={t(lang, ns, "CreateDropChange")}
       sub={t(lang, ns, "CreateDropHint")}
       data-archive-create-dropzone
+      data-page-file="off"
       inputProps={{ "data-archive-create-files": true }}
     />
     <FileButton label={t(lang, ns, "CreateFolderButton")} inputProps={{ "data-archive-create-folder": true, multiple: true, ...({ webkitdirectory: true } as Record<string, boolean>) }} />

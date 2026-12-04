@@ -2,6 +2,8 @@
   "Title": "Desktop",
   "OpenDesktop": "Desktop",
   "OpenToolOnDesktop": "Open on desktop",
+  "OpenFileOnDesktop": "Open this file on desktop",
+  "OpenFileTooLarge": "This file is larger than {0}, and this page has no file handle, so it is not copied onto the desktop.",
   "BackToCatalog": "Back to catalog",
   "Search": "Search",
   "SearchPlaceholder": "Search tools",

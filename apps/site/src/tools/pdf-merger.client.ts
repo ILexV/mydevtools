@@ -21,6 +21,7 @@ import { oversizedFileMessage } from "@/scripts/whole-file-message";
 import { mergePdfs, pdfModuleReady } from "@/scripts/wasm/pdf-client";
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
+import { rememberZoneFiles } from "@/scripts/page-files";
 import { bindDropzone, engineLost, revealOutput, separateWasmLoad, setFileProgressVisible } from "@/scripts/tool-ui";
 import { formatBytes } from "@/lib/format";
 import { paintByteJob } from "@/tools/byte-job-progress";
@@ -184,6 +185,11 @@ function init() {
     }
   }
 
+  /** Full merge list for the desktop file command. A rejected drop republishes this list. */
+  function publishPageFiles(): void {
+    rememberZoneFiles(zone!, files);
+  }
+
   /** Any list change: back to "Ready", merge button returns, result hidden (legacy parity). */
   function listChanged(focus?: [number, "up" | "down" | "remove"]) {
     merged = false;
@@ -192,10 +198,14 @@ function init() {
     hideResult();
     renderRows(focus);
     updateMergeState();
+    publishPageFiles();
   }
 
   function addFiles(incoming: File[]) {
-    if (merging || incoming.length === 0) return;
+    if (merging || incoming.length === 0) {
+      publishPageFiles();
+      return;
+    }
     const pdfs = incoming.filter(isPdfFile);
     const notes: string[] = [];
     if (pdfs.length < incoming.length) notes.push(strings.errorNotPdf);
@@ -210,7 +220,10 @@ function init() {
     if (oversized) notes.push(oversized);
     if (notes.length) showError(notes.join("\n"));
     else clearError();
-    if (valid.length === 0) return;
+    if (valid.length === 0) {
+      publishPageFiles();
+      return;
+    }
     files = [...files, ...valid];
     listChanged();
   }

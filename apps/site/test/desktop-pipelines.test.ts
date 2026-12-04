@@ -91,6 +91,19 @@ test("files are routed to matching tools first, then to any-file tools", () => {
   assert.equal(toolsForFiles([{ name: "data.bin.br", type: "application/x-brotli" }], slugs)[0], "archive-explorer");
   const csv = toolsForFiles([{ name: "export.csv", type: "text/csv" }], slugs);
   assert.equal(csv[0], "csv-explorer");
+  assert.equal(toolsForFiles([{ name: "notes.yaml", type: "" }], slugs)[0], "yaml-beautifier-validator");
+  assert.equal(toolsForFiles([{ name: "notes.yml", type: "application/yaml" }], slugs)[0], "yaml-beautifier-validator");
+  assert.equal(toolsForFiles([{ name: "notes.yaml", type: "text/plain" }], slugs)[0], "yaml-beautifier-validator");
+  assert.equal(toolsForFiles([{ name: "SHA256SUMS", type: "" }], slugs)[0], "hash-calculator");
+  assert.equal(toolsForFiles([{ name: "dist/app.sha256", type: "" }], slugs)[0], "hash-calculator");
+  assert.equal(toolsForFiles([{ name: "readme-sha256.txt", type: "text/plain" }], slugs)[0], "log-analyzer");
+  assert.equal(toolsForFiles([{ name: "checksums.txt", type: "" }], slugs)[0], "log-analyzer");
+  const checksumAndCsv = toolsForFiles(
+    [{ name: "SHA256SUMS", type: "" }, { name: "export.csv", type: "text/csv" }],
+    slugs,
+  );
+  assert.equal(checksumAndCsv[0], "hash-calculator");
+  assert.equal(checksumAndCsv.includes("csv-explorer"), false);
   assert.equal(csv.includes("data-format-converter"), true);
   assert.equal(csv.includes("local-data-playground"), true);
   for (const route of Object.values(manifestAccept())) for (const ext of route) assert.match(ext, /^\.[a-z0-9]+$/);

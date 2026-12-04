@@ -35,6 +35,7 @@ const s = {
   emptyHint: t(lang, ns, "EmptyHint"),
   outputEmpty: t(lang, ns, "OutputEmpty"),
   loadExample: t(lang, "common", "Common_LoadExample"),
+  open: t(lang, "common", "Common_Open"),
   paste: t(lang, ns, "Paste"),
   keyboardHint: t(lang, ns, "EditorKeyboardHint"),
 };
@@ -44,6 +45,10 @@ const stringsJson = JSON.stringify({ ...s, phrases: editorPhrases(lang), diag: d
 <div class="ds-workbench" data-yaml-tool>
   <ToolPanel title={s.inputLabel}>
     <Fragment slot="actions">
+      <label class="ds-btn ds-btn-small ds-btn-ghost ds-file-btn">
+        <input type="file" accept=".yaml,.yml,application/yaml,text/yaml,text/x-yaml" data-yaml-file />
+        {s.open}
+      </label>
       <button type="button" class="ds-btn ds-btn-small ds-btn-ghost" data-yaml-paste>{s.paste}</button>
       <button type="button" class="ds-btn ds-btn-small ds-btn-ghost" data-yaml-clear>{s.clear}</button>
     </Fragment>

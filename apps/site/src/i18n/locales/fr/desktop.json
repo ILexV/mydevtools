@@ -2,6 +2,8 @@
   "Title": "Bureau",
   "OpenDesktop": "Bureau",
   "OpenToolOnDesktop": "Ouvrir sur le bureau",
+  "OpenFileOnDesktop": "Ouvrir ce fichier sur le bureau",
+  "OpenFileTooLarge": "Ce fichier dépasse {0} et cette page n’a pas de handle de fichier, il n’est donc pas copié sur le bureau.",
   "BackToCatalog": "Retour au catalogue",
   "Search": "Rechercher",
   "SearchPlaceholder": "Rechercher un outil",

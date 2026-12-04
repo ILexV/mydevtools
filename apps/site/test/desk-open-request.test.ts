@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deskOpenRequest } from "../src/desktop/open-request.ts";
+import { deskFileLaunch, deskOpenRequest } from "../src/desktop/open-request.ts";
 
 const known = new Set(["uuid-generator", "markdown-to-pdf"]);
 
@@ -21,6 +21,30 @@ test("an unknown, empty, or decorative ?open= opens nothing and still drops the 
   assert.equal(deskOpenRequest("?open=not-a-tool&launch=abc", known).search, "launch=abc");
   assert.equal(deskOpenRequest("?launch=abc&open=markdown-to-pdf", known).slug, "markdown-to-pdf");
   assert.equal(deskOpenRequest("?launch=abc&open=markdown-to-pdf", known).search, "launch=abc");
+});
+
+test("a file handoff opens only with a known tool and both parameters leave the address", () => {
+  const key = "123e4567-e89b-12d3-a456-426614174000";
+  const launch = deskFileLaunch(`?open=uuid-generator&handoff=${key}`, known);
+  assert.equal(launch.slug, "uuid-generator");
+  assert.equal(launch.handoff, key);
+  assert.equal(launch.consumed, true);
+  assert.equal(launch.search, "");
+  const bare = deskFileLaunch(`?handoff=${key}`, known);
+  assert.equal(bare.slug, null);
+  assert.equal(bare.handoff, null);
+  assert.equal(bare.consumed, true);
+  assert.equal(bare.search, "");
+  const unknown = deskFileLaunch(`?open=not-a-tool&handoff=${key}&launch=abc`, known);
+  assert.equal(unknown.slug, null);
+  assert.equal(unknown.handoff, null);
+  assert.equal(unknown.search, "launch=abc");
+  assert.deepEqual(deskFileLaunch("?open=markdown-to-pdf", known), {
+    slug: "markdown-to-pdf",
+    handoff: null,
+    consumed: true,
+    search: "",
+  });
 });
 
 test("a desk address without ?open= stays untouched", () => {

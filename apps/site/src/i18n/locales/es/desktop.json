@@ -2,6 +2,8 @@
   "Title": "Escritorio",
   "OpenDesktop": "Escritorio",
   "OpenToolOnDesktop": "Abrir en el escritorio",
+  "OpenFileOnDesktop": "Abrir este archivo en el escritorio",
+  "OpenFileTooLarge": "El archivo supera {0} y esta página no tiene un identificador de archivo, así que no se copia al escritorio.",
   "BackToCatalog": "Volver al catálogo",
   "Search": "Buscar",
   "SearchPlaceholder": "Buscar herramientas",

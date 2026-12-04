@@ -14,6 +14,7 @@
  */
 import { demoteHeadings, sanitizeHtml } from "@/tools/markdown-sanitize";
 import { readOpenText } from "@/scripts/read-open-text";
+import { forgetZoneFiles } from "@/scripts/page-files";
 import { bindDropzone, bindEmptyState, bindLoadExample, copyWithFeedback, setFieldValue, syncEmptyState } from "@/scripts/tool-ui";
 import { createAutomaticToolUse } from "@/scripts/analytics/automatic-use";
 import { attachResultOpenWith } from "@/scripts/result-open-with";
@@ -118,6 +119,7 @@ function init(): void {
       if (!file) return;
       void readOpenText(file).then((result) => {
         if ("error" in result) {
+          forgetZoneFiles(fileDrop);
           errorDiv.textContent = result.error;
           errorDiv.hidden = false;
           return;
@@ -340,6 +342,7 @@ function init(): void {
     clearBtn.addEventListener("click", () => {
       input.value = "";
       renderMarkdown();
+      if (fileDrop) forgetZoneFiles(fileDrop);
     });
   }
 
@@ -388,7 +391,12 @@ function init(): void {
   });
 
   // Sample document only on explicit request (never preloaded silently).
-  if (exampleBtn) bindLoadExample(exampleBtn, () => setFieldValue(input, strings.example));
+  if (exampleBtn) {
+    bindLoadExample(exampleBtn, () => {
+      setFieldValue(input, strings.example);
+      if (fileDrop) forgetZoneFiles(fileDrop);
+    });
+  }
 
   // Load marked on demand, then initial render.
   void ensureMarked()

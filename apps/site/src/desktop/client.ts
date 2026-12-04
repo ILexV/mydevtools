@@ -31,7 +31,8 @@ import { linkDelivery, parseFrameMessage, parseOpenWithMessage, transferDelivery
 import { deliverFiles } from "./file-delivery.ts";
 import { openWithVisibleCount, toolsForFiles } from "./file-routes.ts";
 import { takeLaunchFiles } from "./launch-store.ts";
-import { deskOpenRequest } from "./open-request.ts";
+import { deskFileLaunch } from "./open-request.ts";
+import { takeHandoffFiles } from "@/scripts/file-handoff";
 import { addLink, dropWindows, incoming, linkProblem, outgoing, type WindowLink } from "./links.ts";
 import { STRUCTURED_TARGETS, TARGETS, TEXT_TARGETS, canReceive, isTransferMediaType, resultTargets } from "@/scripts/transfer-specs";
 import { createTaskPreview } from "./task-preview.ts";
@@ -3563,14 +3564,25 @@ export function bootDesktop(): void {
 
   /**
    * A tool page's "Open on desktop" link lands here with `?open=<slug>`.
-   * Launch that tool (or bring its window forward) and drop the parameter so
-   * the address stays `/{lang}/desktop/`. An unknown slug only cleans the URL.
+   * "Open this file on desktop" also passes `handoff`. Launch that tool, deliver
+   * the parked files when the key is present, and drop both parameters so the
+   * address stays `/{lang}/desktop/`. An unknown slug only cleans the URL.
+   * The parameters leave the address before the async read.
    */
   function openRequestedTool(): void {
-    const requested = deskOpenRequest(location.search, slugs);
-    if (!requested.consumed) return;
-    history.replaceState(history.state, "", `${location.pathname}${requested.search ? `?${requested.search}` : ""}${location.hash}`);
-    if (requested.slug) openTool(requested.slug, false);
+    const launch = deskFileLaunch(location.search, slugs);
+    if (!launch.consumed) return;
+    history.replaceState(history.state, "", `${location.pathname}${launch.search ? `?${launch.search}` : ""}${location.hash}`);
+    if (!launch.slug) return;
+    if (!launch.handoff) {
+      openTool(launch.slug, false);
+      return;
+    }
+    const slug = launch.slug;
+    void takeHandoffFiles(launch.handoff).then((files) => {
+      if (files.length > 0) openFilesIn(slug, files);
+      else openTool(slug, false);
+    });
   }
 
   /** Files the OS opened with the installed app (`/launch/` stored their handles for this page). */

@@ -6,6 +6,7 @@
  */
 import { computeStats, readingMinutes } from "@/tools/word-stats";
 import { readOpenText } from "@/scripts/read-open-text";
+import { forgetZoneFiles } from "@/scripts/page-files";
 import { bindDropzone, bindEmptyState, bindLoadExample, copyWithFeedback, setFieldValue } from "@/scripts/tool-ui";
 import { createAutomaticToolUse } from "@/scripts/analytics/automatic-use";
 
@@ -50,10 +51,15 @@ function init() {
   };
   const inputHost = root.querySelector<HTMLElement>("[data-wc-input-host]");
   const exampleBtn = root.querySelector<HTMLButtonElement>("[data-wc-example]");
+  const fileDrop = root.querySelector<HTMLElement>("[data-wc-drop]");
+  const fileInput = root.querySelector<HTMLInputElement>("[data-wc-file]");
   const syncInput = inputHost ? bindEmptyState(inputHost, textarea) : () => {};
   if (exampleBtn && strings.example) {
     const sample = strings.example;
-    bindLoadExample(exampleBtn, () => setFieldValue(textarea, sample));
+    bindLoadExample(exampleBtn, () => {
+      setFieldValue(textarea, sample);
+      if (fileDrop) forgetZoneFiles(fileDrop);
+    });
   }
   const nf = new Intl.NumberFormat(document.documentElement.lang || undefined);
   const telemetry = createAutomaticToolUse("word-counter");
@@ -64,14 +70,13 @@ function init() {
     errorEl.hidden = message === null;
   }
 
-  const fileDrop = root.querySelector<HTMLElement>("[data-wc-drop]");
-  const fileInput = root.querySelector<HTMLInputElement>("[data-wc-file]");
   if (fileDrop && fileInput) {
     bindDropzone(fileDrop, fileInput, (files) => {
       const file = files[0];
       if (!file) return;
       void readOpenText(file).then((result) => {
         if ("error" in result) {
+          forgetZoneFiles(fileDrop);
           showError(result.error);
           return;
         }
@@ -106,6 +111,7 @@ function init() {
     syncInput();
     showError(null);
     render();
+    if (fileDrop) forgetZoneFiles(fileDrop);
     textarea.focus();
   });
 

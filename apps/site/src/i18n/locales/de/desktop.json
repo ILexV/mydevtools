@@ -2,6 +2,8 @@
   "Title": "Schreibtisch",
   "OpenDesktop": "Schreibtisch",
   "OpenToolOnDesktop": "Auf dem Schreibtisch öffnen",
+  "OpenFileOnDesktop": "Diese Datei auf dem Schreibtisch öffnen",
+  "OpenFileTooLarge": "Die Datei ist größer als {0}, und diese Seite hält keinen Datei-Handle, daher wird sie nicht auf den Schreibtisch kopiert.",
   "BackToCatalog": "Zurück zum Katalog",
   "Search": "Suchen",
   "SearchPlaceholder": "Werkzeuge suchen",

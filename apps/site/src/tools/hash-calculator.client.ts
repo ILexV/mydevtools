@@ -21,11 +21,13 @@ import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol
 import { HASH_ALGORITHMS, DEFAULT_HASH_ALGORITHMS } from "@/tools/hash-algorithms";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
 import { matchingDigests, parseExpectedHash } from "@/tools/hash-compare";
-import { algorithmsToSelect, hashManifestTooLarge, manifestIssueList, parseManifest, verifyManifest, type Manifest, type ManifestRow } from "@/tools/hash-manifest";
+import { algorithmsToSelect, hashManifestTooLarge, manifestIssueList, parseManifest, takeChecksumManifest, verifyManifest, type Manifest, type ManifestRow } from "@/tools/hash-manifest";
+import { rememberZoneFiles } from "@/scripts/page-files";
 import { formatDuration } from "@/tools/aead-file-helpers";
 import { exportHashResults, HASH_EXPORT_TYPES, type HashExportFormat, type HashResultGroup } from "@/tools/hash-results";
 import { appendMeta, badge, buildFileRow, iconButton, PDF_ICONS, spinner } from "@/tools/pdf-file-ui";
 import { downloadText } from "@/scripts/codemirror-loader";
+import { attachResultOpenWith, clearResultOpenWith } from "@/scripts/result-open-with";
 import {
   bindEmptyState,
   bindDropzone,
@@ -179,6 +181,8 @@ function init() {
   let announceTimer: number | undefined;
   let lastAnnounced = "";
   let manifest: Manifest | null = null;
+  /** The checksum file itself, kept so the desktop command can split it into the manifest slot again. */
+  let manifestSource: File | null = null;
   const labelById: Record<string, string> = Object.fromEntries(HASH_ALGORITHMS.map((a) => [a.id, a.label]));
   const defaultSelection: Record<string, true> = Object.fromEntries(DEFAULT_HASH_ALGORITHMS.map((id) => [id, true]));
   const listFmt = new Intl.ListFormat(document.documentElement.lang || undefined, { type: "conjunction" });
@@ -234,6 +238,9 @@ function init() {
       }));
     }
     syncInput();
+    // Manifest plus payloads, in that order. An empty page forgets the holder
+    // so "Open this file on desktop" hides after Clear.
+    if (inputHost) rememberZoneFiles(inputHost, manifestSource ? [manifestSource, ...currentFiles] : currentFiles);
   }
 
   fileList?.addEventListener("click", (e) => {
@@ -245,12 +252,31 @@ function init() {
   });
   if (inputHost) {
     bindDropzone(inputHost, fileInput, (files) => {
-      if (calculating) return;
-      currentFiles.push(...files);
-      renderFiles();
-      invalidateDigests();
+      void acceptDroppedFiles(files);
     }, { clickToOpen: false });
   }
+  /**
+   * A checksum list in the file drop (SHA256SUMS, *.sha256) goes to the manifest
+   * slot. Other files in the same drop stay the payloads to check. A matching
+   * name that does not parse is hashed like any other file. Delivery stays generic;
+   * the split is here because parsing the list is async.
+   */
+  async function acceptDroppedFiles(files: File[]) {
+    if (files.length === 0) return;
+    // Publish the current list before the await so this batch is not remembered
+    // as the page file while it is still being split.
+    renderFiles();
+    if (calculating) return;
+    const manifestHit = await takeChecksumManifest(files);
+    const rest = manifestHit ? files.filter((file) => file !== manifestHit) : files;
+    if (manifestHit) await loadManifest(manifestHit);
+    if (rest.length > 0) {
+      currentFiles.push(...rest);
+      invalidateDigests();
+    }
+    renderFiles();
+  }
+
   textarea?.addEventListener("input", () => {
     syncInput();
     invalidateDigests();
@@ -541,9 +567,11 @@ function init() {
     }
     if (!parsed || parsed.entries.length === 0) {
       manifest = null;
+      manifestSource = null;
       setManifestName(formatString(strings.manifestInvalid, file.name), true);
     } else {
       manifest = parsed;
+      manifestSource = file;
       setManifestName(formatString(strings.manifestLoaded, file.name, parsed.entries.length), false);
       const add = algorithmsToSelect(parsed, selectedAlgos());
       if (add.length > 0) {
@@ -555,6 +583,7 @@ function init() {
     }
     if (manifestRemove) manifestRemove.hidden = false;
     renderComparison();
+    renderFiles();
   }
 
   manifestFile?.addEventListener("change", () => {
@@ -564,9 +593,11 @@ function init() {
   });
   manifestRemove?.addEventListener("click", () => {
     manifest = null;
+    manifestSource = null;
     setManifestName("", false);
     manifestRemove.hidden = true;
     renderComparison();
+    renderFiles();
     manifestFile?.focus();
   });
 
@@ -576,9 +607,19 @@ function init() {
     if (btn) void copyWithFeedback(btn, btn.dataset.copy ?? "", strings.copied);
   });
   exportBtn?.addEventListener("click", () => {
-    if (!cachedDigests || calculating || digestsStale || !exportFormat) return;
+    if (!cachedDigests || calculating || digestsStale || !exportFormat || !exportBtn) return;
     const format = exportFormat.value as HashExportFormat;
-    downloadText(exportHashResults(cachedDigests, format), `hash-results.${format}`, HASH_EXPORT_TYPES[format]);
+    const name = `hash-results.${format}`;
+    const type = HASH_EXPORT_TYPES[format];
+    const text = exportHashResults(cachedDigests, format);
+    const host = exportBtn.parentElement;
+    // .txt routes to the log analyzer. Only csv and json keep an Open file with menu.
+    if (host) clearResultOpenWith(host);
+    if (host && (format === "csv" || format === "json")) {
+      const blob = new Blob([text], { type });
+      attachResultOpenWith(host, name, type, () => blob);
+    }
+    downloadText(text, name, type);
   });
 
   function setBusy(busy: boolean) {

@@ -18,6 +18,7 @@ import { oversizedFileMessage } from "@/scripts/whole-file-message";
 import { compressPdf, pdfModuleReady } from "@/scripts/wasm/pdf-client";
 import { startToolOperation, type ToolOperation } from "@/scripts/analytics/instrumentation";
 import { localizeResourceError, WasmError } from "@/scripts/wasm/worker-protocol";
+import { rememberZoneFiles } from "@/scripts/page-files";
 import { bindDropzone, engineLost, revealOutput, separateWasmLoad, setFileProgressVisible } from "@/scripts/tool-ui";
 import { formatBytes } from "@/lib/format";
 import { paintByteJob } from "@/tools/byte-job-progress";
@@ -221,11 +222,15 @@ function init() {
       itemsEl!.append(li);
     });
     compress.disabled = compressing || !files.some((f) => f.compressedSize === null);
+    rememberZoneFiles(zone!, files.map((item) => item.file));
   }
 
   function addFiles(incoming: File[]) {
     clearError();
-    if (compressing) return;
+    if (compressing) {
+      rememberZoneFiles(zone!, files.map((item) => item.file));
+      return;
+    }
     const pdfs = incoming.filter(isPdfFile);
     const notes: string[] = [];
     if (pdfs.length < incoming.length) notes.push(strings.errorNotPdf);
@@ -239,7 +244,10 @@ function init() {
     });
     if (oversized) notes.push(oversized);
     if (notes.length) showError(notes.join("\n"));
-    if (accepted.length === 0) return;
+    if (accepted.length === 0) {
+      rememberZoneFiles(zone!, files.map((item) => item.file));
+      return;
+    }
     for (const file of accepted) {
       files.push({ file, compressedSize: null, url: null, blob: null, processing: false, error: null });
     }

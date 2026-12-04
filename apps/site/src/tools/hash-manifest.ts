@@ -104,6 +104,57 @@ export function algoFromManifestName(name: string): string | null {
   return null;
 }
 
+/**
+ * File names that are checksum lists: coreutils `SHA256SUMS` / `sha256sum`,
+ * `CHECKSUMS.md5`, and extensions such as `.sha256` or `.sha512` on
+ * `app-1.0.tar.gz.sha512`. Tighter than `algoFromManifestName`, which also
+ * matches a payload whose name merely contains an algorithm (`readme-sha256.txt`).
+ * Those stay ordinary files so the `.txt` route is not skipped.
+ */
+const CHECKSUM_SUMS_NAME = /^(md5|sha1|sha224|sha256|sha384|sha512|sha3|blake2b|blake2s|blake3|b2|b3)sums?(?:\.txt)?$/i;
+const CHECKSUM_EXTENSIONS = new Set([
+  ".md5", ".sha1", ".sha224", ".sha256", ".sha384", ".sha512",
+  ".sha3", ".b2", ".b3", ".blake2b", ".blake2s", ".blake3",
+]);
+
+export function checksumManifestName(name: string): boolean {
+  const base = (name.split(/[\\/]/).pop() ?? name).trim();
+  if (!base || base === "." || base === "..") return false;
+  if (CHECKSUM_SUMS_NAME.test(base)) return true;
+  const dot = base.lastIndexOf(".");
+  if (dot <= 0) return false;
+  return CHECKSUM_EXTENSIONS.has(base.slice(dot).toLowerCase());
+}
+
+/**
+ * A checksum list is a matching name whose text actually parses into entries.
+ * A right-looking name with no checksum lines is not a manifest.
+ */
+export function checksumListText(name: string, text: string): boolean {
+  if (!checksumManifestName(name)) return false;
+  return parseManifest(text, name).entries.length > 0;
+}
+
+/**
+ * First file in a drop that is a checksum list: the name matches, the size is
+ * at most 16 MiB, and `parseManifest` returns entries. A matching name that
+ * does not parse stays in the caller's file list. Two lists: the first wins
+ * and the second stays a payload. Files whose names do not match are not read.
+ */
+export async function takeChecksumManifest(files: readonly File[]): Promise<File | null> {
+  for (const file of files) {
+    if (!checksumManifestName(file.name) || hashManifestTooLarge(file.size)) continue;
+    let text = "";
+    try {
+      text = await file.text();
+    } catch {
+      continue;
+    }
+    if (parseManifest(text, file.name).entries.length > 0) return file;
+  }
+  return null;
+}
+
 function unescapeGnuName(name: string): string {
   return name.replace(/\\(\\|n|r)/g, (_, c: string) => (c === "n" ? "\n" : c === "r" ? "\r" : "\\"));
 }

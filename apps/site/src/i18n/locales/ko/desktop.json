@@ -2,6 +2,8 @@
   "Title": "바탕 화면",
   "OpenDesktop": "바탕 화면",
   "OpenToolOnDesktop": "바탕 화면에서 열기",
+  "OpenFileOnDesktop": "이 파일을 바탕 화면에서 열기",
+  "OpenFileTooLarge": "파일이 {0}보다 크고 이 페이지에 파일 핸들이 없어 바탕 화면으로 복사하지 않습니다.",
   "BackToCatalog": "카탈로그로",
   "Search": "검색",
   "SearchPlaceholder": "도구 검색",

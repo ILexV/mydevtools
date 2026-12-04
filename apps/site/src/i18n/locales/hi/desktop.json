@@ -2,6 +2,8 @@
   "Title": "डेस्कटॉप",
   "OpenDesktop": "डेस्कटॉप",
   "OpenToolOnDesktop": "डेस्कटॉप पर खोलें",
+  "OpenFileOnDesktop": "इस फ़ाइल को डेस्कटॉप पर खोलें",
+  "OpenFileTooLarge": "यह फ़ाइल {0} से बड़ी है और इस पृष्ठ के पास फ़ाइल हैंडल नहीं है, इसलिए इसे डेस्कटॉप पर कॉपी नहीं किया जाता।",
   "BackToCatalog": "कैटलॉग पर वापस",
   "Search": "खोज",
   "SearchPlaceholder": "उपकरण खोजें",

@@ -115,6 +115,8 @@ const catLabel = categoryLabel(lang, tool.category);
 const monoLen = Math.min(4, [...tool.monogram].length);
 const related = relatedTools(lang, slug);
 const deskLabel = t(lang, "desktop", "OpenToolOnDesktop");
+const deskFileLabel = t(lang, "desktop", "OpenFileOnDesktop");
+const deskFileTooLarge = t(lang, "desktop", "OpenFileTooLarge");
 const deskHref = `${localizedPath(lang, "desktop")}?open=${encodeURIComponent(slug)}`;
 const favLabel = t(lang, "common", "Badge_Favorite");
 const shareLabel = t(lang, "common", "Common_Share");
@@ -229,6 +231,17 @@ const catalogJson = JSON.stringify(Object.fromEntries(
           </a>
           <button
             type="button"
+            class="ds-btn ds-btn-small desk-open"
+            data-desk-open-file
+            data-href={deskHref}
+            data-too-large={deskFileTooLarge}
+            hidden
+          >
+            <Icon name="desktop" size={14} />
+            <span>{deskFileLabel}</span>
+          </button>
+          <button
+            type="button"
             class="ds-icon-btn fav-toggle"
             data-fav-toggle
             data-slug={slug}
@@ -270,11 +283,13 @@ const catalogJson = JSON.stringify(Object.fromEntries(
           </ul>
         </details>
       )}
+      <p class="ds-hint desk-open" data-desk-open-file-note hidden></p>
       {ActiveTool && <ActiveTool lang={lang} />}
       <ToolTransfer lang={lang} slug={slug} />
     </div>
     <script>
       import "@/scripts/handoff.client.ts";
+      import "@/scripts/desk-file-open.client.ts";
     </script>
 
     <ToolSeoContent locale={lang} namespace={namespace} />

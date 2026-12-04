@@ -910,11 +910,17 @@ function init() {
     if (loading) loading.hidden = true;
   });
   downloadAllBtn?.addEventListener("click", () => {
-    if (results.length < 2 || !file) return;
-    const url = URL.createObjectURL(storedZip(results));
+    if (results.length < 2 || !file || !downloadAllBtn) return;
+    // Stored split zip is already in memory. Offer it in archive explorer
+    // beside the download; the shared text download helper stays menu-free.
+    const blob = storedZip(results);
+    const name = `${baseName(file.name)}_split.zip`;
+    const host = downloadAllBtn.parentElement;
+    if (host) attachResultOpenWith(host, name, "application/zip", () => blob);
+    const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${baseName(file.name)}_split.zip`;
+    a.download = name;
     document.body.append(a);
     a.click();
     a.remove();

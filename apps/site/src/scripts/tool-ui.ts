@@ -8,6 +8,8 @@
  * `*.client.ts`; nothing here runs on import (SSR/tree-shake safe).
  */
 
+import { forgetZoneFiles, pageFileRevision, rememberZoneFiles } from "@/scripts/page-files";
+
 const restoreTimers = new WeakMap<HTMLElement, number>();
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -243,6 +245,15 @@ export function bindDropzone(
   let depth = 0;
   const setOver = (on: boolean) => zone.classList.toggle("is-dragover", on);
   const isDisabled = () => zone.getAttribute("aria-disabled") === "true" || input?.disabled === true;
+  // A tool that publishes its full list inside onFiles bumps the revision.
+  // Otherwise the last drop is the page file. data-page-file="off" opts out
+  // (archive creation, a QR logo) so those files are not "the page file".
+  const deliverZoneFiles = (files: File[]) => {
+    const before = pageFileRevision();
+    onFiles(files);
+    if (zone.dataset.pageFile === "off") return;
+    if (pageFileRevision() === before) rememberZoneFiles(zone, files);
+  };
 
   const onEnter = (e: DragEvent) => {
     if (!clickToOpen && !e.dataTransfer?.types.includes("Files")) return;
@@ -267,7 +278,7 @@ export function bindDropzone(
     setOver(false);
     if (isDisabled()) return;
     const files = Array.from(e.dataTransfer?.files ?? []);
-    if (files.length > 0) onFiles(input?.multiple ? files : files.slice(0, 1));
+    if (files.length > 0) deliverZoneFiles(input?.multiple ? files : files.slice(0, 1));
   };
   const onClick = (e: MouseEvent) => {
     // Inner buttons (clear/change) and the input itself handle their own clicks.
@@ -279,7 +290,7 @@ export function bindDropzone(
     if (!input) return;
     const files = Array.from(input.files ?? []);
     input.value = "";
-    if (files.length > 0) onFiles(files);
+    if (files.length > 0) deliverZoneFiles(files);
   };
 
   zone.addEventListener("dragenter", onEnter);
@@ -305,6 +316,7 @@ export function bindDropzone(
  */
 export function setDropzoneHasFile(zone: HTMLElement, hasFile: boolean): void {
   zone.classList.toggle("has-file", hasFile);
+  if (!hasFile) forgetZoneFiles(zone);
   const text = zone.querySelector<HTMLElement>(".ds-file-btn-text[data-change-label]");
   if (!text) return;
   const next = hasFile ? text.dataset.changeLabel : text.dataset.chooseLabel;

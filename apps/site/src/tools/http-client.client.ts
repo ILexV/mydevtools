@@ -72,7 +72,7 @@ import {
 import { bindCookiesDialog, cookieItem, type CookiesDialogStrings } from "@/tools/http-cookies-dialog";
 import { openTabIds, requestFingerprint, tabAfterClose, withOpenTab } from "@/tools/http-tabs";
 import { exportPostman, importPostman, PostmanError, postmanCollectionTooLarge, type PostmanImport } from "@/tools/http-postman";
-import { HarError, harTooLarge, importHar, type HarImport } from "@/tools/http-har";
+import { exportHar, HarError, harTooLarge, importHar, type HarImport } from "@/tools/http-har";
 import { bodyTexts, hasBody, type BodyFields } from "@/tools/http-body";
 import { createFileField, FileStore } from "@/tools/http-file-field";
 import { createFormDataEditor, createRowsEditor, type FormDataStrings } from "@/tools/http-rows-editor";
@@ -122,6 +122,7 @@ interface Strings extends StreamStrings, CookiesDialogStrings, CertificatesStrin
   HarOmittedHeaders: string;
   HarUnsupported: string;
   ExportPostman: string;
+  ExportHar: string;
   PostmanImported: string;
   PostmanEnvironmentImported: string;
   PostmanScripts: string;
@@ -460,7 +461,7 @@ function init(): void {
     workspace.requests.push(initial);
   }
   type TreeTarget = { kind: "root" } | { kind: HttpWorkspaceItemKind; id: string };
-  type TreeAction = "new-request" | "new-folder" | "import-curl" | "import-postman" | "import-har" | "export-postman" | "run" | "cookies" | "client-settings" | "settings" | "rename"
+  type TreeAction = "new-request" | "new-folder" | "import-curl" | "import-postman" | "import-har" | "export-postman" | "export-har" | "run" | "cookies" | "client-settings" | "settings" | "rename"
     | "move" | "delete";
   let workspaceDirty = false;
   let currentRequest = workspace.requests.find((request) => request.id === workspace.selectedId)!;
@@ -1608,6 +1609,7 @@ function init(): void {
             { action: "import-postman", label: workspaceUi.strings.ImportPostman },
             { action: "import-har", label: workspaceUi.strings.ImportHar },
             { action: "export-postman", label: workspaceUi.strings.ExportPostman },
+            { action: "export-har", label: workspaceUi.strings.ExportHar },
             { action: "run", label: workspaceUi.strings.RunCollection, separate: true },
           ]
         : target.kind === "folder"
@@ -1618,6 +1620,7 @@ function init(): void {
               { action: "import-postman", label: workspaceUi.strings.ImportPostman },
               { action: "import-har", label: workspaceUi.strings.ImportHar },
               { action: "export-postman", label: workspaceUi.strings.ExportPostman },
+              { action: "export-har", label: workspaceUi.strings.ExportHar },
               { action: "run", label: workspaceUi.strings.RunCollection, separate: true },
               { action: "settings", label: workspaceUi.strings.FolderSettings, separate: true },
               { action: "rename", label: workspaceUi.strings.RenameFolder },
@@ -2561,6 +2564,20 @@ function init(): void {
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
   }
 
+  /** Downloads a folder, or the whole tree, as `<name>.har`. The cookie jar is not included. */
+  function exportHarFile(folderId: string | null): void {
+    if (!saveWorkspaceNow()) return;
+    const name = folderId === null ? "MyDevTools" : workspace.folders.find((folder) => folder.id === folderId)?.name ?? "MyDevTools";
+    const har = exportHar(workspace, folderId);
+    const blob = new Blob([`${JSON.stringify(har, null, 2)}\n`], { type: "application/har+json" });
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = `${name.replace(/[\\/:*?"<>|\u0000-\u001f]/gu, "_").trim().slice(0, 120) || "collection"}.har`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+  }
+
   // A cURL command pasted into the URL field replaces the open request's fields, like Postman.
   workspaceUi.requestUrl.addEventListener("paste", (event) => {
     const text = event.clipboardData?.getData("text/plain") ?? "";
@@ -2781,6 +2798,10 @@ function init(): void {
     }
     if (action === "export-postman") {
       if (target.kind !== "request") exportCollection(target.kind === "folder" ? target.id : null);
+      return;
+    }
+    if (action === "export-har") {
+      if (target.kind !== "request") exportHarFile(target.kind === "folder" ? target.id : null);
       return;
     }
     if (target.kind === "root") return;

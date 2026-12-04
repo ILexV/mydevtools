@@ -22,12 +22,12 @@
   "RenderError": "渲染 Markdown 时出错：{message}",
   "MarkedLoadFailed": "Marked.js 库加载失败。请刷新页面。",
   "ExampleMarkdown": "# 版本说明\n\n## 新功能\n\n- 输入时**实时预览**\n- GitHub 风格 Markdown：表格、任务列表、~~删除线~~\n- 复制净化后的 HTML 或下载 `.html` 文件\n\n## 代码\n\n```js\nfunction greet(name) {\n  return `Hello, ${name}!`;\n}\n```\n\n| 功能 | 状态 |\n|---|---|\n| 表格 | ✅ |\n| 任务列表 | ✅ |\n\n- [x] 编写更新日志\n- [ ] 发布版本\n\n> 编辑这段文字，预览会随之更新。",
-  "EmptyHint": "在此编写或粘贴 Markdown，或加载示例。",
+  "EmptyHint": "在此编写或粘贴 Markdown，选择 .md 或 .markdown 文件，将文件拖到页面上，或加载示例。",
   "PreviewEmpty": "输入时，渲染后的预览将显示在这里。",
   "Seo_Introduction": "在一侧输入 Markdown，另一侧实时显示渲染结果——适合起草 README、issue 评论、文档和发布说明，然后导出为 HTML。",
   "Seo_DetailedDescription": "渲染使用 marked 库并启用 GitHub Flavored Markdown：表格、任务列表 `- [x]`、删除线 `~~text~~`、围栏代码块以及裸 URL 自动链接。与 GitHub 评论一样，单个换行会变成 `<br>`，因此多行不会被合并成一段。代码块以等宽字体显示，不进行语法着色。\n\nMarkdown 中的原始 HTML 会被净化：脚本、iframe、表单、样式以及 `onclick` 这类事件属性会被移除，`javascript:` 链接会被拦截，而 `<kbd>`、`<details>`、`<sub>` 等无害标签会保留。链接在新标签页中打开。预览中的标题会降低一级显示，以免与页面标题冲突；**复制 HTML** 和 **下载 HTML** 保留原始的 `<h1>`–`<h6>`。\n\n工具栏可在光标处插入粗体、斜体、标题、链接、图片、行内代码和列表语法，**同步滚动** 让两个窗格保持在相同的相对位置。一切都在浏览器中运行，工具不会保存您的文本——关闭页面前请先复制。",
   "Seo_Examples": "**任务列表**：`- [x] tests` 和 `- [ ] docs` 渲染为一个已勾选和一个未勾选的复选框。\n\n**换行**：两行 `line one` 和 `line two ~~old~~` 变成 `<p>line one<br>line two <del>old</del></p>`。\n\n**表格**：`| A | B |`、`|---|---|`、`| 1 | 2 |` 三行变成带表头行的 HTML 表格。\n\n**不安全的 HTML**：`<script>alert(1)</script><b onclick=x>hi</b>` 导出后只剩 `<b>hi</b>`。",
-  "Seo_HowToSteps": "### 步骤1：编写 Markdown\n在 **Markdown 编辑器** 中输入。首次打开时会显示示例文档；点击 **清除** 从空白页开始。\n\n### 步骤2：用工具栏设置格式\n选中文本，使用格式按钮（粗体、斜体、标题、链接、图片、代码、列表）插入相应语法。\n\n### 步骤3：检查预览\n**预览** 窗格随每次按键更新；开启 **同步滚动** 可让两个窗格一起滚动。\n\n### 步骤4：导出\n使用 **复制 HTML** 或 **复制 Markdown**，或点击 **下载 HTML** 保存带基础样式的 `markdown-preview.html`。",
+  "Seo_HowToSteps": "### 步骤1：编写 Markdown\n**Markdown 编辑器** 一开始是空的。输入或粘贴，点击 **选择文件** 加载 .md 或 .markdown 文件，或将文件拖到页面上。**加载示例** 会填入示例。\n\n### 步骤2：用工具栏设置格式\n选中文本，使用格式按钮（粗体、斜体、标题、链接、图片、代码、列表）插入相应语法。\n\n### 步骤3：检查预览\n**预览** 窗格随每次按键更新；开启 **同步滚动** 可让两个窗格一起滚动。\n\n### 步骤4：导出\n使用 **复制 HTML** 或 **复制 Markdown**，或点击 **下载 HTML** 保存带基础样式的 `markdown-preview.html`。",
   "Seo_Tips": "- 这里无法解析 `img/logo.png` 这样的相对图片路径；请使用完整的 `https://` 地址来显示图片。\n- 其他网站的图片由浏览器直接从对应服务器加载。\n- GitHub 专有的扩展——`@mentions`、`:smile:` 这类表情短代码、Mermaid 图表和数学公式——会显示为纯文本。\n- 可以使用 `<kbd>Ctrl</kbd>` 或 `<details>` 等行内 HTML，但 `style` 和 `class` 属性会被移除。\n- 下载的文件是使用浅色样式的独立页面，可直接打印或作为附件发送。",
   "ToolbarLabel": "格式"
 }

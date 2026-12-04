@@ -101,6 +101,10 @@ test("files are routed to matching tools first, then to any-file tools", () => {
   assert.equal(toolsForFiles([{ name: "site.crt", type: "" }], slugs)[0], "x509");
   assert.equal(toolsForFiles([{ name: "site.cer", type: "application/pkix-cert" }], slugs)[0], "x509");
   assert.equal(toolsForFiles([{ name: "site.der", type: "" }], slugs)[0], "x509");
+  assert.equal(toolsForFiles([{ name: "server.csr", type: "" }], slugs)[0], "x509");
+  assert.equal(toolsForFiles([{ name: "server.csr", type: "application/pkcs10" }], slugs)[0], "x509");
+  assert.equal(toolsForFiles([{ name: "server.csr", type: "application/pkcs10" }], slugs).includes("openssh-keys"), false);
+  assert.deepEqual(manifestAccept()["application/pkcs10"], [".csr"]);
   assert.equal(toolsForFiles([{ name: "key.pem", type: "application/x-pem-file" }], slugs)[0], "openssh-keys");
   assert.equal(toolsForFiles([{ name: "key.pem", type: "", pemArmor: "key" }], slugs).includes("x509"), false);
   assert.equal(toolsForFiles([{ name: "cert.pem", type: "", pemArmor: "certificate" }], slugs)[0], "x509");

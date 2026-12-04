@@ -87,15 +87,15 @@ test("print document sets paper, wrapping, and a safe title", () => {
   assert.doesNotMatch(portrait, /margin: 16mm/);
 });
 
-test("a markdown file opens in markdown-to-pdf", () => {
+test("a markdown file opens in markdown-preview", () => {
   const available = new Set(TOOLS.map((tool) => tool.slug));
   const tools = toolsForFiles([{ name: "README.md", type: "" }], available);
-  assert.equal(tools[0], "markdown-to-pdf");
-  assert.equal(tools.includes("markdown-preview"), true);
+  assert.equal(tools[0], "markdown-preview");
+  assert.equal(tools.includes("markdown-to-pdf"), true);
   assert.equal(tools.includes("word-counter"), true);
   const markdown = toolsForFiles([{ name: "notes.markdown", type: "text/markdown" }], available);
-  assert.equal(markdown[0], "markdown-to-pdf");
-  assert.equal(markdown.includes("markdown-preview"), true);
+  assert.equal(markdown[0], "markdown-preview");
+  assert.equal(markdown.includes("markdown-to-pdf"), true);
   const plain = toolsForFiles([{ name: "notes.txt", type: "text/plain" }], available);
   assert.equal(plain.includes("markdown-to-pdf"), false);
   assert.equal(plain.includes("markdown-preview"), false);

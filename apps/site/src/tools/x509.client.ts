@@ -391,7 +391,9 @@ function init() {
   function isCertFile(file: File): boolean {
     const name = file.name.toLowerCase();
     return name.endsWith(".crt") || name.endsWith(".cer") || name.endsWith(".der") || name.endsWith(".pem")
-      || file.type === "application/pkix-cert" || file.type === "application/x-pem-file"
+      || name.endsWith(".csr")
+      || file.type === "application/pkix-cert" || file.type === "application/pkcs10"
+      || file.type === "application/x-pem-file"
       || file.type === "application/x-x509-ca-cert" || file.type === "application/x-x509-user-cert";
   }
 

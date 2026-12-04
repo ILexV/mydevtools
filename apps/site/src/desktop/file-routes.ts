@@ -68,7 +68,7 @@ export const FILE_ROUTES: readonly FileRoute[] = [
   },
   { extensions: [".xml"], mimeTypes: ["application/xml", "text/xml"], slugs: ["xml-beautifier"] },
   { extensions: [".log", ".clef"], mimeTypes: ["text/x-log"], slugs: ["log-analyzer", "large-file-diff"] },
-  { extensions: [".md", ".markdown"], mimeTypes: ["text/markdown"], slugs: ["markdown-to-pdf", "markdown-preview", "word-counter"] },
+  { extensions: [".md", ".markdown"], mimeTypes: ["text/markdown"], slugs: ["markdown-preview", "markdown-to-pdf", "word-counter"] },
   // Before .txt so a browser that reports text/plain for notes.yaml still lists the YAML tool first.
   { extensions: [".yaml", ".yml"], mimeTypes: ["application/yaml", "text/yaml"], slugs: ["yaml-beautifier-validator"] },
   { extensions: [".txt"], mimeTypes: ["text/plain"], slugs: ["log-analyzer", "word-counter", "text-case-converter", "text-diff-viewer", "large-file-diff"] },
@@ -79,8 +79,11 @@ export const FILE_ROUTES: readonly FileRoute[] = [
   },
   // Brotli has no magic number; the archive explorer trusts the .br name. A benchmark save uses this route.
   { extensions: [".br"], mimeTypes: ["application/x-brotli"], slugs: ["archive-explorer", "compression-benchmark"] },
-  // .crt/.cer/.der are certificates. .pem stays on OpenSSH unless its first armor line is a certificate or a request.
+  // .crt/.cer/.der are certificates. .csr is a PKCS#10 request with its own MIME: putting it on
+  // pkix-cert would label the PWA file handler wrong. .pem stays on OpenSSH unless its first armor
+  // line is a certificate or a request. A .csr is not sniffed.
   { extensions: [".crt", ".cer", ".der"], mimeTypes: ["application/pkix-cert"], slugs: ["x509"] },
+  { extensions: [".csr"], mimeTypes: ["application/pkcs10"], slugs: ["x509"] },
   { extensions: [".pub", ".pem", ".key"], mimeTypes: ["application/x-pem-file"], slugs: ["openssh-keys"] },
   { extensions: [".aead"], mimeTypes: ["application/x-mdt-aead"], slugs: ["aead-file"] },
 ];
@@ -156,7 +159,7 @@ export function toolsForFiles(files: readonly RoutedFile[], available: ReadonlyS
     // SHA256SUMS / *.sha256 open the hash tool first. A name that only mentions
     // an algorithm (readme-sha256.txt) stays on its normal route.
     if (checksumManifestName(file.name)) slugs.push("hash-calculator");
-    // Only a sniffed .pem. .crt/.cer/.der already have their own route, and a private key stays on OpenSSH.
+    // Only a sniffed .pem. .crt/.cer/.der and .csr already have their own route, and a private key stays on OpenSSH.
     if (extension === ".pem" && (file.pemArmor === "certificate" || file.pemArmor === "request")) slugs.push("x509");
     for (const route of FILE_ROUTES) {
       if (route.extensions.includes(extension) || (type && route.mimeTypes.includes(type))) slugs.push(...route.slugs);

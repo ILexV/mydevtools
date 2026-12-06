@@ -38,9 +38,22 @@ export function isImageType(type: string): boolean {
   return type.toLowerCase().startsWith("image/");
 }
 
-/** True when the logo/scan file type is one the WASM decoder supports. */
+/** True when the MIME type is one the WASM decoder supports. An empty type is not enough. */
 export function isDecodableImageType(type: string): boolean {
   return QR_IMAGE_TYPES.includes(type.toLowerCase());
+}
+
+/** PNG, JPEG or WebP name when the operating system omits the MIME type. */
+const QR_LOGO_EXTENSION = /\.(png|jpe?g|webp)$/i;
+
+/**
+ * True when a QR logo is PNG, JPEG or WebP. An empty MIME is accepted only
+ * for those extensions. GIF and SVG stay rejected: a GIF would preview and
+ * then be omitted from the code. `application/octet-stream` is not a logo.
+ */
+export function isQrLogoFile(file: { name?: string; type: string }): boolean {
+  if (isDecodableImageType(file.type)) return true;
+  return file.type === "" && QR_LOGO_EXTENSION.test(file.name ?? "");
 }
 
 /** Legacy parity: decoded text is offered as a link only for http(s) URLs. */

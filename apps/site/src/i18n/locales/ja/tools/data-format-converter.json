@@ -5,7 +5,7 @@
   "Keywords": "csv json 変換, jsonl parquet, ローカルデータ変換, 列の型",
   "InputTitle": "入力ファイル",
   "ChooseFile": "ファイルを選択",
-  "InputHint": "CSV、TSV、JSON配列、JSONL、Parquetに対応。1回に1ファイルを処理できます。",
+  "InputHint": "CSV、TSV、JSON配列、JSONL、NDJSON、Parquetに対応。1回に1ファイルを処理できます。",
   "InputFormat": "入力形式",
   "Auto": "自動検出",
   "Delimiter": "CSV区切り文字",

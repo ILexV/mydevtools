@@ -348,6 +348,25 @@ function exportRequest(request: HttpSavedRequest): Json {
 }
 
 /**
+ * Lifts a folder's inherited auth, collection variables and ancestor scripts
+ * onto a Postman collection so its requests behave the same outside this workspace.
+ * Globals and the active environment stay out. A null folder is the whole tree.
+ */
+function applyInheritedCollectionScope(collection: Json, workspace: HttpWorkspace, folderId: string | null): void {
+  if (folderId === null) return;
+  const auth = exportAuth(effectiveAuth(workspace, { folderId }).auth);
+  if (auth && auth.type !== "noauth") collection.auth = auth;
+  // The environment is left out on purpose: only this folder's chain of collection variables.
+  const scope = collectVariables({ ...workspace, environments: [], activeEnvironmentId: null, globals: [] }, folderId);
+  if (scope.size) collection.variable = [...scope].map(([key, value]) => ({ key, value }));
+  // The folder's own scripts and those above it run for its requests: they become collection scripts.
+  const chain = folderChain(workspace, folderId).map((chainId) => workspace.folders.find((entry) => entry.id === chainId)?.scripts);
+  const joined = (key: keyof HttpScripts) => chain.map((scripts) => scripts?.[key] ?? "").filter((code) => code.trim()).join("\n");
+  const event = exportEvents({ pre: joined("pre"), test: joined("test") });
+  if (event) collection.event = event;
+}
+
+/**
  * Exports a folder (or the whole tree with `folderId` null) as a v2.1 collection.
  * A folder that inherits gets the auth and variables of its ancestors, so its
  * requests behave the same outside this workspace. Global variables are not included.
@@ -368,17 +387,22 @@ export function exportPostman(workspace: HttpWorkspace, folderId: string | null,
     ...workspace.requests.filter((entry) => entry.folderId === parent).map(exportRequest),
   ];
   const collection: Json = { info: { _postman_id: id, name, schema: POSTMAN_SCHEMA }, item: items(folderId) };
-  if (folderId !== null) {
-    const auth = exportAuth(effectiveAuth(workspace, { folderId }).auth);
-    if (auth && auth.type !== "noauth") collection.auth = auth;
-    // The environment is left out on purpose: only this folder's chain of collection variables.
-    const scope = collectVariables({ ...workspace, environments: [], activeEnvironmentId: null, globals: [] }, folderId);
-    if (scope.size) collection.variable = [...scope].map(([key, value]) => ({ key, value }));
-    // The folder's own scripts and those above it run for its requests: they become collection scripts.
-    const chain = folderChain(workspace, folderId).map((chainId) => workspace.folders.find((entry) => entry.id === chainId)?.scripts);
-    const joined = (key: keyof HttpScripts) => chain.map((scripts) => scripts?.[key] ?? "").filter((code) => code.trim()).join("\n");
-    const event = exportEvents({ pre: joined("pre"), test: joined("test") });
-    if (event) collection.event = event;
-  }
+  applyInheritedCollectionScope(collection, workspace, folderId);
+  return collection;
+}
+
+/**
+ * Exports one saved request as a v2.1 collection. A missing id writes an empty
+ * item list. Ancestor folder auth, collection variables and scripts are lifted
+ * the same way as a folder export, so the request behaves the same outside the
+ * workspace. Sibling requests stay out. Global variables are not included.
+ */
+export function exportPostmanRequest(workspace: HttpWorkspace, requestId: string, name: string, id: string): Json {
+  const request = workspace.requests.find((entry) => entry.id === requestId);
+  const collection: Json = {
+    info: { _postman_id: id, name, schema: POSTMAN_SCHEMA },
+    item: request ? [exportRequest(request)] : [],
+  };
+  if (request) applyInheritedCollectionScope(collection, workspace, request.folderId);
   return collection;
 }

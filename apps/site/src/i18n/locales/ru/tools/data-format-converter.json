@@ -5,7 +5,7 @@
   "Keywords": "конвертер csv json, jsonl parquet, локальное преобразование данных, типы столбцов",
   "InputTitle": "Исходный файл",
   "ChooseFile": "Выбрать файл",
-  "InputHint": "CSV, TSV, массив JSON, JSONL или Parquet. По одному файлу за раз.",
+  "InputHint": "CSV, TSV, массив JSON, JSONL, NDJSON или Parquet. По одному файлу за раз.",
   "InputFormat": "Исходный формат",
   "Auto": "Определять автоматически",
   "Delimiter": "Разделитель CSV",

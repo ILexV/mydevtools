@@ -5,7 +5,7 @@
   "Keywords": "csv json कन्वर्टर, jsonl parquet, स्थानीय डेटा रूपांतरण, कॉलम के प्रकार",
   "InputTitle": "स्रोत फ़ाइल",
   "ChooseFile": "फ़ाइल चुनें",
-  "InputHint": "CSV, TSV, JSON ऐरे, JSONL या Parquet। एक बार में एक फ़ाइल।",
+  "InputHint": "CSV, TSV, JSON ऐरे, JSONL, NDJSON या Parquet। एक बार में एक फ़ाइल।",
   "InputFormat": "स्रोत फ़ॉर्मैट",
   "Auto": "अपने आप पहचानें",
   "Delimiter": "CSV विभाजक",

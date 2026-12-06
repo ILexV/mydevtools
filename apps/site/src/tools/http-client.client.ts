@@ -71,7 +71,7 @@ import {
 } from "@/tools/http-cookies";
 import { bindCookiesDialog, cookieItem, type CookiesDialogStrings } from "@/tools/http-cookies-dialog";
 import { openTabIds, requestFingerprint, tabAfterClose, withOpenTab } from "@/tools/http-tabs";
-import { exportPostman, importPostman, PostmanError, postmanCollectionTooLarge, type PostmanImport } from "@/tools/http-postman";
+import { exportPostman, exportPostmanRequest, importPostman, PostmanError, postmanCollectionTooLarge, type PostmanImport } from "@/tools/http-postman";
 import { exportHar, exportHarRequest, HarError, harTooLarge, importHar, type HarImport } from "@/tools/http-har";
 import { bodyTexts, hasBody, type BodyFields } from "@/tools/http-body";
 import { createFileField, FileStore } from "@/tools/http-file-field";
@@ -1633,6 +1633,7 @@ function init(): void {
               { action: "import-curl", label: workspaceUi.strings.ImportCurl },
               { action: "import-postman", label: workspaceUi.strings.ImportPostman },
               { action: "import-har", label: workspaceUi.strings.ImportHar },
+              { action: "export-postman", label: workspaceUi.strings.ExportPostman },
               { action: "export-har", label: workspaceUi.strings.ExportHar },
               { action: "rename", label: workspaceUi.strings.RenameRequest, separate: true },
               { action: "move", label: workspaceUi.strings.MoveItem },
@@ -2551,11 +2552,20 @@ function init(): void {
     showMessage(status, notes.join(" "));
   }
 
-  /** Downloads a folder, or the whole tree, as `<name>.postman_collection.json`. */
-  function exportCollection(folderId: string | null): void {
+  /**
+   * Downloads a folder, the whole tree, or one saved request as
+   * `<name>.postman_collection.json`. A request export uses that request's
+   * name and skips a missing id. Ancestor folder auth and variables stay.
+   */
+  function exportCollection(folderId: string | null, savedRequestId?: string): void {
     if (!saveWorkspaceNow()) return;
-    const name = folderId === null ? "MyDevTools" : workspace.folders.find((folder) => folder.id === folderId)?.name ?? "MyDevTools";
-    const collection = exportPostman(workspace, folderId, name, requestId());
+    const request = savedRequestId ? workspace.requests.find((entry) => entry.id === savedRequestId) : undefined;
+    if (savedRequestId && !request) return;
+    const name = request?.name
+      || (folderId === null ? "MyDevTools" : workspace.folders.find((folder) => folder.id === folderId)?.name ?? "MyDevTools");
+    const collection = request
+      ? exportPostmanRequest(workspace, request.id, name, requestId())
+      : exportPostman(workspace, folderId, name, requestId());
     const blob = new Blob([`${JSON.stringify(collection, null, 2)}\n`], { type: "application/json" });
     const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -2804,7 +2814,8 @@ function init(): void {
       return;
     }
     if (action === "export-postman") {
-      if (target.kind !== "request") exportCollection(target.kind === "folder" ? target.id : null);
+      if (target.kind === "request") exportCollection(null, target.id);
+      else exportCollection(target.kind === "folder" ? target.id : null);
       return;
     }
     if (action === "export-har") {

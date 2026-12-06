@@ -8,6 +8,7 @@ import {
   classifyDecodeError,
   isImageType,
   isDecodableImageType,
+  isQrLogoFile,
   isHttpUrl,
   relativeLuminance,
   assessQrContrast,
@@ -54,6 +55,23 @@ test("image type checks", () => {
   assert.ok(isDecodableImageType("image/webp"));
   assert.ok(!isDecodableImageType("image/gif"));
   assert.ok(!isDecodableImageType("image/svg+xml"));
+  assert.ok(!isDecodableImageType(""));
+});
+
+test("QR logo accepts an empty MIME only for png, jpg, jpeg and webp", () => {
+  assert.equal(isQrLogoFile.length, 1);
+  assert.ok(isQrLogoFile({ name: "logo.png", type: "" }));
+  assert.ok(isQrLogoFile({ name: "logo.PNG", type: "" }));
+  assert.ok(isQrLogoFile({ name: "logo.jpg", type: "" }));
+  assert.ok(isQrLogoFile({ name: "logo.jpeg", type: "" }));
+  assert.ok(isQrLogoFile({ name: "logo.webp", type: "" }));
+  assert.ok(isQrLogoFile({ name: "logo.png", type: "image/png" }));
+  assert.ok(!isQrLogoFile({ name: "logo.gif", type: "" }));
+  assert.ok(!isQrLogoFile({ name: "logo.svg", type: "" }));
+  assert.ok(!isQrLogoFile({ name: "anim.gif", type: "image/gif" }));
+  assert.ok(!isQrLogoFile({ name: "mark.svg", type: "image/svg+xml" }));
+  assert.ok(!isQrLogoFile({ name: "logo.png", type: "application/octet-stream" }));
+  assert.ok(!isQrLogoFile({ name: "logo", type: "" }));
 });
 
 test("isHttpUrl: only well-formed http(s) URLs", () => {

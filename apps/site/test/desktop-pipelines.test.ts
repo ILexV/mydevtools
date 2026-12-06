@@ -181,6 +181,12 @@ test("accept attributes match extensions, wildcards and exact types", () => {
   assert.equal(acceptsFile("image/*,.tga", { name: "x.webp", type: "image/webp" }), true);
   assert.equal(acceptsFile("image/*,.tga", { name: "x.txt", type: "text/plain" }), false);
   assert.equal(acceptsFile(".json, application/json", { name: "x", type: "application/json" }), true);
+  const tabularAccept = ".csv,.tsv,.json,.jsonl,.ndjson,.parquet,text/csv,text/tab-separated-values,application/json,application/x-ndjson,application/vnd.apache.parquet";
+  for (const type of ["text/csv", "text/tab-separated-values", "application/json", "application/x-ndjson", "application/vnd.apache.parquet"]) {
+    assert.equal(acceptsFile(tabularAccept, { name: "rows", type }), true, type);
+  }
+  assert.equal(acceptsFile(tabularAccept, { name: "rows.ndjson", type: "" }), true);
+  assert.equal(deliveryPlan([{ multiple: false, accept: tabularAccept }], [{ name: "rows", type: "text/csv" }])?.[0]?.inputIndex, 0);
   assert.deepEqual(
     deliveryPlan(
       [{ multiple: false, accept: ".har" }, { multiple: false, accept: ".csv,.json,text/csv,application/json" }],

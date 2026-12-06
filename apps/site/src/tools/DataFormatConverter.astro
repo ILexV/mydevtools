@@ -22,7 +22,7 @@ const stringsJson = JSON.stringify({
 ---
 <div class="ds-workbench ds-workbench-single converter-workbench" data-converter-tool>
   <ToolPanel title={t(lang, ns, "InputTitle")}>
-    <FileDrop compact title={t(lang, ns, "InputTitle")} buttonLabel={t(lang, ns, "ChooseFile")} changeLabel={t(lang, ns, "ChooseFile")} sub={t(lang, ns, "InputHint")} accept=".csv,.tsv,.json,.jsonl,.ndjson,.parquet" data-converter-dropzone inputProps={{ "data-converter-file": true }} />
+    <FileDrop compact title={t(lang, ns, "InputTitle")} buttonLabel={t(lang, ns, "ChooseFile")} changeLabel={t(lang, ns, "ChooseFile")} sub={t(lang, ns, "InputHint")} accept=".csv,.tsv,.json,.jsonl,.ndjson,.parquet,text/csv,text/tab-separated-values,application/json,application/x-ndjson,application/vnd.apache.parquet" data-converter-dropzone inputProps={{ "data-converter-file": true }} />
     <div class="ds-settings">
       <Field label={t(lang, ns, "InputFormat")} for="converter-input-format"><select id="converter-input-format" class="ds-field-select" data-converter-input-format><option value="auto">{t(lang, ns, "Auto")}</option><option value="csv">CSV / TSV</option><option value="json">JSON</option><option value="jsonl">JSONL</option><option value="parquet">Parquet</option></select></Field>
       <Field label={t(lang, ns, "Delimiter")} for="converter-delimiter"><select id="converter-delimiter" class="ds-field-select" data-converter-delimiter><option value="auto">{t(lang, ns, "Auto")}</option><option value=",">{t(lang, ns, "Comma")}</option><option value=";">{t(lang, ns, "Semicolon")}</option><option value={"\t"}>{t(lang, ns, "Tab")}</option><option value="|">|</option></select></Field>

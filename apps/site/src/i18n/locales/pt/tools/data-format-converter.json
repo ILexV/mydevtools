@@ -5,7 +5,7 @@
   "Keywords": "conversor csv json, jsonl parquet, conversão local de dados, tipos de coluna",
   "InputTitle": "Arquivo de origem",
   "ChooseFile": "Escolher arquivo",
-  "InputHint": "CSV, TSV, array JSON, JSONL ou Parquet. Um arquivo por vez.",
+  "InputHint": "CSV, TSV, array JSON, JSONL, NDJSON ou Parquet. Um arquivo por vez.",
   "InputFormat": "Formato de origem",
   "Auto": "Detectar automaticamente",
   "Delimiter": "Separador CSV",

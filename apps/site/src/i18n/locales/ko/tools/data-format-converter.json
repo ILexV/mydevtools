@@ -5,7 +5,7 @@
   "Keywords": "csv json 변환기, jsonl parquet, 로컬 데이터 변환, 열 유형",
   "InputTitle": "원본 파일",
   "ChooseFile": "파일 선택",
-  "InputHint": "CSV, TSV, JSON 배열, JSONL 또는 Parquet. 한 번에 파일 하나만 처리합니다.",
+  "InputHint": "CSV, TSV, JSON 배열, JSONL, NDJSON 또는 Parquet. 한 번에 파일 하나만 처리합니다.",
   "InputFormat": "원본 형식",
   "Auto": "자동 감지",
   "Delimiter": "CSV 구분자",

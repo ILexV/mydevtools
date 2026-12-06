@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { exportPostman, importPostman, PostmanError, POSTMAN_IMPORT_MAX_BYTES, POSTMAN_SCHEMA, postmanCollectionTooLarge } from "../src/tools/http-postman.ts";
+import { exportPostman, exportPostmanRequest, importPostman, PostmanError, POSTMAN_IMPORT_MAX_BYTES, POSTMAN_SCHEMA, postmanCollectionTooLarge } from "../src/tools/http-postman.ts";
 import { parseHttpWorkspace, type HttpSavedFolder, type HttpWorkspace } from "../src/tools/http-workspace.ts";
 
 test("a Postman collection of exactly 16 MiB is parsed and one extra byte is refused", () => {
@@ -140,4 +140,31 @@ test("an exported folder imports back with the same requests and inherited auth 
   assert.deepEqual(strip(again.requests), strip(source.requests));
   assert.equal(again.folders.length, source.folders.length + 1);
   assert.equal(whole.variable, undefined);
+});
+
+test("one saved request exports as a Postman collection without its siblings", () => {
+  assert.equal(exportPostmanRequest.length, 4);
+  const source = importPostman(structuredClone(collection), null, ids(), "Collection");
+  const workspace: HttpWorkspace = { v: 1, selectedId: source.requests[0]!.id, selectedFolderId: null, sidebarWidth: 240,
+    folders: source.folders, requests: source.requests, globals: [{ name: "g", value: "secret-global", enabled: true }] };
+  const create = source.requests.find((request) => request.name === "Create order")!;
+  const exported = exportPostmanRequest(workspace, create.id, create.name, "one-id");
+  assert.equal((exported.info as { schema: string }).schema, POSTMAN_SCHEMA);
+  assert.equal((exported.info as { name: string }).name, "Create order");
+  const items = exported.item as { name: string; event?: { listen: string }[] }[];
+  assert.deepEqual(items.map((item) => item.name), ["Create order"]);
+  assert.equal(JSON.stringify(exported).includes("Upload"), false);
+  assert.equal(JSON.stringify(exported).includes("GraphQL"), false);
+  assert.equal(JSON.stringify(exported).includes("secret-global"), false);
+  assert.deepEqual(exported.variable, [{ key: "baseUrl", value: "https://shop.example.com" }]);
+  assert.equal((exported.auth as { type: string }).type, "basic");
+  assert.equal(JSON.stringify(exported.auth).includes("{{secret:pw}}"), true);
+  const events = exported.event as { listen: string; script: { exec: string[] } }[];
+  assert.equal(events.some((entry) => entry.listen === "prerequest" && entry.script.exec.join("\n").includes("pm.environment.set")), true);
+  assert.equal(items[0]!.event?.some((entry) => entry.listen === "test"), true);
+
+  const missing = exportPostmanRequest(workspace, "missing", "Missing", "missing-id");
+  assert.deepEqual(missing.item, []);
+  assert.equal(missing.auth, undefined);
+  assert.equal(missing.variable, undefined);
 });

@@ -27,7 +27,7 @@ import {
   qrModuleTooSmall,
   classifyGenerateError,
   createLatestGate,
-  isDecodableImageType,
+  isQrLogoFile,
   normalizeHexColor,
   pixelsPerModule,
   svgModuleGeometry,
@@ -306,7 +306,7 @@ function init() {
     clearError();
     // Only formats the WASM decoder supports (png/jpeg/webp): a GIF/SVG logo
     // would preview fine but silently be dropped from the QR code.
-    if (!isDecodableImageType(file.type)) {
+    if (!isQrLogoFile(file)) {
       // Legacy parity: keep any previously set logo, just flag the error.
       showError(strings.errorInvalidImage);
       telemetry.changed();

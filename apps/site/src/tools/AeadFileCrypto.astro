@@ -27,6 +27,9 @@ const s = {
   fileLabel: t(lang, ns, "FileLabel"),
   fileHint: t(lang, ns, "FileHint"),
   algorithmLabel: t(lang, ns, "AlgorithmLabel"),
+  algorithmAes: t(lang, ns, "AlgorithmAes"),
+  algorithmChaCha: t(lang, ns, "AlgorithmChaCha"),
+  algorithmXChaCha: t(lang, ns, "AlgorithmXChaCha"),
   passwordLabel: t(lang, ns, "PasswordLabel"),
   kdfLabel: t(lang, ns, "KdfLabel"),
   kdfHint: t(lang, ns, "KdfHint"),
@@ -90,9 +93,9 @@ const stringsJson = JSON.stringify(s);
 
       <Field label={s.algorithmLabel} for="aead-algorithm">
         <select id="aead-algorithm" class="ds-field-select" data-aead-algorithm>
-          <option value="aes-256-gcm">AES-256-GCM (Standard)</option>
-          <option value="chacha20-poly1305">ChaCha20-Poly1305 (Fast)</option>
-          <option value="xchacha20-poly1305">XChaCha20-Poly1305 (Extended Nonce)</option>
+          <option value="aes-256-gcm">{s.algorithmAes}</option>
+          <option value="chacha20-poly1305">{s.algorithmChaCha}</option>
+          <option value="xchacha20-poly1305">{s.algorithmXChaCha}</option>
         </select>
       </Field>
 

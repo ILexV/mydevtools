@@ -5,6 +5,7 @@
   "Keywords": "ssh key generator, ssh-keygen online, Ed25519 key, RSA 4096 ssh key, ECDSA ssh key, OpenSSH to PKCS#8, SPKI to OpenSSH, ssh public key",
   "GenerateSectionTitle": "Generate",
   "AlgorithmLabel": "Algorithm",
+  "AlgorithmEd25519": "Ed25519 (Recommended)",
   "KeySizeLabel": "Key size",
   "PassphraseLabel": "Passphrase (optional)",
   "GenerateButton": "Generate keys",

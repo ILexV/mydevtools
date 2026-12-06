@@ -1,6 +1,6 @@
 {
   "Title": "Analyseur de journaux volumineux",
-  "Description": "Parcourez, filtrez, visualisez et exportez localement de très volumineux journaux Serilog, .NET, Nginx, JSON Lines et texte.",
+  "Description": "Serilog CLEF, .NET, Nginx, JSON Lines et NDJSON : parcourez, filtrez, visualisez et exportez localement de très gros journaux texte.",
   "Seo_Title": "Analyseur de journaux volumineux — Serilog, Nginx et NDJSON | MyDevTools",
   "Keywords": "analyseur de journaux volumineux, visionneuse Serilog, visionneuse CLEF, visionneuse de journaux Nginx, journaux NDJSON, analyse privée de journaux",
   "DropTitle": "Déposez un fichier journal ici",

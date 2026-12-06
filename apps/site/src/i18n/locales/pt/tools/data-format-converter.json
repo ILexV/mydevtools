@@ -1,6 +1,6 @@
 {
   "Title": "Conversor de formatos de dados",
-  "Description": "Converta arquivos locais CSV, JSON, JSONL e Parquet, escolha os tipos de coluna e visualize o resultado sem enviar seus dados.",
+  "Description": "CSV, TSV, JSON, JSONL, NDJSON e Parquet: converta arquivos locais, escolha os tipos de coluna e visualize sem enviar dados.",
   "Seo_Title": "Conversor de CSV, JSON, JSONL e Parquet | MyDevTools",
   "Keywords": "conversor csv json, jsonl parquet, conversão local de dados, tipos de coluna",
   "InputTitle": "Arquivo de origem",
@@ -43,7 +43,7 @@
   "OutputHeader": "Incluir nomes das colunas no CSV",
   "OutputHint": "A saída de texto usa UTF-8. JSON é um array de registros; JSONL contém um registro por linha. CSV mantém os valores brutos: textos semelhantes a fórmulas podem ser executados ao abrir o arquivo em um programa de planilhas. A saída Parquet é armazenada em buffer, não transmitida durante a codificação.",
   "Download": "Converter e baixar",
-  "Seo_Introduction": "Converta arquivos locais estruturados entre CSV, JSON, JSONL e Parquet sem enviá-los a um servidor.",
+  "Seo_Introduction": "Converta arquivos locais estruturados entre CSV, TSV, JSON, JSONL, NDJSON e Parquet sem enviá-los a um servidor.",
   "Seo_DetailedDescription": "Escolha o formato de origem e as opções de CSV, inspecione as colunas inferidas e selecione tipos de coluna explícitos quando necessário. Visualize uma amostra limitada antes de exportar todos os registros. A conversão é executada em um worker do navegador com DuckDB-WASM, carregado apenas quando necessário. As exportações de texto usam UTF-8; o Parquet mantém as colunas tipadas. A memória de trabalho continua limitada pelo navegador.",
   "Seo_Examples": "Converta um relatório CSV para Parquet para análise. Transforme um array JSON em JSONL para processamento linha a linha. Exporte colunas selecionadas de Parquet para CSV. Preserve identificadores como VARCHAR quando os zeros à esquerda forem importantes.",
   "Seo_HowTo": "Escolha um arquivo local e suas opções de entrada. Abra-o, selecione as colunas e os tipos e visualize a prévia. Escolha o formato de saída e baixe o arquivo convertido. Cancelar interrompe o processamento e limpa a sessão ativa.",

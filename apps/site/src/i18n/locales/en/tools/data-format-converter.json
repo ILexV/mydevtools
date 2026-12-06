@@ -1,6 +1,6 @@
 {
   "Title": "Data Format Converter",
-  "Description": "Convert local CSV, JSON, JSONL and Parquet files, choose column types and preview the result without uploading your data.",
+  "Description": "CSV, TSV, JSON, JSONL, NDJSON and Parquet: convert local files, choose column types and preview the result without uploading.",
   "Seo_Title": "CSV, JSON, JSONL and Parquet Converter | MyDevTools",
   "Keywords": "csv json converter, jsonl parquet, local data conversion, column types",
   "InputTitle": "Source file",
@@ -43,7 +43,7 @@
   "OutputHeader": "Include CSV column names",
   "OutputHint": "Text output uses UTF-8. JSON is an array of records; JSONL contains one record per line. CSV keeps raw values: formula-like text may execute when opened in spreadsheet software. Parquet output is buffered, not streamed during encoding.",
   "Download": "Convert and download",
-  "Seo_Introduction": "Convert structured local files between CSV, JSON, JSONL and Parquet without a server upload.",
+  "Seo_Introduction": "Convert structured local files between CSV, TSV, JSON, JSONL, NDJSON and Parquet without a server upload.",
   "Seo_DetailedDescription": "Choose the source format and CSV options, inspect the inferred columns, and select explicit column types where needed. Preview a bounded sample before exporting all records. Conversion runs in a browser worker with DuckDB-WASM loaded only when needed. Text exports use UTF-8; Parquet keeps typed columns. Working memory remains limited by the browser.",
   "Seo_Examples": "Convert a CSV report to Parquet for analysis. Turn a JSON array into JSONL for line-oriented processing. Export selected Parquet columns to CSV. Preserve identifiers as VARCHAR when leading zeros matter.",
   "Seo_HowTo": "Choose a local file and its input options. Open it, select columns and types, then preview. Choose the output format and download the converted file. Cancel stops processing and clears the active session.",

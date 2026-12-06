@@ -1,6 +1,6 @@
 {
   "Title": "Datenformat-Konverter",
-  "Description": "Lokale CSV-, JSON-, JSONL- und Parquet-Dateien konvertieren, Spaltentypen auswählen und das Ergebnis in der Vorschau prüfen – ohne Daten hochzuladen.",
+  "Description": "CSV, TSV, JSON, JSONL, NDJSON und Parquet: lokale Dateien konvertieren, Spaltentypen wählen und das Ergebnis ohne Upload prüfen.",
   "Seo_Title": "CSV-, JSON-, JSONL- und Parquet-Konverter | MyDevTools",
   "Keywords": "csv json konverter, jsonl parquet, lokale datenkonvertierung, spaltentypen",
   "InputTitle": "Quelldatei",
@@ -43,7 +43,7 @@
   "OutputHeader": "CSV-Spaltennamen einschließen",
   "OutputHint": "Die Textausgabe verwendet UTF-8. JSON ist ein Array von Datensätzen; JSONL enthält einen Datensatz pro Zeile. CSV behält Rohwerte bei: Formelähnlicher Text kann beim Öffnen in einer Tabellenkalkulation ausgeführt werden. Die Parquet-Ausgabe wird gepuffert und während der Kodierung nicht gestreamt.",
   "Download": "Konvertieren und herunterladen",
-  "Seo_Introduction": "Strukturierte lokale Dateien zwischen CSV, JSON, JSONL und Parquet konvertieren – ohne Upload auf einen Server.",
+  "Seo_Introduction": "Strukturierte lokale Dateien zwischen CSV, TSV, JSON, JSONL, NDJSON und Parquet konvertieren – ohne Upload auf einen Server.",
   "Seo_DetailedDescription": "Quellformat und CSV-Optionen auswählen, automatisch erkannte Spalten prüfen und bei Bedarf explizite Spaltentypen festlegen. Vor dem Export aller Datensätze eine begrenzte Stichprobe in der Vorschau prüfen. Die Konvertierung läuft in einem Browser-Worker mit DuckDB-WASM, das nur bei Bedarf geladen wird. Textexporte verwenden UTF-8; Parquet behält typisierte Spalten bei. Der verfügbare Arbeitsspeicher bleibt durch den Browser begrenzt.",
   "Seo_Examples": "Einen CSV-Bericht zur Analyse in Parquet konvertieren. Ein JSON-Array für die zeilenweise Verarbeitung in JSONL umwandeln. Ausgewählte Parquet-Spalten als CSV exportieren. Kennungen als VARCHAR beibehalten, wenn führende Nullen wichtig sind.",
   "Seo_HowTo": "Eine lokale Datei und ihre Eingabeoptionen auswählen. Die Datei öffnen, Spalten und Typen auswählen und anschließend die Vorschau prüfen. Das Ausgabeformat auswählen und die konvertierte Datei herunterladen. Abbrechen stoppt die Verarbeitung und löscht die aktive Sitzung.",

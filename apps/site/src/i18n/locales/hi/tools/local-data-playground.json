@@ -1,6 +1,6 @@
 {
   "Title": "लोकल डेटा प्लेग्राउंड",
-  "Description": "लोकल CSV, JSON, JSONL या Parquet फ़ाइलें आयात करें और ब्राउज़र में DuckDB SQL से क्वेरी करें।",
+  "Description": "CSV, TSV, JSON, JSONL, NDJSON या Parquet: लोकल फ़ाइलें आयात करें और ब्राउज़र में DuckDB SQL से क्वेरी करें।",
   "Seo_Title": "लोकल DuckDB SQL प्लेग्राउंड — CSV, JSON और Parquet | MyDevTools",
   "Keywords": "DuckDB प्लेग्राउंड, लोकल SQL, CSV क्वेरी, Parquet क्वेरी, JSONL SQL, निजी डेटा",
   "ImportTitle": "लोकल डेटा आयात करें",
@@ -73,7 +73,7 @@
   "ErrorExport": "ब्राउज़र सीमा में परिणाम एक्सपोर्ट नहीं हो सका।",
   "ErrorCanceled": "सहेजना रद्द हुआ।",
   "ErrorGeneric": "लोकल डेटा इंजन अचानक रुका। उसे फिर शुरू कर फ़ाइलें दोबारा आयात करें।",
-  "Seo_Introduction": "लोकल डेटा प्लेग्राउंड ब्राउज़र में DuckDB-WASM चलाता है, इसलिए CSV, JSON, JSONL और Parquet को upload किए बिना query किया जा सकता है। हर फ़ाइल को SQL टेबल नाम मिलता है और कई फ़ाइलें JOIN हो सकती हैं।",
+  "Seo_Introduction": "लोकल डेटा प्लेग्राउंड ब्राउज़र में DuckDB-WASM चलाता है, इसलिए CSV, TSV, JSON, JSONL, NDJSON और Parquet को upload किए बिना query किया जा सकता है। हर फ़ाइल को SQL टेबल नाम मिलता है और कई फ़ाइलें JOIN हो सकती हैं।",
   "Seo_DetailedDescription": "DuckDB और Web Worker MyDevTools से ही मिलते हैं और पहले import पर लोड होते हैं। SharedArrayBuffer, cross-origin isolation, server या बाहरी CDN की आवश्यकता नहीं है। बाहरी access, extension installation, URL readers और database बदलने वाला SQL बंद है।\n\nEditor SELECT और WITH, filter, group, aggregate, order और JOIN समर्थित करता है। Preview की स्पष्ट सीमा 100,000 पंक्तियाँ है और virtual table एक बार में अधिकतम 500 पंक्तियाँ माँगता है। Integer और decimal JavaScript Number में convert नहीं होते।\n\nCSV, JSON और JSONL backpressure के साथ chunks में export होते हैं। Parquet एक buffer में बनता है। Fallback download और Parquet 512 MiB तक सीमित हैं।",
   "Seo_Examples": "**SELECT:** `orders.csv` को `orders` नाम से आयात कर `SELECT * FROM \"orders\" LIMIT 100` चलाएँ।\n\n**WHERE:** स्थिति के अनुसार लोकल filter करें।\n\n**GROUP BY:** देश के अनुसार group कर राशि जोड़ें।\n\n**JOIN:** `customers.parquet` आयात कर साझा key पर टेबल जोड़ें।",
   "Seo_HowToSteps": "### चरण 1: फ़ाइलें आयात करें\nफ़ॉर्मेट, टेबल नाम और CSV विकल्प चुनें।\n\n### चरण 2: लोकल SQL लिखें\nSELECT, WHERE, GROUP BY या JOIN उदाहरण संपादित कर Ctrl/Cmd + Enter दबाएँ।\n\n### चरण 3: परिणाम देखें\nVirtual table केवल छोटा page transfer और render करता है।\n\n### चरण 4: एक्सपोर्ट या restart करें\nCSV, JSON, JSONL या Parquet एक्सपोर्ट करें। Cancel या restart worker और डेटा मुक्त करता है।",

@@ -1,6 +1,6 @@
 {
   "Title": "Conversor de formatos de datos",
-  "Description": "Convierte archivos locales CSV, JSON, JSONL y Parquet, elige los tipos de columna y previsualiza el resultado sin subir tus datos.",
+  "Description": "CSV, TSV, JSON, JSONL, NDJSON y Parquet: convierte archivos locales, elige tipos de columna y previsualiza sin subir datos.",
   "Seo_Title": "Conversor de CSV, JSON, JSONL y Parquet | MyDevTools",
   "Keywords": "conversor csv json, jsonl parquet, conversión local de datos, tipos de columna",
   "InputTitle": "Archivo de origen",
@@ -43,7 +43,7 @@
   "OutputHeader": "Incluir nombres de columna en el CSV",
   "OutputHint": "La salida de texto utiliza UTF-8. JSON es un array de registros; JSONL contiene un registro por línea. CSV conserva los valores sin procesar: el texto que parezca una fórmula puede ejecutarse al abrirlo en un programa de hojas de cálculo. La salida Parquet se almacena en un búfer; no se transmite durante la codificación.",
   "Download": "Convertir y descargar",
-  "Seo_Introduction": "Convierte archivos estructurados locales entre CSV, JSON, JSONL y Parquet sin subirlos a un servidor.",
+  "Seo_Introduction": "Convierte archivos estructurados locales entre CSV, TSV, JSON, JSONL, NDJSON y Parquet sin subirlos a un servidor.",
   "Seo_DetailedDescription": "Elige el formato de origen y las opciones de CSV, inspecciona las columnas inferidas y selecciona tipos de columna explícitos cuando sea necesario. Previsualiza una muestra limitada antes de exportar todos los registros. La conversión se ejecuta en un worker del navegador con DuckDB-WASM, que se carga solo cuando se necesita. Las exportaciones de texto usan UTF-8; Parquet conserva los tipos de las columnas. La memoria de trabajo sigue limitada por el navegador.",
   "Seo_Examples": "Convierte un informe CSV a Parquet para analizarlo. Transforma un array JSON en JSONL para procesarlo línea por línea. Exporta columnas seleccionadas de Parquet a CSV. Conserva los identificadores como VARCHAR cuando los ceros iniciales sean importantes.",
   "Seo_HowTo": "Elige un archivo local y sus opciones de entrada. Ábrelo, selecciona las columnas y sus tipos y previsualiza el resultado. Elige el formato de salida y descarga el archivo convertido. Cancelar detiene el procesamiento y borra la sesión activa.",

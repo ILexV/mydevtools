@@ -28,6 +28,7 @@ const ns = "tools/openssh-keys";
 const s = {
   generateSectionTitle: t(lang, ns, "GenerateSectionTitle"),
   algorithmLabel: t(lang, ns, "AlgorithmLabel"),
+  algorithmEd25519: t(lang, ns, "AlgorithmEd25519"),
   keySizeLabel: t(lang, ns, "KeySizeLabel"),
   passphraseLabel: t(lang, ns, "PassphraseLabel"),
   generateButton: t(lang, ns, "GenerateButton"),
@@ -89,7 +90,7 @@ const stringsJson = JSON.stringify(clientStrings);
       <div class="ds-settings ds-settings-flat ssh-gen">
         <Field label={s.algorithmLabel} for="ssh-algorithm">
           <select id="ssh-algorithm" class="ds-field-select" data-ssh-algorithm>
-            <option value="ed25519" selected>Ed25519 (Recommended)</option>
+            <option value="ed25519" selected>{s.algorithmEd25519}</option>
             <option value="ecdsa-p256">ECDSA P-256</option>
             <option value="ecdsa-p384">ECDSA P-384</option>
             <option value="rsa-3072">RSA 3072</option>

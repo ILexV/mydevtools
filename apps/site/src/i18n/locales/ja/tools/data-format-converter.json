@@ -1,6 +1,6 @@
 {
   "Title": "データ形式変換ツール",
-  "Description": "ローカルのCSV、JSON、JSONL、Parquetファイルを変換。データをアップロードせずに、列の型を選択して結果をプレビューできます。",
+  "Description": "CSV、TSV、JSON、JSONL、NDJSON、Parquet：ローカルファイルを変換し、列の型を選んで結果をプレビュー。アップロード不要。",
   "Seo_Title": "CSV・JSON・JSONL・Parquet変換ツール | MyDevTools",
   "Keywords": "csv json 変換, jsonl parquet, ローカルデータ変換, 列の型",
   "InputTitle": "入力ファイル",
@@ -43,7 +43,7 @@
   "OutputHeader": "CSVに列名を含める",
   "OutputHint": "テキスト出力にはUTF-8を使用します。JSONはレコードの配列で、JSONLは1行に1レコードを含みます。CSVは値をそのまま保持します。数式のようなテキストは、表計算ソフトで開いたときに実行される可能性があります。Parquet出力はバッファリングされ、エンコード中にはストリーミングされません。",
   "Download": "変換してダウンロード",
-  "Seo_Introduction": "サーバーにアップロードせず、ローカルの構造化ファイルをCSV、JSON、JSONL、Parquet間で変換できます。",
+  "Seo_Introduction": "サーバーにアップロードせず、ローカルの構造化ファイルを CSV、TSV、JSON、JSONL、NDJSON、Parquet 間で変換できます。",
   "Seo_DetailedDescription": "入力形式とCSVオプションを選択し、自動推定された列を確認して、必要に応じて列の型を明示的に指定できます。全レコードをエクスポートする前に、一部のデータをプレビューできます。変換はブラウザーのワーカー内で実行され、DuckDB-WASMは必要なときだけ読み込まれます。テキスト出力はUTF-8を使用し、Parquetは列の型を保持します。使用できる作業用メモリはブラウザーの上限に制限されます。",
   "Seo_Examples": "CSVレポートを分析用のParquetに変換。JSON配列を行単位の処理に適したJSONLに変換。Parquetの選択した列をCSVにエクスポート。先頭のゼロを保持したい識別子はVARCHARで保存できます。",
   "Seo_HowTo": "ローカルファイルと入力オプションを選択します。ファイルを開き、列と型を選んでプレビューします。出力形式を選び、変換したファイルをダウンロードします。キャンセルすると処理が停止し、現在のセッションがクリアされます。",

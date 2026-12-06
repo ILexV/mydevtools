@@ -1,6 +1,6 @@
 {
   "Title": "Playground de dados local",
-  "Description": "Importe CSV, JSON, JSONL ou Parquet locais e consulte-os com DuckDB SQL diretamente no navegador.",
+  "Description": "CSV, TSV, JSON, JSONL, NDJSON ou Parquet: importe arquivos locais e consulte-os com DuckDB SQL no navegador.",
   "Seo_Title": "Playground SQL local DuckDB — CSV, JSON e Parquet | MyDevTools",
   "Keywords": "playground DuckDB, SQL local, consultar CSV, consultar Parquet, SQL JSONL, dados privados",
   "ImportTitle": "Importar dados locais",
@@ -73,7 +73,7 @@
   "ErrorExport": "Não foi possível exportar o resultado dentro do limite do navegador.",
   "ErrorCanceled": "O salvamento foi cancelado.",
   "ErrorGeneric": "O mecanismo local parou inesperadamente. Reinicie e importe os arquivos novamente.",
-  "Seo_Introduction": "O playground local executa DuckDB-WASM no navegador para consultar CSV, JSON, JSONL e Parquet sem upload. Cada arquivo recebe um nome de tabela SQL e vários arquivos podem ser unidos.",
+  "Seo_Introduction": "O playground local executa DuckDB-WASM no navegador para consultar CSV, TSV, JSON, JSONL, NDJSON e Parquet sem upload. Cada arquivo recebe um nome de tabela SQL e vários arquivos podem ser unidos.",
   "Seo_DetailedDescription": "DuckDB e o Web Worker são servidos pelo MyDevTools e carregam apenas no primeiro import. Não exigem SharedArrayBuffer, isolamento entre origens, servidor ou CDN externo. Acesso externo, extensões, leitores de URL e SQL que altera o banco ficam desativados.\n\nO editor aceita SELECT e WITH, filtros, grupos, agregações, ordenação e JOIN. A prévia tem limite explícito de 100.000 linhas e a tabela virtual solicita no máximo 500 linhas por vez. Inteiros e decimais não passam por Number do JavaScript.\n\nCSV, JSON e JSONL são exportados em blocos com contrapressão. Parquet é gerado em um único buffer. Downloads alternativos e Parquet têm limite de 512 MiB.",
   "Seo_Examples": "**SELECT:** importe `orders.csv` como `orders` e execute `SELECT * FROM \"orders\" LIMIT 100`.\n\n**WHERE:** filtre localmente por estado.\n\n**GROUP BY:** agrupe por país e some valores.\n\n**JOIN:** importe `customers.parquet` e una as tabelas por uma chave comum.",
   "Seo_HowToSteps": "### Etapa 1: importe arquivos\nEscolha formato, nome da tabela e opções CSV.\n\n### Etapa 2: escreva SQL local\nUse SELECT, WHERE, GROUP BY ou JOIN e pressione Ctrl/Cmd + Enter.\n\n### Etapa 3: explore resultados\nA tabela virtual transfere e renderiza apenas uma pequena página.\n\n### Etapa 4: exporte ou reinicie\nExporte CSV, JSON, JSONL ou Parquet. Cancelar ou reiniciar encerra o worker e libera os dados.",

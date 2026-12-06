@@ -1,6 +1,6 @@
 {
   "Title": "ローカルデータプレイグラウンド",
-  "Description": "ローカルの CSV、JSON、JSONL、Parquet を読み込み、ブラウザー内で DuckDB SQL を実行します。",
+  "Description": "CSV、TSV、JSON、JSONL、NDJSON、Parquet：ローカルファイルを読み込み、ブラウザーで DuckDB SQL を実行します。",
   "Seo_Title": "ローカル DuckDB SQL プレイグラウンド — CSV・JSON・Parquet | MyDevTools",
   "Keywords": "DuckDB プレイグラウンド, ローカル SQL, CSV クエリ, Parquet クエリ, JSONL SQL, プライベートデータ",
   "ImportTitle": "ローカルデータを読み込む",
@@ -73,7 +73,7 @@
   "ErrorExport": "ブラウザーの上限内で結果をエクスポートできませんでした。",
   "ErrorCanceled": "保存をキャンセルしました。",
   "ErrorGeneric": "ローカルデータエンジンが停止しました。再起動してファイルを読み込み直してください。",
-  "Seo_Introduction": "ローカルデータプレイグラウンドは DuckDB-WASM をブラウザー内で実行し、アップロードせずに CSV、JSON、JSONL、Parquet を検索します。各ファイルに SQL テーブル名を付け、複数ファイルを JOIN できます。",
+  "Seo_Introduction": "ローカルデータプレイグラウンドは DuckDB-WASM をブラウザー内で実行し、アップロードせずに CSV、TSV、JSON、JSONL、NDJSON、Parquet を検索します。各ファイルに SQL テーブル名を付け、複数ファイルを JOIN できます。",
   "Seo_DetailedDescription": "DuckDB と Web Worker は MyDevTools から配信され、最初のインポート時だけ読み込まれます。SharedArrayBuffer、クロスオリジン分離、サーバー、外部 CDN は不要です。外部アクセス、拡張機能、URL リーダー、データベース変更 SQL は無効です。\n\nエディターは SELECT と WITH、フィルター、集計、並べ替え、JOIN に対応します。プレビュー上限は明示的に 100,000 行で、仮想テーブルは一度に最大 500 行だけ要求します。整数と小数は JavaScript Number に変換しません。\n\nCSV、JSON、JSONL はバックプレッシャー付きで分割出力します。Parquet は単一バッファーで生成します。代替ダウンロードと Parquet は 512 MiB までです。",
   "Seo_Examples": "**SELECT：**`orders.csv` を `orders` として読み込み、`SELECT * FROM \"orders\" LIMIT 100` を実行します。\n\n**WHERE：**状態でローカル絞り込みします。\n\n**GROUP BY：**国別にグループ化して金額を合計します。\n\n**JOIN：**`customers.parquet` を追加し、共通キーで結合します。",
   "Seo_HowToSteps": "### 手順 1：ファイルを読み込む\n形式、テーブル名、CSV オプションを選びます。\n\n### 手順 2：ローカル SQL を書く\nSELECT、WHERE、GROUP BY、JOIN の例を編集し、Ctrl/Cmd + Enter を押します。\n\n### 手順 3：結果を見る\n仮想テーブルは小さなページだけを転送・描画します。\n\n### 手順 4：エクスポートまたは再起動\nCSV、JSON、JSONL、Parquet に出力できます。キャンセルや再起動で worker とデータを解放します。",

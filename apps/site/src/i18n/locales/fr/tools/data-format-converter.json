@@ -1,6 +1,6 @@
 {
   "Title": "Convertisseur de formats de données",
-  "Description": "Convertissez des fichiers locaux CSV, JSON, JSONL et Parquet, choisissez les types de colonnes et prévisualisez le résultat sans envoyer vos données.",
+  "Description": "CSV, TSV, JSON, JSONL, NDJSON et Parquet : convertissez des fichiers locaux, choisissez les types et prévisualisez sans envoi.",
   "Seo_Title": "Convertisseur CSV, JSON, JSONL et Parquet | MyDevTools",
   "Keywords": "convertisseur csv json, jsonl parquet, conversion locale de données, types de colonnes",
   "InputTitle": "Fichier source",
@@ -43,7 +43,7 @@
   "OutputHeader": "Inclure les noms des colonnes CSV",
   "OutputHint": "La sortie texte utilise UTF-8. JSON est un tableau d’enregistrements ; JSONL contient un enregistrement par ligne. CSV conserve les valeurs brutes : le texte ressemblant à une formule peut être exécuté lors de l’ouverture dans un tableur. La sortie Parquet est mise en mémoire tampon, et non transmise en continu pendant l’encodage.",
   "Download": "Convertir et télécharger",
-  "Seo_Introduction": "Convertissez des fichiers locaux structurés entre CSV, JSON, JSONL et Parquet sans les envoyer à un serveur.",
+  "Seo_Introduction": "Convertissez des fichiers locaux structurés entre CSV, TSV, JSON, JSONL, NDJSON et Parquet sans les envoyer à un serveur.",
   "Seo_DetailedDescription": "Choisissez le format source et les options CSV, examinez les colonnes détectées et sélectionnez des types de colonnes explicites si nécessaire. Prévisualisez un échantillon limité avant d’exporter tous les enregistrements. La conversion s’exécute dans un worker du navigateur avec DuckDB-WASM, chargé uniquement au besoin. Les exports texte utilisent UTF-8 ; Parquet conserve les colonnes typées. La mémoire de travail reste limitée par le navigateur.",
   "Seo_Examples": "Convertissez un rapport CSV en Parquet pour l’analyser. Transformez un tableau JSON en JSONL pour un traitement ligne par ligne. Exportez des colonnes Parquet sélectionnées en CSV. Conservez les identifiants en VARCHAR lorsque les zéros initiaux sont importants.",
   "Seo_HowTo": "Choisissez un fichier local et ses options d’entrée. Ouvrez-le, sélectionnez les colonnes et leurs types, puis prévisualisez le résultat. Choisissez le format de sortie et téléchargez le fichier converti. L’annulation arrête le traitement et efface la session active.",

@@ -1,6 +1,6 @@
 {
   "Title": "大型日志分析器",
-  "Description": "在本地流式读取、筛选、绘图并导出超大型 Serilog、.NET、Nginx、JSON Lines 和文本日志。",
+  "Description": "Serilog CLEF、.NET、Nginx、JSON Lines 和 NDJSON：在本地流式读取、筛选、绘图并导出超大文本日志。",
   "Seo_Title": "大型日志分析器 — Serilog、Nginx 与 NDJSON | MyDevTools",
   "Keywords": "大型日志分析器, Serilog 查看器, CLEF 查看器, Nginx 日志查看器, NDJSON 日志, 私密日志分析",
   "DropTitle": "将日志文件拖放到此处",

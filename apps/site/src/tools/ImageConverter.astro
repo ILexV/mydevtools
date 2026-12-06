@@ -30,6 +30,10 @@ const s = {
   chooseFile: t(lang, "common", "Common_FileChooseButton"),
   clearFile: t(lang, "common", "Common_ClearFile"),
   targetFormatLabel: t(lang, ns, "TargetFormatLabel"),
+  formatPng: t(lang, ns, "FormatPng"),
+  formatJpeg: t(lang, ns, "FormatJpeg"),
+  formatWebp: t(lang, ns, "FormatWebp"),
+  formatIco: t(lang, ns, "FormatIco"),
   quality: t(lang, ns, "Quality"),
   qualityLow: t(lang, ns, "QualityLow"),
   qualityHigh: t(lang, ns, "QualityHigh"),
@@ -102,12 +106,12 @@ const compare = {
   <div class="ds-settings">
     <Field label={s.targetFormatLabel} for="imgv-format">
       <select id="imgv-format" class="ds-field-select" data-imgv-format>
-        <option value="png">PNG (Lossless)</option>
-        <option value="jpeg">JPEG (Web)</option>
-        <option value="webp">WebP (Modern)</option>
+        <option value="png">{s.formatPng}</option>
+        <option value="jpeg">{s.formatJpeg}</option>
+        <option value="webp">{s.formatWebp}</option>
         <option value="gif">GIF</option>
         <option value="bmp">BMP</option>
-        <option value="ico">ICO (Favicon)</option>
+        <option value="ico">{s.formatIco}</option>
         <option value="tiff">TIFF</option>
         <option value="tga">TGA</option>
       </select>

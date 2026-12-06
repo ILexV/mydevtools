@@ -209,7 +209,7 @@ function init() {
     }
     const targetFormat = formatSel!.value;
     // The slider is only shown for jpeg/webp; a value left below 90 from an
-    // earlier jpeg run must not silently palette-quantize "PNG (Lossless)".
+    // earlier jpeg run must not silently palette-quantize a lossless PNG.
     const quality = targetFormat === "jpeg" || targetFormat === "webp" ? Number.parseInt(qualityRange!.value || "90", 10) : 100;
 
     clearError();

@@ -1,6 +1,6 @@
 {
   "Title": "Atelier de données local",
-  "Description": "Importez des fichiers CSV, JSON, JSONL ou Parquet locaux et interrogez-les avec DuckDB SQL dans le navigateur.",
+  "Description": "CSV, TSV, JSON, JSONL, NDJSON ou Parquet : importez des fichiers locaux et interrogez-les avec DuckDB SQL.",
   "Seo_Title": "Atelier SQL DuckDB local — CSV, JSON et Parquet | MyDevTools",
   "Keywords": "atelier DuckDB, SQL local, requête CSV, requête Parquet, SQL JSONL, données privées",
   "ImportTitle": "Importer des données locales",
@@ -73,7 +73,7 @@
   "ErrorExport": "Le résultat n’a pas pu être exporté dans la limite du navigateur.",
   "ErrorCanceled": "L’enregistrement a été annulé.",
   "ErrorGeneric": "Le moteur local s’est arrêté inopinément. Redémarrez-le et réimportez les fichiers.",
-  "Seo_Introduction": "L’atelier local exécute DuckDB-WASM dans le navigateur pour interroger CSV, JSON, JSONL et Parquet sans téléverser les données. Chaque fichier reçoit un nom de table SQL et plusieurs fichiers peuvent être joints.",
+  "Seo_Introduction": "L’atelier local exécute DuckDB-WASM dans le navigateur pour interroger CSV, TSV, JSON, JSONL, NDJSON et Parquet sans téléverser les données. Chaque fichier reçoit un nom de table SQL et plusieurs fichiers peuvent être joints.",
   "Seo_DetailedDescription": "DuckDB et son Web Worker sont servis par MyDevTools et ne se chargent qu’au premier import. Aucun SharedArrayBuffer, isolement interorigine, serveur ou CDN externe n’est nécessaire. Accès externe, extensions, lecteurs d’URL et SQL modifiant la base sont désactivés.\n\nL’éditeur accepte SELECT et WITH, filtres, groupes, agrégats, tris et JOIN. L’aperçu est explicitement limité à 100 000 lignes et la table virtuelle demande au plus 500 lignes à la fois. Entiers et décimaux ne passent pas par Number de JavaScript.\n\nCSV, JSON et JSONL sont exportés par blocs avec contre-pression. Parquet est produit dans un tampon unique. Les téléchargements de secours et Parquet sont limités à 512 Mio.",
   "Seo_Examples": "**SELECT :** importez `orders.csv` comme `orders`, puis exécutez `SELECT * FROM \"orders\" LIMIT 100`.\n\n**WHERE :** filtrez localement par statut.\n\n**GROUP BY :** regroupez par pays et additionnez les montants.\n\n**JOIN :** importez `customers.parquet` puis joignez les tables sur une clé commune.",
   "Seo_HowToSteps": "### Étape 1 : importez les fichiers\nChoisissez format, nom de table et options CSV.\n\n### Étape 2 : écrivez le SQL local\nPartez de SELECT, WHERE, GROUP BY ou JOIN et appuyez sur Ctrl/Cmd + Entrée.\n\n### Étape 3 : parcourez le résultat\nLa table virtuelle ne transfère et n’affiche qu’une petite page.\n\n### Étape 4 : exportez ou redémarrez\nExportez CSV, JSON, JSONL ou Parquet. Annuler ou redémarrer arrête le worker et libère les données.",

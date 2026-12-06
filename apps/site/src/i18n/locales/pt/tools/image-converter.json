@@ -1,5 +1,9 @@
 {
   "TargetFormatLabel": "Formato de Destino",
+  "FormatPng": "PNG (sem perdas)",
+  "FormatJpeg": "JPEG (web)",
+  "FormatWebp": "WebP (moderno)",
+  "FormatIco": "ICO (favicon)",
   "Title": "Conversor de Imagem",
   "Keywords": "conversor de imagem, PNG para JPG, JPG para WebP, PNG para ICO, conversor de favicon, TGA para PNG, TIFF para PNG, BMP para PNG, converter formato de imagem",
   "Description": "Converta imagens entre PNG, JPEG, WebP, GIF, BMP, ICO, TIFF e TGA no navegador, com controle de qualidade para JPEG e WebP. Sem upload.",

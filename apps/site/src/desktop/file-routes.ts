@@ -79,7 +79,9 @@ export const FILE_ROUTES: readonly FileRoute[] = [
   { extensions: [".log", ".clef"], mimeTypes: ["text/x-log"], slugs: ["log-analyzer", "large-file-diff"] },
   { extensions: [".md", ".markdown"], mimeTypes: ["text/markdown"], slugs: ["markdown-preview", "markdown-to-pdf", "word-counter"] },
   // Before .txt so a browser that reports text/plain for notes.yaml still lists the YAML tool first.
-  { extensions: [".yaml", ".yml"], mimeTypes: ["application/yaml", "text/yaml"], slugs: ["yaml-beautifier-validator"] },
+  // text/x-yaml is the page's MIME for an extensionless YAML file. application/yaml stays
+  // first because manifestAccept keys the PWA file handler by mimeTypes[0].
+  { extensions: [".yaml", ".yml"], mimeTypes: ["application/yaml", "text/yaml", "text/x-yaml"], slugs: ["yaml-beautifier-validator"] },
   { extensions: [".txt"], mimeTypes: ["text/plain"], slugs: ["log-analyzer", "word-counter", "text-case-converter", "text-diff-viewer", "large-file-diff"] },
   {
     extensions: [".zip", ".tar", ".gz", ".tgz", ".zst"],
@@ -91,7 +93,9 @@ export const FILE_ROUTES: readonly FileRoute[] = [
   // .crt/.cer/.der are certificates. .csr is a PKCS#10 request with its own MIME: putting it on
   // pkix-cert would label the PWA file handler wrong. .pem stays on OpenSSH unless its first armor
   // line is a certificate or a request. A .csr is not sniffed.
-  { extensions: [".crt", ".cer", ".der"], mimeTypes: ["application/pkix-cert"], slugs: ["x509"] },
+  // application/x-x509-ca-cert and application/x-x509-user-cert match an extensionless certificate
+  // the page already accepts. application/pkix-cert stays first. application/x-pem-file stays on OpenSSH.
+  { extensions: [".crt", ".cer", ".der"], mimeTypes: ["application/pkix-cert", "application/x-x509-ca-cert", "application/x-x509-user-cert"], slugs: ["x509"] },
   { extensions: [".csr"], mimeTypes: ["application/pkcs10"], slugs: ["x509"] },
   { extensions: [".pub", ".pem", ".key"], mimeTypes: ["application/x-pem-file"], slugs: ["openssh-keys"] },
   { extensions: [".aead"], mimeTypes: ["application/x-mdt-aead"], slugs: ["aead-file"] },

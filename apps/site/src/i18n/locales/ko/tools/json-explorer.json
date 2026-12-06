@@ -2,7 +2,7 @@
   "Title": "대용량 JSON / JSONL 탐색기", "Description": "대용량 JSON과 JSONL을 로컬에서 열고 색인, 검색, 내보내기하세요. 가상 표, 지연 트리, 정확한 숫자를 제공합니다.",
   "Seo_Title": "대용량 JSON/JSONL 뷰어 — 로컬 처리 | MyDevTools", "Keywords": "대용량 JSON 뷰어, JSONL 뷰어, NDJSON 탐색기, JSON 표, JSON 검색, JSON CSV 변환, 비공개 JSON",
   "InputTitle": "로컬 파일", "DropTitle": "JSON, JSONL 또는 NDJSON 파일 놓기", "ChooseFile": "파일 선택", "ChangeFile": "다른 파일 선택",
-  "DropHint": "파일은 이 브라우저에만 남습니다. JSONL은 점진적으로 읽고 일반 JSON은 설정한 메모리 제한을 사용합니다.",
+  "DropHint": "파일은 이 브라우저에만 남습니다. JSONL과 NDJSON은 점진적으로 읽고 일반 JSON은 설정한 메모리 제한을 사용합니다.",
   "FormatLabel": "입력 형식", "FormatAuto": "자동 감지", "FormatJson": "JSON", "FormatJsonl": "JSONL / NDJSON",
   "OrdinaryLimitLabel": "일반 JSON 제한", "RecordLimitLabel": "JSONL 레코드 제한", "DepthLimitLabel": "중첩 깊이 제한",
   "Process": "열고 색인 만들기", "Cancel": "취소", "Clear": "지우기", "ProgressTitle": "파일 처리 중",

@@ -7,7 +7,7 @@
   "DropTitle": "Drop a JSON, JSONL or NDJSON file",
   "ChooseFile": "Choose file",
   "ChangeFile": "Choose another file",
-  "DropHint": "The file stays in this browser. JSONL is read incrementally; ordinary JSON uses the configured memory limit.",
+  "DropHint": "The file stays in this browser. JSONL and NDJSON are read incrementally; ordinary JSON uses the configured memory limit.",
   "FormatLabel": "Input format",
   "FormatAuto": "Auto detect",
   "FormatJson": "JSON",

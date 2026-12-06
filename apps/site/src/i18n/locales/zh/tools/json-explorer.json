@@ -2,7 +2,7 @@
   "Title": "大型 JSON / JSONL 浏览器", "Description": "在本地打开、索引、搜索和导出大型 JSON 与 JSONL 文件，提供虚拟表格、惰性树和精确数字。",
   "Seo_Title": "大文件 JSON/JSONL 查看器 — 本地处理 | MyDevTools", "Keywords": "大型 JSON 查看器, JSONL 查看器, NDJSON 浏览器, JSON 表格, JSON 搜索, JSON 转 CSV, 隐私 JSON 查看器",
   "InputTitle": "本地文件", "DropTitle": "拖放 JSON、JSONL 或 NDJSON 文件", "ChooseFile": "选择文件", "ChangeFile": "选择其他文件",
-  "DropHint": "文件始终留在此浏览器中。JSONL 会增量读取；普通 JSON 使用已配置的内存上限。",
+  "DropHint": "文件始终留在此浏览器中。JSONL 和 NDJSON 会增量读取；普通 JSON 使用已配置的内存上限。",
   "FormatLabel": "输入格式", "FormatAuto": "自动检测", "FormatJson": "JSON", "FormatJsonl": "JSONL / NDJSON",
   "OrdinaryLimitLabel": "普通 JSON 上限", "RecordLimitLabel": "JSONL 单条记录上限", "DepthLimitLabel": "嵌套深度上限",
   "Process": "打开并建立索引", "Cancel": "取消", "Clear": "清除", "ProgressTitle": "正在处理文件",

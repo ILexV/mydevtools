@@ -116,12 +116,21 @@ test("files are routed to matching tools first, then to any-file tools", () => {
   assert.equal(toolsForFiles([{ name: "notes.yaml", type: "" }], slugs)[0], "yaml-beautifier-validator");
   assert.equal(toolsForFiles([{ name: "notes.yml", type: "application/yaml" }], slugs)[0], "yaml-beautifier-validator");
   assert.equal(toolsForFiles([{ name: "notes.yaml", type: "text/plain" }], slugs)[0], "yaml-beautifier-validator");
+  // Extensionless YAML reported as text/x-yaml. Named .yaml/.yml already match by extension.
+  assert.equal(toolsForFiles([{ name: "notes", type: "text/x-yaml" }], slugs)[0], "yaml-beautifier-validator");
+  assert.deepEqual(manifestAccept()["application/yaml"], [".yaml", ".yml"]);
   assert.equal(toolsForFiles([{ name: "session.har", type: "application/json" }], slugs)[0], "http-client");
   assert.equal(toolsForFiles([{ name: "session.har", type: "application/json" }], slugs).includes("json-explorer"), true);
   assert.equal(toolsForFiles([{ name: "session.har", type: "" }], slugs).includes("json-explorer"), false);
   assert.equal(toolsForFiles([{ name: "notes.json", type: "application/json" }], slugs)[0], "json-explorer");
   assert.equal(toolsForFiles([{ name: "site.crt", type: "" }], slugs)[0], "x509");
   assert.equal(toolsForFiles([{ name: "site.cer", type: "application/pkix-cert" }], slugs)[0], "x509");
+  // Extensionless certificates some systems label as CA or user certs. PEM stays on OpenSSH.
+  assert.equal(toolsForFiles([{ name: "site", type: "application/x-x509-ca-cert" }], slugs)[0], "x509");
+  assert.equal(toolsForFiles([{ name: "site", type: "application/x-x509-user-cert" }], slugs).includes("openssh-keys"), false);
+  assert.equal(toolsForFiles([{ name: "key", type: "application/x-pem-file" }], slugs)[0], "openssh-keys");
+  assert.equal(toolsForFiles([{ name: "key", type: "application/x-pem-file" }], slugs).includes("x509"), false);
+  assert.deepEqual(manifestAccept()["application/pkix-cert"], [".crt", ".cer", ".der"]);
   assert.equal(toolsForFiles([{ name: "site.der", type: "" }], slugs)[0], "x509");
   assert.equal(toolsForFiles([{ name: "server.csr", type: "" }], slugs)[0], "x509");
   assert.equal(toolsForFiles([{ name: "server.csr", type: "application/pkcs10" }], slugs)[0], "x509");

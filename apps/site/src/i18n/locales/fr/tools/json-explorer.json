@@ -2,7 +2,7 @@
   "Title": "Explorateur de grands JSON / JSONL", "Description": "Ouvrez, indexez, recherchez et exportez de grands fichiers JSON et JSONL localement, avec table virtuelle, arbre différé et nombres exacts.",
   "Seo_Title": "Visionneuse de grands JSON/JSONL — locale | MyDevTools", "Keywords": "visionneuse grand JSON, visionneuse JSONL, explorateur NDJSON, table JSON, recherche JSON, JSON vers CSV, JSON privé",
   "InputTitle": "Fichier local", "DropTitle": "Déposez un fichier JSON, JSONL ou NDJSON", "ChooseFile": "Choisir un fichier", "ChangeFile": "Choisir un autre fichier",
-  "DropHint": "Le fichier reste dans ce navigateur. JSONL est lu progressivement ; le JSON ordinaire utilise la limite mémoire configurée.",
+  "DropHint": "Le fichier reste dans ce navigateur. JSONL et NDJSON sont lus progressivement ; le JSON ordinaire utilise la limite mémoire configurée.",
   "FormatLabel": "Format d’entrée", "FormatAuto": "Détection automatique", "FormatJson": "JSON", "FormatJsonl": "JSONL / NDJSON",
   "OrdinaryLimitLabel": "Limite du JSON ordinaire", "RecordLimitLabel": "Limite par enregistrement JSONL", "DepthLimitLabel": "Limite de profondeur",
   "Process": "Ouvrir et indexer", "Cancel": "Annuler", "Clear": "Effacer", "ProgressTitle": "Traitement du fichier",

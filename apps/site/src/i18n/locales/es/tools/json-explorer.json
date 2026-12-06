@@ -4,7 +4,7 @@
   "Seo_Title": "Visor de JSON/JSONL grandes — privado | MyDevTools",
   "Keywords": "visor JSON grande, visor JSONL, explorador NDJSON, tabla JSON, buscar JSON, JSON a CSV, visor JSON privado",
   "InputTitle": "Archivo local", "DropTitle": "Suelta un archivo JSON, JSONL o NDJSON", "ChooseFile": "Elegir archivo", "ChangeFile": "Elegir otro archivo",
-  "DropHint": "El archivo permanece en este navegador. JSONL se lee incrementalmente; el JSON normal usa el límite de memoria configurado.",
+  "DropHint": "El archivo permanece en este navegador. JSONL y NDJSON se leen incrementalmente; el JSON normal usa el límite de memoria configurado.",
   "FormatLabel": "Formato de entrada", "FormatAuto": "Detectar automáticamente", "FormatJson": "JSON", "FormatJsonl": "JSONL / NDJSON",
   "OrdinaryLimitLabel": "Límite de JSON normal", "RecordLimitLabel": "Límite por registro JSONL", "DepthLimitLabel": "Límite de profundidad",
   "Process": "Abrir e indexar", "Cancel": "Cancelar", "Clear": "Limpiar", "ProgressTitle": "Procesando archivo",

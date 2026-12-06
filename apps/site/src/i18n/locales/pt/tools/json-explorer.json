@@ -2,7 +2,7 @@
   "Title": "Explorador de JSON / JSONL grandes", "Description": "Abra, indexe, pesquise e exporte JSON e JSONL grandes localmente, com tabela virtual, árvore sob demanda e números exatos.",
   "Seo_Title": "Visualizador de JSON/JSONL grandes — local | MyDevTools", "Keywords": "visualizador JSON grande, visualizador JSONL, explorador NDJSON, tabela JSON, pesquisar JSON, JSON para CSV, JSON privado",
   "InputTitle": "Arquivo local", "DropTitle": "Solte um arquivo JSON, JSONL ou NDJSON", "ChooseFile": "Escolher arquivo", "ChangeFile": "Escolher outro arquivo",
-  "DropHint": "O arquivo permanece neste navegador. JSONL é lido incrementalmente; JSON comum usa o limite de memória configurado.",
+  "DropHint": "O arquivo permanece neste navegador. JSONL e NDJSON são lidos incrementalmente; JSON comum usa o limite de memória configurado.",
   "FormatLabel": "Formato de entrada", "FormatAuto": "Detectar automaticamente", "FormatJson": "JSON", "FormatJsonl": "JSONL / NDJSON",
   "OrdinaryLimitLabel": "Limite de JSON comum", "RecordLimitLabel": "Limite por registro JSONL", "DepthLimitLabel": "Limite de profundidade",
   "Process": "Abrir e indexar", "Cancel": "Cancelar", "Clear": "Limpar", "ProgressTitle": "Processando arquivo",

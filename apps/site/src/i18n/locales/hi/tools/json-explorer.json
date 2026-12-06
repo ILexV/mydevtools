@@ -2,7 +2,7 @@
   "Title": "बड़ी JSON / JSONL फ़ाइल एक्सप्लोरर", "Description": "बड़ी JSON और JSONL फ़ाइलें स्थानीय रूप से खोलें, इंडेक्स करें, खोजें और निर्यात करें—वर्चुअल तालिका, लेज़ी ट्री और सटीक संख्याओं के साथ।",
   "Seo_Title": "बड़ी JSON/JSONL फ़ाइलें — स्थानीय व्यूअर | MyDevTools", "Keywords": "बड़ी JSON व्यूअर, JSONL व्यूअर, NDJSON एक्सप्लोरर, JSON तालिका, JSON खोज, JSON से CSV, निजी JSON व्यूअर",
   "InputTitle": "स्थानीय फ़ाइल", "DropTitle": "JSON, JSONL या NDJSON फ़ाइल छोड़ें", "ChooseFile": "फ़ाइल चुनें", "ChangeFile": "दूसरी फ़ाइल चुनें",
-  "DropHint": "फ़ाइल इसी ब्राउज़र में रहती है। JSONL क्रमशः पढ़ी जाती है; सामान्य JSON चुनी हुई मेमोरी सीमा उपयोग करती है।",
+  "DropHint": "फ़ाइल इसी ब्राउज़र में रहती है। JSONL और NDJSON क्रमशः पढ़ी जाती हैं; सामान्य JSON चुनी हुई मेमोरी सीमा उपयोग करती है।",
   "FormatLabel": "इनपुट प्रारूप", "FormatAuto": "अपने आप पहचानें", "FormatJson": "JSON", "FormatJsonl": "JSONL / NDJSON",
   "OrdinaryLimitLabel": "सामान्य JSON सीमा", "RecordLimitLabel": "JSONL रिकॉर्ड सीमा", "DepthLimitLabel": "नेस्टिंग गहराई सीमा",
   "Process": "खोलें और इंडेक्स करें", "Cancel": "रद्द करें", "Clear": "साफ़ करें", "ProgressTitle": "फ़ाइल संसाधित हो रही है",

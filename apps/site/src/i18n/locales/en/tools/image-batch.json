@@ -1,6 +1,6 @@
 {
   "Title": "Batch Image Processor",
-  "Description": "Resize, convert and compress many images at once in your browser: fit into a max width and height, JPEG, PNG or WebP with quality, ZIP of results and a size and speed report. No upload.",
+  "Description": "Resize, convert and compress many images to JPEG, PNG, WebP, GIF, BMP or TIFF in your browser: max width and height, quality, a ZIP and a size report. No upload.",
   "Seo_Title": "Batch Image Resize, Convert & Compress — No Upload | MyDevTools",
   "Keywords": "batch image resize, bulk image compressor, batch convert images to webp, resize multiple images, bulk jpg to webp, batch image optimizer, compress images offline, image size report",
   "InputTitle": "Images",

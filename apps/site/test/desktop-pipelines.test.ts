@@ -187,13 +187,30 @@ test("accept attributes match extensions, wildcards and exact types", () => {
   }
   assert.equal(acceptsFile(tabularAccept, { name: "rows.ndjson", type: "" }), true);
   assert.equal(deliveryPlan([{ multiple: false, accept: tabularAccept }], [{ name: "rows", type: "text/csv" }])?.[0]?.inputIndex, 0);
+  // Open with delivers an extensionless HAR, log or PEM when the route MIME matches the file button.
+  const harAccept = ".har,application/har+json";
+  const logAccept = ".log,.txt,.clef,.jsonl,.ndjson,text/plain,text/x-log,application/x-ndjson,application/json";
+  const pemAccept = ".pub,.pem,.key,.txt,text/plain,application/x-pem-file";
+  assert.equal(acceptsFile(harAccept, { name: "session", type: "application/har+json" }), true);
+  assert.equal(acceptsFile(logAccept, { name: "events", type: "text/x-log" }), true);
+  assert.equal(acceptsFile(pemAccept, { name: "key", type: "application/x-pem-file" }), true);
+  assert.equal(acceptsFile(harAccept, { name: "notes.json", type: "application/json" }), false);
   assert.deepEqual(
     deliveryPlan(
-      [{ multiple: false, accept: ".har" }, { multiple: false, accept: ".csv,.json,text/csv,application/json" }],
+      [{ multiple: false, accept: harAccept }, { multiple: false, accept: ".csv,.json,text/csv,application/json" }],
       [{ name: "session.har", type: "application/json" }],
     ),
     [{ inputIndex: 0, fileIndexes: [0] }],
   );
+  assert.deepEqual(
+    deliveryPlan(
+      [{ multiple: false, accept: harAccept }, { multiple: false, accept: ".csv,.json,text/csv,application/json" }],
+      [{ name: "session", type: "application/har+json" }],
+    ),
+    [{ inputIndex: 0, fileIndexes: [0] }],
+  );
+  assert.equal(deliveryPlan([{ multiple: false, accept: logAccept }], [{ name: "events", type: "text/x-log" }])?.[0]?.inputIndex, 0);
+  assert.equal(deliveryPlan([{ multiple: false, accept: pemAccept }], [{ name: "key", type: "application/x-pem-file" }])?.[0]?.inputIndex, 0);
 });
 
 test("a .pem is classified from its first armor line and other files are not read", async () => {

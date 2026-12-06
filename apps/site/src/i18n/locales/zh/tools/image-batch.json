@@ -1,6 +1,6 @@
 {
   "Title": "批量图像处理",
-  "Description": "在浏览器中一次性缩小、转换和压缩多张图像：适配最大宽高，输出 JPEG、PNG 或 WebP 并设置质量，打包 ZIP，并生成大小与速度报告。无需上传。",
+  "Description": "在浏览器中把多张图像缩小、转换和压缩为 JPEG、PNG、WebP、GIF、BMP 或 TIFF：最大宽高、质量、ZIP 和大小报告。无需上传。",
   "Seo_Title": "批量缩放、转换和压缩图像 — 无需上传 | MyDevTools",
   "Keywords": "批量缩放图片, 批量压缩图片, 批量转换 webp, 多张图片调整大小, jpg 批量转 webp, 离线优化图片, 图片大小报告",
   "InputTitle": "图像",

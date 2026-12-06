@@ -45,13 +45,14 @@ const severityKeys = {
     <Fragment slot="actions">
       <button type="button" class="ds-btn ds-btn-small" data-log-clear>{t(lang, ns, "Clear")}</button>
     </Fragment>
+    <!-- text/x-log is the Open with MIME for an extensionless log or CLEF file. Named .log and .clef already match by extension. -->
     <FileDrop
       compact
       title={t(lang, ns, "DropTitle")}
       buttonLabel={t(lang, ns, "DropButton")}
       changeLabel={t(lang, ns, "DropChange")}
       sub={t(lang, ns, "DropHint")}
-      accept=".log,.txt,.clef,.jsonl,.ndjson,text/plain,application/x-ndjson,application/json"
+      accept=".log,.txt,.clef,.jsonl,.ndjson,text/plain,text/x-log,application/x-ndjson,application/json"
       data-log-dropzone
       inputProps={{ "data-log-file": true }}
     />

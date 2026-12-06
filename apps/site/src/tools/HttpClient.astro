@@ -66,8 +66,8 @@ const stringsJson = JSON.stringify({ ...strings, Lang: lang, phrases: editorPhra
 ---
 
 <div class="http-workbench" data-http-client>
-  <!-- First file input so a .har reported as application/json is not handed to the runner. -->
-  <input type="file" accept=".har" hidden data-http-har-file />
+  <!-- First file input so a .har reported as application/json, and an extensionless application/har+json file, is imported as HAR and not handed to the runner. -->
+  <input type="file" accept=".har,application/har+json" hidden data-http-har-file />
   <aside class="http-saved" aria-labelledby="http-saved-title">
     <div class="http-saved-head">
       <h2 id="http-saved-title" class="ds-panel-title" title={t(lang, ns, "SavedRequests")}><span>{t(lang, ns, "SavedRequests")}</span></h2>

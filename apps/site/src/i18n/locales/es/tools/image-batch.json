@@ -1,6 +1,6 @@
 {
   "Title": "Procesador de imágenes por lotes",
-  "Description": "Redimensiona, convierte y comprime muchas imágenes a la vez en tu navegador: ajusta a un ancho y alto máximos, JPEG, PNG o WebP con calidad, ZIP con los resultados e informe de tamaño y velocidad. Sin subir archivos.",
+  "Description": "Redimensiona, convierte y comprime muchas imágenes a JPEG, PNG, WebP, GIF, BMP o TIFF en el navegador: ancho y alto máximos, calidad, ZIP e informe de tamaño. Sin subir archivos.",
   "Seo_Title": "Redimensionar, convertir y comprimir imágenes por lotes — sin subir | MyDevTools",
   "Keywords": "redimensionar imágenes por lotes, compresor de imágenes masivo, convertir imágenes a webp por lotes, redimensionar varias imágenes, jpg a webp masivo, optimizar imágenes sin conexión, informe de tamaño de imágenes",
   "InputTitle": "Imágenes",

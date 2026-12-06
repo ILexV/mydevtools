@@ -1,6 +1,6 @@
 {
   "Title": "Processador de imagens em lote",
-  "Description": "Redimensione, converta e comprima muitas imagens de uma vez no navegador: encaixe em largura e altura máximas, JPEG, PNG ou WebP com qualidade, ZIP dos resultados e relatório de tamanho e velocidade. Sem upload.",
+  "Description": "Redimensione, converta e comprima muitas imagens para JPEG, PNG, WebP, GIF, BMP ou TIFF no navegador: largura e altura máximas, qualidade, ZIP e relatório de tamanho. Sem upload.",
   "Seo_Title": "Redimensionar, converter e comprimir imagens em lote — sem upload | MyDevTools",
   "Keywords": "redimensionar imagens em lote, compressor de imagens em massa, converter imagens para webp em lote, redimensionar várias imagens, jpg para webp em massa, otimizar imagens offline, relatório de tamanho de imagens",
   "InputTitle": "Imagens",

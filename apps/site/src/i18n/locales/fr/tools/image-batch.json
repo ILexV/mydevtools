@@ -1,6 +1,6 @@
 {
   "Title": "Traitement d'images par lot",
-  "Description": "Redimensionnez, convertissez et compressez de nombreuses images à la fois dans le navigateur : ajustement à une largeur et une hauteur max., JPEG, PNG ou WebP avec qualité, ZIP des résultats et rapport de taille et de vitesse. Sans envoi.",
+  "Description": "Convertissez et compressez de nombreuses images en JPEG, PNG, WebP, GIF, BMP ou TIFF dans le navigateur : largeur et hauteur max., qualité, ZIP et rapport de taille. Sans envoi.",
   "Seo_Title": "Redimensionner, convertir et compresser des images par lot — sans envoi | MyDevTools",
   "Keywords": "redimensionner images par lot, compresser images en masse, convertir images en webp par lot, redimensionner plusieurs images, jpg en webp en masse, optimiser images hors ligne, rapport taille images",
   "InputTitle": "Images",

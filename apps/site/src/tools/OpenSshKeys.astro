@@ -131,7 +131,8 @@ const stringsJson = JSON.stringify(clientStrings);
     <ToolPanel title={s.importSectionTitle} meta="" metaProps={{ "data-ssh-importfilename": true, "aria-live": "polite" }}>
       <Fragment slot="actions">
         <label class="ds-btn ds-btn-small ds-btn-ghost ds-file-btn">
-          <input type="file" accept=".pub,.pem,.key,.txt,text/plain" data-ssh-importfile aria-label={s.importFileLabel} aria-describedby="ssh-import-hint" />{s.open}
+          <!-- application/x-pem-file is the Open with MIME for an extensionless public or private key. Named .pub, .pem and .key already match by extension. -->
+          <input type="file" accept=".pub,.pem,.key,.txt,text/plain,application/x-pem-file" data-ssh-importfile aria-label={s.importFileLabel} aria-describedby="ssh-import-hint" />{s.open}
         </label>
       </Fragment>
       <div class="ds-field-group">

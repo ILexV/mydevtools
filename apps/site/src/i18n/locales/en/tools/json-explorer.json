@@ -1,6 +1,6 @@
 {
   "Title": "Large JSON / JSONL Explorer",
-  "Description": "Open, index, search and export large JSON and JSONL files locally with a virtual table, lazy tree and exact numeric values.",
+  "Description": "Open, index, search and export large JSON, JSONL and NDJSON files locally with a virtual table, lazy tree and exact numeric values.",
   "Seo_Title": "Large JSON/JSONL Viewer — Private Explorer | MyDevTools",
   "Keywords": "large JSON viewer, JSONL viewer, NDJSON explorer, JSON table, JSON search, JSON to CSV, private JSON viewer",
   "InputTitle": "Local file",
@@ -20,7 +20,7 @@
   "Clear": "Clear",
   "ProgressTitle": "Processing file",
   "ResultsTitle": "Records",
-  "EmptyResults": "Choose a local JSON or JSONL file to inspect its structure and records.",
+  "EmptyResults": "Choose a local JSON, JSONL or NDJSON file to inspect its structure and records.",
   "FiltersTitle": "Search, filter and project",
   "SearchLabel": "Substring search",
   "SearchPlaceholder": "Search keys or values",

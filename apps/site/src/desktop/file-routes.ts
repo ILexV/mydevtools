@@ -83,13 +83,18 @@ export const FILE_ROUTES: readonly FileRoute[] = [
   // first because manifestAccept keys the PWA file handler by mimeTypes[0].
   { extensions: [".yaml", ".yml"], mimeTypes: ["application/yaml", "text/yaml", "text/x-yaml"], slugs: ["yaml-beautifier-validator"] },
   { extensions: [".txt"], mimeTypes: ["text/plain"], slugs: ["log-analyzer", "word-counter", "text-case-converter", "text-diff-viewer", "large-file-diff"] },
+  // .gzip, .zstd and .tzst are names detectArchive and innerStreamName already open,
+  // the same containers as .gz, .zst and a zstd tar. application/zip stays first:
+  // manifestAccept keys the PWA file handler by mimeTypes[0]. .z, .taz, Office and
+  // Java packages, 7z, xz and bz2 stay off this route.
   {
-    extensions: [".zip", ".tar", ".gz", ".tgz", ".zst"],
+    extensions: [".zip", ".tar", ".gz", ".gzip", ".tgz", ".zst", ".zstd", ".tzst"],
     mimeTypes: ["application/zip", "application/x-tar", "application/gzip", "application/zstd"],
     slugs: ["archive-explorer", "compression-benchmark"],
   },
-  // Brotli has no magic number; the archive explorer trusts the .br name. A benchmark save uses this route.
-  { extensions: [".br"], mimeTypes: ["application/x-brotli"], slugs: ["archive-explorer", "compression-benchmark"] },
+  // Brotli has no magic number; the archive explorer trusts the name. .tbr is the
+  // short tar+brotli name, the same container as .br. application/x-brotli stays first.
+  { extensions: [".br", ".tbr"], mimeTypes: ["application/x-brotli"], slugs: ["archive-explorer", "compression-benchmark"] },
   // .crt/.cer/.der are certificates. .csr is a PKCS#10 request with its own MIME: putting it on
   // pkix-cert would label the PWA file handler wrong. .pem stays on OpenSSH unless its first armor
   // line is a certificate or a request. A .csr is not sniffed.

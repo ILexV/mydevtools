@@ -111,6 +111,16 @@ test("files are routed to matching tools first, then to any-file tools", () => {
   assert.equal(toolsForFiles([{ name: "data.bin.gz", type: "application/gzip" }], slugs)[0], "archive-explorer");
   assert.equal(toolsForFiles([{ name: "data.bin.zst", type: "application/zstd" }], slugs)[0], "archive-explorer");
   assert.equal(toolsForFiles([{ name: "data.bin.br", type: "application/x-brotli" }], slugs)[0], "archive-explorer");
+  // Short names the archive page already opens. .tbr follows the Brotli route.
+  assert.equal(toolsForFiles([{ name: "data.gzip", type: "" }], slugs)[0], "archive-explorer");
+  assert.equal(toolsForFiles([{ name: "data.zstd", type: "" }], slugs)[0], "archive-explorer");
+  assert.equal(toolsForFiles([{ name: "pack.tzst", type: "" }], slugs)[0], "archive-explorer");
+  assert.equal(toolsForFiles([{ name: "pack.tbr", type: "" }], slugs)[0], "archive-explorer");
+  assert.equal(toolsForFiles([{ name: "notes.z", type: "" }], slugs).includes("archive-explorer"), false);
+  assert.equal(toolsForFiles([{ name: "old.taz", type: "" }], slugs).includes("archive-explorer"), false);
+  assert.equal(toolsForFiles([{ name: "doc.docx", type: "" }], slugs).includes("archive-explorer"), false);
+  assert.deepEqual(manifestAccept()["application/zip"], [".zip", ".tar", ".gz", ".gzip", ".tgz", ".zst", ".zstd", ".tzst"]);
+  assert.deepEqual(manifestAccept()["application/x-brotli"], [".br", ".tbr"]);
   const csv = toolsForFiles([{ name: "export.csv", type: "text/csv" }], slugs);
   assert.equal(csv[0], "csv-explorer");
   assert.equal(toolsForFiles([{ name: "notes.yaml", type: "" }], slugs)[0], "yaml-beautifier-validator");

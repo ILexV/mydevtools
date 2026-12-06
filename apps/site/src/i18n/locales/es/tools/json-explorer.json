@@ -1,6 +1,6 @@
 {
   "Title": "Explorador de JSON / JSONL grandes",
-  "Description": "Abre, indexa, busca y exporta archivos JSON y JSONL grandes localmente, con tabla virtual, árbol diferido y números exactos.",
+  "Description": "Abre, indexa, busca y exporta archivos JSON, JSONL y NDJSON grandes localmente, con tabla virtual, árbol diferido y números exactos.",
   "Seo_Title": "Visor de JSON/JSONL grandes — privado | MyDevTools",
   "Keywords": "visor JSON grande, visor JSONL, explorador NDJSON, tabla JSON, buscar JSON, JSON a CSV, visor JSON privado",
   "InputTitle": "Archivo local", "DropTitle": "Suelta un archivo JSON, JSONL o NDJSON", "ChooseFile": "Elegir archivo", "ChangeFile": "Elegir otro archivo",
@@ -8,7 +8,7 @@
   "FormatLabel": "Formato de entrada", "FormatAuto": "Detectar automáticamente", "FormatJson": "JSON", "FormatJsonl": "JSONL / NDJSON",
   "OrdinaryLimitLabel": "Límite de JSON normal", "RecordLimitLabel": "Límite por registro JSONL", "DepthLimitLabel": "Límite de profundidad",
   "Process": "Abrir e indexar", "Cancel": "Cancelar", "Clear": "Limpiar", "ProgressTitle": "Procesando archivo",
-  "ResultsTitle": "Registros", "EmptyResults": "Elige un JSON o JSONL local para examinar su estructura y registros.",
+  "ResultsTitle": "Registros", "EmptyResults": "Elige un JSON, JSONL o NDJSON local para examinar su estructura y registros.",
   "FiltersTitle": "Buscar, filtrar y proyectar", "SearchLabel": "Buscar subcadena", "SearchPlaceholder": "Buscar claves o valores",
   "ScopeLabel": "Ámbito de búsqueda", "ScopeBoth": "Claves y valores", "ScopeKeys": "Solo claves", "ScopeValues": "Solo valores",
   "FieldPathLabel": "Ruta del campo (JSON Pointer)", "FieldPathPlaceholder": "/user/name", "FieldValueLabel": "El valor del campo contiene", "FieldValuePlaceholder": "Subcadena requerida",

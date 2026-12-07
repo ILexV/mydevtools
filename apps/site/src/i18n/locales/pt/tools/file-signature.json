@@ -1,6 +1,6 @@
 {
   "Title": "Assinatura de Arquivos: Assinar e Verificar",
-  "Description": "Verifique e crie assinaturas de arquivos: OpenSSH ssh-keygen -Y, minisign e OpenSSL com chaves Ed25519, ECDSA P-256/P-384 ou RSA em formato PEM, OpenSSH ou JWK. Arquivos e chaves nunca saem do navegador.",
+  "Description": "Verifique e crie assinaturas de arquivos: minisign .minisig, OpenSSL .sig, OpenSSH ssh-keygen -Y com chaves Ed25519, ECDSA P-256/P-384 ou RSA em formato PEM, OpenSSH ou JWK. Arquivos e chaves nunca saem do navegador.",
   "Seo_Title": "Verificar e assinar arquivos — ssh-keygen -Y, minisign, OpenSSL online | MyDevTools",
   "Keywords": "verificar assinatura de arquivo, assinar arquivo, ssh-keygen -Y verify, ssh-keygen -Y sign, allowed_signers, minisign verify, minisig, openssl dgst verify, assinatura Ed25519, assinatura ECDSA, RSA-PSS, assinatura destacada, JWK",
   "ModeLabel": "Modo",

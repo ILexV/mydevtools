@@ -1,6 +1,6 @@
 {
   "Title": "File Signature: Sign & Verify",
-  "Description": "Verify and create file signatures: OpenSSH ssh-keygen -Y, minisign and OpenSSL with Ed25519, ECDSA P-256/P-384 or RSA keys in PEM, OpenSSH or JWK format. Files and keys never leave your browser.",
+  "Description": "Verify and create file signatures: OpenSSH ssh-keygen -Y, minisign .minisig and OpenSSL .sig with Ed25519, ECDSA P-256/P-384 or RSA keys in PEM, OpenSSH or JWK format. Files and keys never leave your browser.",
   "Seo_Title": "Verify & Sign Files — ssh-keygen -Y, minisign, OpenSSL Online | MyDevTools",
   "Keywords": "verify file signature, sign file, ssh-keygen -Y verify, ssh-keygen -Y sign, allowed_signers, minisign verify, minisig, openssl dgst verify, Ed25519 signature, ECDSA signature, RSA-PSS, detached signature, JWK",
   "ModeLabel": "Mode",

@@ -1,6 +1,6 @@
 {
   "Title": "文件签名：签名与验证",
-  "Description": "验证和创建文件签名：OpenSSH ssh-keygen -Y、minisign 和 OpenSSL，支持 PEM、OpenSSH 或 JWK 格式的 Ed25519、ECDSA P-256/P-384 和 RSA 密钥。文件和密钥不会离开浏览器。",
+  "Description": "验证和创建文件签名：OpenSSH ssh-keygen -Y、minisign .minisig 和 OpenSSL .sig，支持 PEM、OpenSSH 或 JWK 格式的 Ed25519、ECDSA P-256/P-384 和 RSA 密钥。文件和密钥不会离开浏览器。",
   "Seo_Title": "在线验证和签名文件 — ssh-keygen -Y、minisign、OpenSSL | MyDevTools",
   "Keywords": "验证文件签名, 文件签名, ssh-keygen -Y verify, ssh-keygen -Y sign, allowed_signers, minisign 验证, minisig, openssl dgst verify, Ed25519 签名, ECDSA 签名, RSA-PSS, 分离签名, JWK",
   "ModeLabel": "模式",

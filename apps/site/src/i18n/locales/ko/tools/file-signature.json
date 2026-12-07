@@ -1,6 +1,6 @@
 {
   "Title": "파일 서명: 서명 및 검증",
-  "Description": "파일 서명을 검증하고 생성합니다: OpenSSH ssh-keygen -Y, minisign, OpenSSL을 지원하며 PEM, OpenSSH, JWK 형식의 Ed25519, ECDSA P-256/P-384, RSA 키를 사용할 수 있습니다. 파일과 키는 브라우저를 떠나지 않습니다.",
+  "Description": "파일 서명을 검증하고 생성합니다: OpenSSH ssh-keygen -Y, minisign .minisig, OpenSSL .sig을 지원하며 PEM, OpenSSH, JWK 형식의 Ed25519, ECDSA P-256/P-384, RSA 키를 사용할 수 있습니다. 파일과 키는 브라우저를 떠나지 않습니다.",
   "Seo_Title": "파일 서명 검증 및 생성 — ssh-keygen -Y, minisign, OpenSSL | MyDevTools",
   "Keywords": "파일 서명 검증, 파일 서명, ssh-keygen -Y verify, ssh-keygen -Y sign, allowed_signers, minisign 검증, minisig, openssl dgst verify, Ed25519 서명, ECDSA 서명, RSA-PSS, 분리 서명, JWK",
   "ModeLabel": "모드",

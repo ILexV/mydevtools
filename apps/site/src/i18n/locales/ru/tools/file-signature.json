@@ -1,6 +1,6 @@
 {
   "Title": "Подпись файла: создание и проверка",
-  "Description": "Проверка и создание подписей файлов: OpenSSH ssh-keygen -Y, minisign и OpenSSL с ключами Ed25519, ECDSA P-256/P-384 или RSA в формате PEM, OpenSSH или JWK. Файлы и ключи не покидают браузер.",
+  "Description": "Проверка и создание подписей файлов: minisign .minisig, OpenSSL .sig, OpenSSH ssh-keygen -Y с ключами Ed25519, ECDSA P-256/P-384 или RSA в формате PEM, OpenSSH или JWK. Файлы и ключи не покидают браузер.",
   "Seo_Title": "Проверить и подписать файл — ssh-keygen -Y, minisign, OpenSSL онлайн | MyDevTools",
   "Keywords": "проверить подпись файла, подписать файл, ssh-keygen -Y verify, ssh-keygen -Y sign, allowed_signers, minisign проверка, minisig, openssl dgst verify, подпись Ed25519, подпись ECDSA, RSA-PSS, отсоединённая подпись, JWK",
   "ModeLabel": "Режим",

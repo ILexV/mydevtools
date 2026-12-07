@@ -1,6 +1,6 @@
 {
   "Title": "Signature de fichiers : signer et vérifier",
-  "Description": "Vérifiez et créez des signatures de fichiers : OpenSSH ssh-keygen -Y, minisign et OpenSSL avec des clés Ed25519, ECDSA P-256/P-384 ou RSA au format PEM, OpenSSH ou JWK. Fichiers et clés ne quittent jamais votre navigateur.",
+  "Description": "Vérifiez et créez des signatures de fichiers : minisign .minisig, OpenSSL .sig, OpenSSH ssh-keygen -Y avec des clés Ed25519, ECDSA P-256/P-384 ou RSA au format PEM, OpenSSH ou JWK. Fichiers et clés ne quittent jamais votre navigateur.",
   "Seo_Title": "Vérifier et signer des fichiers — ssh-keygen -Y, minisign, OpenSSL en ligne | MyDevTools",
   "Keywords": "vérifier signature fichier, signer un fichier, ssh-keygen -Y verify, ssh-keygen -Y sign, allowed_signers, minisign verify, minisig, openssl dgst verify, signature Ed25519, signature ECDSA, RSA-PSS, signature détachée, JWK",
   "ModeLabel": "Mode",

@@ -1,6 +1,6 @@
 {
   "Title": "फ़ाइल सिग्नेचर: साइन और वेरिफ़ाई",
-  "Description": "फ़ाइल सिग्नेचर वेरिफ़ाई करें और बनाएँ: OpenSSH ssh-keygen -Y, minisign और OpenSSL, PEM, OpenSSH या JWK फ़ॉर्मेट में Ed25519, ECDSA P-256/P-384 या RSA की के साथ। फ़ाइलें और की कभी आपके ब्राउज़र से बाहर नहीं जातीं।",
+  "Description": "फ़ाइल सिग्नेचर वेरिफ़ाई करें और बनाएँ: OpenSSH ssh-keygen -Y, minisign .minisig और OpenSSL .sig, PEM, OpenSSH या JWK फ़ॉर्मेट में Ed25519, ECDSA P-256/P-384 या RSA की के साथ। फ़ाइलें और की कभी आपके ब्राउज़र से बाहर नहीं जातीं।",
   "Seo_Title": "फ़ाइल वेरिफ़ाई और साइन करें — ssh-keygen -Y, minisign, OpenSSL ऑनलाइन | MyDevTools",
   "Keywords": "फ़ाइल सिग्नेचर वेरिफ़ाई, फ़ाइल साइन करें, ssh-keygen -Y verify, ssh-keygen -Y sign, allowed_signers, minisign verify, minisig, openssl dgst verify, Ed25519 सिग्नेचर, ECDSA सिग्नेचर, RSA-PSS, डिटैच्ड सिग्नेचर, JWK",
   "ModeLabel": "मोड",

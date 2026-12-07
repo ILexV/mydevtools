@@ -1,6 +1,6 @@
 {
   "Title": "ファイル署名：署名と検証",
-  "Description": "ファイル署名の検証と作成：OpenSSH ssh-keygen -Y、minisign、OpenSSL に対応し、PEM・OpenSSH・JWK 形式の Ed25519、ECDSA P-256/P-384、RSA 鍵を扱えます。ファイルと鍵はブラウザから出ません。",
+  "Description": "ファイル署名の検証と作成：OpenSSH ssh-keygen -Y、minisign .minisig、OpenSSL .sig に対応し、PEM・OpenSSH・JWK 形式の Ed25519、ECDSA P-256/P-384、RSA 鍵を扱えます。ファイルと鍵はブラウザから出ません。",
   "Seo_Title": "ファイル署名の検証・作成 — ssh-keygen -Y、minisign、OpenSSL | MyDevTools",
   "Keywords": "ファイル 署名 検証, ファイル 署名, ssh-keygen -Y verify, ssh-keygen -Y sign, allowed_signers, minisign 検証, minisig, openssl dgst verify, Ed25519 署名, ECDSA 署名, RSA-PSS, 分離署名, JWK",
   "ModeLabel": "モード",

@@ -1,6 +1,6 @@
 {
   "Title": "Dateisignatur: signieren und prüfen",
-  "Description": "Dateisignaturen prüfen und erstellen: OpenSSH ssh-keygen -Y, minisign und OpenSSL mit Ed25519-, ECDSA-P-256/P-384- oder RSA-Schlüsseln im Format PEM, OpenSSH oder JWK. Dateien und Schlüssel verlassen den Browser nie.",
+  "Description": "Dateisignaturen prüfen und erstellen: minisign .minisig, OpenSSL .sig, OpenSSH ssh-keygen -Y mit Ed25519-, ECDSA-P-256/P-384- oder RSA-Schlüsseln im Format PEM, OpenSSH oder JWK. Dateien und Schlüssel verlassen den Browser nie.",
   "Seo_Title": "Dateien prüfen und signieren — ssh-keygen -Y, minisign, OpenSSL online | MyDevTools",
   "Keywords": "Dateisignatur prüfen, Datei signieren, ssh-keygen -Y verify, ssh-keygen -Y sign, allowed_signers, minisign prüfen, minisig, openssl dgst verify, Ed25519-Signatur, ECDSA-Signatur, RSA-PSS, abgetrennte Signatur, JWK",
   "ModeLabel": "Modus",

@@ -106,8 +106,22 @@ export const FILE_ROUTES: readonly FileRoute[] = [
   { extensions: [".aead"], mimeTypes: ["application/x-mdt-aead"], slugs: ["aead-file"] },
 ];
 
-/** Tools that take any file: checksums, signatures, raw bytes, encryption. */
-export const ANY_FILE_SLUGS: readonly string[] = ["hash-calculator", "file-signature", "hex-viewer", "aead-file", "base64-encoder"];
+/**
+ * Tools that open any dropped file: checksums, signatures, the hex dump,
+ * password encryption, then Base64, hex, Base32 and Base58 encoders.
+ * The three encoders follow Base64. A PNG, .txt or .md menu already fills
+ * its 8 slots by the hex viewer or Base64, so those encoders stay off it.
+ */
+export const ANY_FILE_SLUGS: readonly string[] = [
+  "hash-calculator",
+  "file-signature",
+  "hex-viewer",
+  "aead-file",
+  "base64-encoder",
+  "hex-encoder",
+  "base32-encoder",
+  "base58-encoder",
+];
 
 /**
  * Tools listed in the desk Open with menu.

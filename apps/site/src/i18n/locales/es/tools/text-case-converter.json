@@ -4,7 +4,7 @@
   "Keywords": "convertidor de mayúsculas y minúsculas, convertir a camelCase, snake_case, kebab-case, title case, mayúsculas a minúsculas, nombres de variables, text case converter",
   "ClearButton": "Borrar",
   "CopyButton": "Copiar",
-  "Description": "Convierte texto a camelCase, snake_case, kebab-case, Title Case, tipo oración, MAYÚSCULAS o minúsculas. Divide bien identificadores como XMLHttpRequest.",
+  "Description": ".txt: convierte texto a camelCase, snake_case, kebab-case, Title Case, tipo oración, MAYÚSCULAS o minúsculas. Divide bien identificadores como XMLHttpRequest.",
   "Seo_Title": "Mayúsculas y minúsculas — camelCase, snake_case | MyDevTools",
   "InverseCase": "Invertir mayúsculas",
   "KebabCase": "Kebab Case",

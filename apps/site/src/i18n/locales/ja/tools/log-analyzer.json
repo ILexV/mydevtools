@@ -1,6 +1,6 @@
 {
   "Title": "大容量ログアナライザー",
-  "Description": "Serilog CLEF、.NET、Nginx、JSON Lines、NDJSON：非常に大きなテキストログをローカルで処理、絞り込み、グラフ化、書き出します。",
+  "Description": ".log、.clef：Serilog CLEF、.NET、Nginx、JSON Lines、NDJSON：非常に大きなテキストログをローカルで処理、絞り込み、グラフ化、書き出します。",
   "Seo_Title": "大容量ログアナライザー — Serilog、Nginx、NDJSON | MyDevTools",
   "Keywords": "大容量ログアナライザー, Serilogビューアー, CLEFビューアー, Nginxログビューアー, NDJSONログ, プライベートログ分析",
   "DropTitle": "ここにログファイルをドロップ",

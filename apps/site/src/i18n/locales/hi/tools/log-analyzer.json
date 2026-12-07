@@ -1,6 +1,6 @@
 {
   "Title": "विशाल लॉग विश्लेषक",
-  "Description": "Serilog CLEF, .NET, Nginx, JSON Lines और NDJSON: बहुत बड़े टेक्स्ट लॉग को स्थानीय रूप से स्ट्रीम, फ़िल्टर, चार्ट और एक्सपोर्ट करें।",
+  "Description": ".log, .clef: Serilog CLEF, .NET, Nginx, JSON Lines और NDJSON: बहुत बड़े टेक्स्ट लॉग को स्थानीय रूप से स्ट्रीम, फ़िल्टर, चार्ट और एक्सपोर्ट करें।",
   "Seo_Title": "विशाल लॉग विश्लेषक — Serilog, Nginx और NDJSON | MyDevTools",
   "Keywords": "विशाल लॉग विश्लेषक, Serilog व्यूअर, CLEF व्यूअर, Nginx लॉग व्यूअर, NDJSON लॉग, निजी लॉग विश्लेषण",
   "DropTitle": "लॉग फ़ाइल यहाँ छोड़ें",

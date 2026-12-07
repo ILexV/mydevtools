@@ -1,6 +1,6 @@
 {
   "Title": "대용량 로그 분석기",
-  "Description": "Serilog CLEF, .NET, Nginx, JSON Lines, NDJSON: 매우 큰 텍스트 로그를 로컬에서 스트리밍, 필터, 차트, 내보내기합니다.",
+  "Description": ".log, .clef: Serilog CLEF, .NET, Nginx, JSON Lines, NDJSON: 매우 큰 텍스트 로그를 로컬에서 스트리밍, 필터, 차트, 내보내기합니다.",
   "Seo_Title": "대용량 로그 분석기 — Serilog, Nginx 및 NDJSON | MyDevTools",
   "Keywords": "대용량 로그 분석기, Serilog 뷰어, CLEF 뷰어, Nginx 로그 뷰어, NDJSON 로그, 비공개 로그 분석",
   "DropTitle": "여기에 로그 파일을 놓으세요",

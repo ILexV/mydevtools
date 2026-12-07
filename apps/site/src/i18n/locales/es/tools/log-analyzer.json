@@ -1,6 +1,6 @@
 {
   "Title": "Analizador de logs de gran tamaño",
-  "Description": "Serilog CLEF, .NET, Nginx, JSON Lines y NDJSON: procesa, filtra, representa y exporta localmente logs de texto muy grandes.",
+  "Description": ".log, .clef: Serilog CLEF, .NET, Nginx, JSON Lines y NDJSON: procesa, filtra, representa y exporta localmente logs de texto muy grandes.",
   "Seo_Title": "Analizador de logs grandes — Serilog, Nginx y NDJSON | MyDevTools",
   "Keywords": "analizador de logs grandes, visor de Serilog, visor de CLEF, visor de logs de Nginx, logs NDJSON, análisis privado de logs",
   "DropTitle": "Suelta aquí un archivo de log",

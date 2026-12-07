@@ -1,6 +1,6 @@
 {
   "Title": "Large CSV/TSV Explorer",
-  "Description": "Open, filter, sort, group, inspect and export very large CSV or TSV files locally — with column types and CSV, JSONL or Parquet export.",
+  "Description": "CSV and TSV: open, filter, sort, group and export very large files locally, with column types and CSV, JSONL or Parquet export.",
   "Seo_Title": "Large CSV/TSV Viewer — Private Explorer | MyDevTools",
   "Keywords": "large CSV viewer, TSV viewer, CSV explorer, filter CSV online, sort CSV, group CSV, CSV to Parquet, private CSV tool, export JSONL",
   "DropTitle": "Drop a CSV or TSV file here",

@@ -1,6 +1,6 @@
 {
   "Title": "Explorador de archivos CSV/TSV grandes",
-  "Description": "Abre, filtra, ordena, agrupa, examina y exporta archivos CSV o TSV muy grandes de forma local, con tipos de columna y exportación a CSV, JSONL o Parquet.",
+  "Description": "CSV y TSV: abre, filtra, ordena, agrupa y exporta archivos muy grandes en local, con tipos de columna y exportación a CSV, JSONL o Parquet.",
   "Seo_Title": "Visor de CSV/TSV grandes — privado | MyDevTools",
   "Keywords": "visor de CSV grandes, visor de TSV, explorador de CSV, filtrar CSV en línea, ordenar CSV, agrupar CSV, CSV a Parquet, herramienta CSV privada, exportar JSONL",
   "DropTitle": "Suelta aquí un archivo CSV o TSV",

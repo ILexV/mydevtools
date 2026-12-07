@@ -1,6 +1,6 @@
 {
   "Title": "Explorateur SQLite",
-  "Description": "Ouvrez une base SQLite locale dans votre navigateur : parcourez tables, vues et index, exécutez du SQL et exportez les résultats sans envoyer le fichier.",
+  "Description": ".sqlite, .sqlite3, .db, .db3, .s3db, .sl3 : tables, vues et index, SQL et export local dans le navigateur.",
   "Seo_Title": "Visionneuse SQLite en ligne — fichiers .db et SQL | MyDevTools",
   "Keywords": "visionneuse SQLite, navigateur SQLite en ligne, ouvrir un fichier .db, requête sqlite3, schéma SQLite, exporter SQLite en CSV, SQL local",
   "DatabaseTitle": "Base de données",

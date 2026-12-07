@@ -1,6 +1,6 @@
 {
   "Title": "SQLite Explorer",
-  "Description": "Open a local SQLite database in your browser: browse tables, views and indexes, run SQL and export results without uploading the file.",
+  "Description": ".sqlite, .sqlite3, .db, .db3, .s3db, .sl3: browse tables, views and indexes, run SQL and export locally.",
   "Seo_Title": "SQLite Viewer Online — Browse and Query .db Files | MyDevTools",
   "Keywords": "SQLite viewer, SQLite browser online, open .db file, sqlite3 query, SQLite schema viewer, export SQLite to CSV, local SQL",
   "DatabaseTitle": "Database",

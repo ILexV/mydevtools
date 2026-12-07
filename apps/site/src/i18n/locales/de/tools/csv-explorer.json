@@ -1,6 +1,6 @@
 {
   "Title": "Explorer für große CSV-/TSV-Dateien",
-  "Description": "Öffnen, filtern, sortieren, gruppieren, prüfen und exportieren Sie sehr große CSV- oder TSV-Dateien lokal – mit Spaltentypen und Export als CSV, JSONL oder Parquet.",
+  "Description": "CSV und TSV: sehr große Dateien lokal öffnen, filtern, sortieren, gruppieren und exportieren – mit Spaltentypen und Export als CSV, JSONL oder Parquet.",
   "Seo_Title": "Große CSV/TSV ansehen — lokal | MyDevTools",
   "Keywords": "große CSV-Dateien anzeigen, TSV-Viewer, CSV-Explorer, CSV online filtern, CSV sortieren, CSV gruppieren, CSV in Parquet, privates CSV-Werkzeug, JSONL exportieren",
   "DropTitle": "CSV- oder TSV-Datei hier ablegen",

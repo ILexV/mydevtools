@@ -1,6 +1,6 @@
 {
   "Title": "大容量 CSV/TSV エクスプローラー",
-  "Description": "非常に大きな CSV または TSV ファイルをローカルで開き、フィルター、並べ替え、グループ化、確認、エクスポートできます。列の型を設定し、CSV、JSONL、Parquet にエクスポートできます。",
+  "Description": "CSV、TSV：非常に大きなファイルをローカルで開き、絞り込み、並べ替え、グループ化し、CSV、JSONL、Parquet で書き出します。",
   "Seo_Title": "大容量 CSV/TSV ビューアー — ローカル処理 | MyDevTools",
   "Keywords": "大容量 CSV ビューアー, TSV ビューアー, CSV エクスプローラー, CSV オンライン フィルター, CSV 並べ替え, CSV グループ化, CSV Parquet 変換, プライベート CSV ツール, JSONL エクスポート",
   "DropTitle": "CSV または TSV ファイルをここにドロップ",

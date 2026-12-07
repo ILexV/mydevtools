@@ -1,6 +1,6 @@
 {
   "Title": "Explorateur de fichiers CSV/TSV volumineux",
-  "Description": "Ouvrez, filtrez, triez, regroupez, inspectez et exportez localement de très grands fichiers CSV ou TSV — avec des types de colonnes et un export en CSV, JSONL ou Parquet.",
+  "Description": "CSV et TSV : ouvrez, filtrez, triez, regroupez et exportez localement de très grands fichiers — types de colonnes et export CSV, JSONL ou Parquet.",
   "Seo_Title": "Visionneuse de grands CSV/TSV — locale | MyDevTools",
   "Keywords": "visionneuse de grands fichiers CSV, visionneuse TSV, explorateur CSV, filtrer un CSV en ligne, trier un CSV, regrouper un CSV, CSV vers Parquet, outil CSV privé, exporter en JSONL",
   "DropTitle": "Déposez un fichier CSV ou TSV ici",

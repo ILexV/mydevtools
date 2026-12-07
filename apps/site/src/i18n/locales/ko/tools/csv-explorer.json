@@ -1,6 +1,6 @@
 {
   "Title": "대용량 CSV/TSV 탐색기",
-  "Description": "매우 큰 CSV 또는 TSV 파일을 로컬에서 열고 필터링, 정렬, 그룹화하고 살펴보고 내보냅니다. 열 유형을 지정하고 CSV, JSONL 또는 Parquet으로 내보낼 수 있습니다.",
+  "Description": "CSV, TSV: 매우 큰 파일을 로컬에서 열고 필터, 정렬, 그룹하고 내보냅니다. 열 유형과 CSV, JSONL, Parquet.",
   "Seo_Title": "대용량 CSV/TSV 뷰어 — 로컬 처리 | MyDevTools",
   "Keywords": "대용량 CSV 뷰어, TSV 뷰어, CSV 탐색기, 온라인 CSV 필터, CSV 정렬, CSV 그룹화, CSV를 Parquet으로 변환, 비공개 CSV 도구, JSONL 내보내기",
   "DropTitle": "CSV 또는 TSV 파일을 여기에 놓으세요",

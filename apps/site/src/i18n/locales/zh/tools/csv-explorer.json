@@ -1,6 +1,6 @@
 {
   "Title": "大型 CSV/TSV 浏览器",
-  "Description": "在本地打开、筛选、排序、分组、检查和导出超大型 CSV 或 TSV 文件，支持列类型以及导出为 CSV、JSONL 或 Parquet。",
+  "Description": "CSV、TSV：在本地打开、筛选、排序、分组并导出超大文件，支持列类型以及导出为 CSV、JSONL 或 Parquet。",
   "Seo_Title": "大文件 CSV/TSV 查看器 — 本地处理 | MyDevTools",
   "Keywords": "大型 CSV 查看器, TSV 查看器, CSV 浏览器, 在线筛选 CSV, CSV 排序, CSV 分组, CSV 转 Parquet, 私密 CSV 工具, 导出 JSONL",
   "DropTitle": "将 CSV 或 TSV 文件拖放到此处",

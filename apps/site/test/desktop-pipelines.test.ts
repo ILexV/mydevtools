@@ -45,6 +45,8 @@ test("files are routed to matching tools first, then to any-file tools", () => {
   const mixed = toolsForFiles([{ name: "a.png", type: "image/png" }, { name: "b.pdf", type: "" }], slugs);
   assert.ok(!mixed.includes("image-batch") && !mixed.includes("pdf-organizer"));
   assert.equal(mixed[0], "hash-calculator");
+  assert.equal(mixed.at(-1), "large-file-diff");
+  assert.equal(mixed.includes("text-diff-viewer"), false);
   const unknownImage = toolsForFiles([{ name: "photo", type: "image/heic" }], slugs);
   assert.equal(unknownImage[0], "hash-calculator");
   assert.equal(unknownImage.includes("image-batch"), false);
@@ -58,7 +60,7 @@ test("files are routed to matching tools first, then to any-file tools", () => {
     slugs,
   );
   assert.equal(TOOLS.find((tool) => tool.slug === "image-compressor")?.capabilities.file, "single");
-  assert.deepEqual(twoImages, ["image-batch", "hash-calculator"]);
+  assert.deepEqual(twoImages, ["image-batch", "hash-calculator", "large-file-diff"]);
   assert.equal(toolsForFiles([{ name: "a.png", type: "image/png" }], slugs).includes("image-compressor"), true);
   assert.equal(toolsForFiles([{ name: "a.png", type: "image/png" }], slugs).includes("qr-scanner"), true);
   assert.equal(toolsForFiles([{ name: "a.webp", type: "" }], slugs).includes("qr-scanner"), true);
@@ -101,6 +103,22 @@ test("files are routed to matching tools first, then to any-file tools", () => {
   );
   assert.equal(twoArchives.includes("archive-explorer"), false);
   assert.equal(twoArchives.includes("hash-calculator"), true);
+  assert.equal(twoArchives.at(-1), "large-file-diff");
+  assert.deepEqual(
+    toolsForFiles([{ name: "a.bin", type: "" }, { name: "b.bin", type: "" }], slugs),
+    ["hash-calculator", "large-file-diff"],
+  );
+  assert.equal(toolsForFiles([{ name: "notes.bin", type: "" }], slugs).includes("large-file-diff"), false);
+  assert.equal(
+    toolsForFiles(
+      [{ name: "a.bin", type: "" }, { name: "b.bin", type: "" }, { name: "c.bin", type: "" }],
+      slugs,
+    ).includes("large-file-diff"),
+    false,
+  );
+  const mixedPair = toolsForFiles([{ name: "a.png", type: "image/png" }, { name: "notes.bin", type: "" }], slugs);
+  assert.deepEqual(mixedPair, ["hash-calculator", "large-file-diff"]);
+  assert.equal(mixedPair.includes("text-diff-viewer"), false);
   const zip = toolsForFiles([{ name: "a.zip", type: "application/zip" }], slugs);
   assert.equal(zip[0], "archive-explorer");
   for (const name of ["a.7z", "a.xz", "a.bz2"]) {

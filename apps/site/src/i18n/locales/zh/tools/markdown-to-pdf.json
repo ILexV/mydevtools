@@ -1,6 +1,6 @@
 {
   "Title": "Markdown 转 PDF",
-  "Description": "在浏览器里把 Markdown 转成 PDF，也就是 MD to PDF：带颜色的代码块、GitHub 表格和页码。文件不会上传。",
+  "Description": ".md、.markdown：在浏览器里把 Markdown 转成 PDF，也就是 MD to PDF：带颜色的代码块、GitHub 表格和页码。文件不会上传。",
   "Seo_Title": "Markdown 转 PDF（MD to PDF）— 代码着色与表格 | MyDevTools",
   "Keywords": "markdown 转 pdf, md 转 pdf, md to pdf, 打印 markdown, gfm 转 pdf, markdown 代码 pdf, markdown 表格 pdf, 将 markdown 存为 pdf, 离线 markdown pdf",
   "EditorLabel": "Markdown",

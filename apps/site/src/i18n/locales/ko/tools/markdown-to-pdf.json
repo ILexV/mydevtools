@@ -1,6 +1,6 @@
 {
   "Title": "Markdown를 PDF로",
-  "Description": "브라우저에서 Markdown를 PDF로, 곧 MD to PDF로 바꿉니다. 색이 있는 코드 블록, GitHub 표, 쪽 번호가 들어갑니다. 파일은 업로드되지 않습니다.",
+  "Description": ".md, .markdown: 브라우저에서 Markdown를 PDF로, 곧 MD to PDF로 바꿉니다. 색이 있는 코드 블록, GitHub 표, 쪽 번호가 들어갑니다. 파일은 업로드되지 않습니다.",
   "Seo_Title": "Markdown를 PDF로 (MD to PDF) — 색이 있는 코드와 표 | MyDevTools",
   "Keywords": "markdown pdf 변환, md를 pdf, md to pdf, markdown 인쇄, gfm pdf, markdown 코드 pdf, markdown 표 pdf, markdown pdf 저장, 오프라인 markdown pdf",
   "EditorLabel": "Markdown",

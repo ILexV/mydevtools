@@ -1,6 +1,6 @@
 {
   "Title": "Markdown を PDF に",
-  "Description": "ブラウザの中で Markdown を PDF に、つまり MD to PDF にします。色付きのコード、GitHub の表、ページ番号が入ります。ファイルは送信されません。",
+  "Description": ".md、.markdown：ブラウザの中で Markdown を PDF に、つまり MD to PDF にします。色付きのコード、GitHub の表、ページ番号が入ります。ファイルは送信されません。",
   "Seo_Title": "Markdown を PDF に（MD to PDF）— 色付きコードと表 | MyDevTools",
   "Keywords": "markdown pdf 変換, md を pdf, md to pdf, markdown 印刷, gfm pdf, markdown コード pdf, markdown 表 pdf, markdown を pdf で保存, オフライン markdown pdf",
   "EditorLabel": "Markdown",

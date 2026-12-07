@@ -187,7 +187,8 @@ function isAvifFile(file: { name: string; type: string }): boolean {
 
 /**
  * Ranked tools for a set of files: tools that fit every file come first in table
- * order, then the generic any-file tools. Unknown slugs are dropped.
+ * order, then the generic any-file tools. Exactly two files also offer Large
+ * File Diff when the shared route did not already list it. Unknown slugs are dropped.
  * A .pem certificate or CSR (`pemArmor`) is listed in X.509 before OpenSSH.
  */
 export function toolsForFiles(files: readonly RoutedFile[], available: ReadonlySet<string>): string[] {
@@ -213,6 +214,13 @@ export function toolsForFiles(files: readonly RoutedFile[], available: ReadonlyS
   const result: string[] = [];
   for (const slug of [...shared, ...ANY_FILE_SLUGS]) {
     if (available.has(slug) && !result.includes(slug) && openWithOffersTool(slug, files.length)) result.push(slug);
+  }
+  // Large File Diff compares any two local files: both drops omit accept, so a
+  // pair of bins, images or a mixed pair still belongs on that page. .txt and
+  // .log already list it earlier. One file and three or more stay on their own
+  // routes. Text Diff is not added here; its button accepts only .txt.
+  if (files.length === 2 && available.has("large-file-diff") && !result.includes("large-file-diff")) {
+    result.push("large-file-diff");
   }
   return result;
 }

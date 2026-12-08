@@ -1,6 +1,6 @@
 {
   "Title": "Hash Calculator",
-  "Description": "Hash text or multiple files sequentially with 39 algorithms. Compare expected digests, track speed and ETA, and export results as TXT, CSV or JSON—all locally in your browser.",
+  "Description": "Hash text or multiple files and check a SHA256SUMS list with 39 algorithms. Compare expected digests, track speed and ETA, and export results as TXT, CSV or JSON—all locally in your browser.",
   "Seo_Title": "Hash Generator Online — MD5, SHA-256, SHA-3 | MyDevTools",
   "InputLabel": "Input Text",
   "InputPlaceholder": "Enter text to hash...",

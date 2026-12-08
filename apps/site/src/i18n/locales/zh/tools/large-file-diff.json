@@ -1,6 +1,6 @@
 {
   "Title": "大文件对比",
-  "Description": "逐行或逐字节对比两个本地大文件，可设置空白、换行符和编码选项，并下载对比报告。",
+  "Description": "对比两个本地大文件，文本保存为 .diff、二进制保存为 CSV，可设置空白、换行符和编码。",
   "Seo_Title": "大文件对比 — 文本与二进制文件 | MyDevTools",
   "Keywords": "大文件对比, 大文件 diff, 日志文件对比, 二进制文件对比, 在线对比大文件, unified diff, 浏览器文件比较",
   "InputTitle": "文件",

@@ -1,6 +1,6 @@
 {
   "Title": "哈希计算器",
-  "Description": "用 39 种算法依次计算文本或多个文件的哈希。可比较预期摘要、查看速度和剩余时间，并导出 TXT、CSV 或 JSON。",
+  "Description": "计算文本或文件的哈希并核对 SHA256SUMS，共 39 种算法。可比较预期摘要、查看速度和剩余时间，并导出 TXT、CSV 或 JSON。",
   "Seo_Title": "哈希计算器 — MD5/SHA-256 | MyDevTools",
   "Keywords": "哈希计算器, 在线哈希, MD5, SHA-1, SHA-256, SHA-512, SHA-3, BLAKE3, CRC32, xxHash, 文件校验和",
   "InputLabel": "输入文本",

@@ -1,6 +1,6 @@
 {
   "Title": "ハッシュ計算機",
-  "Description": "テキストや複数ファイルを 39 種類のアルゴリズムで順番にハッシュ化。期待値との照合、速度・残り時間の表示、TXT・CSV・JSON 出力に対応。",
+  "Description": "テキストや複数ファイルを SHA256SUMS と照合し、39 種類で順番にハッシュ化。期待値、速度・残り時間、TXT・CSV・JSON 出力に対応。",
   "Seo_Title": "ハッシュ計算 MD5/SHA-256 | MyDevTools",
   "Keywords": "ハッシュ計算, ハッシュ 生成, MD5, SHA-1, SHA-256, SHA-512, SHA-3, BLAKE3, CRC32, xxHash, ファイル チェックサム",
   "InputLabel": "入力テキスト",

@@ -1,6 +1,6 @@
 {
   "Title": "해시 계산기",
-  "Description": "텍스트나 여러 파일을 39가지 알고리즘으로 순서대로 해시합니다. 예상 다이제스트 비교, 속도·남은 시간 표시, TXT·CSV·JSON 내보내기를 지원합니다.",
+  "Description": "텍스트나 여러 파일을 해시하고 SHA256SUMS 목록을 39가지 알고리즘으로 맞춥니다. 예상 다이제스트 비교, 속도·남은 시간 표시, TXT·CSV·JSON 내보내기를 지원합니다.",
   "Seo_Title": "해시 계산기 MD5·SHA-256 | MyDevTools",
   "Keywords": "해시 계산기, 온라인 해시, MD5, SHA-1, SHA-256, SHA-512, SHA-3, BLAKE3, CRC32, xxHash, 파일 체크섬",
   "InputLabel": "입력 텍스트",

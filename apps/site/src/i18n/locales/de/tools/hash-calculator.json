@@ -1,6 +1,6 @@
 {
   "Title": "Hash-Rechner",
-  "Description": "Hashen Sie Text oder mehrere Dateien nacheinander mit 39 Algorithmen. Vergleichen Sie Digests, verfolgen Sie Geschwindigkeit und Restzeit und exportieren Sie TXT, CSV oder JSON.",
+  "Description": "Hashen Sie Text oder mehrere Dateien und prüfen Sie eine SHA256SUMS-Liste mit 39 Algorithmen. Vergleichen Sie Digests, verfolgen Sie Geschwindigkeit und Restzeit und exportieren Sie TXT, CSV oder JSON.",
   "Seo_Title": "Hash Generator online — MD5, SHA-256, SHA-3 | MyDevTools",
   "Keywords": "Hash-Rechner, Hash online, MD5, SHA-1, SHA-256, SHA-512, SHA-3, BLAKE3, CRC32, xxHash, Datei-Prüfsumme",
   "InputLabel": "Eingabetext",

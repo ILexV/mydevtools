@@ -1,6 +1,6 @@
 {
   "Title": "Calculateur de Hash",
-  "Description": "Hachez successivement un texte ou plusieurs fichiers avec 39 algorithmes. Comparez les empreintes, suivez débit et temps restant, puis exportez en TXT, CSV ou JSON.",
+  "Description": "Hachez un texte ou plusieurs fichiers et vérifiez une liste SHA256SUMS avec 39 algorithmes. Comparez les empreintes, suivez débit et temps restant, puis exportez en TXT, CSV ou JSON.",
   "Seo_Title": "Calculateur de hash — MD5, SHA-256, BLAKE3 | MyDevTools",
   "Keywords": "calculateur de hash, hash en ligne, MD5, SHA-1, SHA-256, SHA-512, SHA-3, BLAKE3, CRC32, xxHash, somme de contrôle fichier",
   "InputLabel": "Texte d'entrée",

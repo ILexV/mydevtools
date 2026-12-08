@@ -1,6 +1,6 @@
 {
   "Title": "Calculadora de Hash",
-  "Description": "Calcule sequencialmente o hash de texto ou vários arquivos com 39 algoritmos. Compare digests, acompanhe velocidade e tempo restante e exporte em TXT, CSV ou JSON.",
+  "Description": "Calcule o hash de texto ou vários arquivos e confira uma lista SHA256SUMS com 39 algoritmos. Compare digests, acompanhe velocidade e tempo restante e exporte em TXT, CSV ou JSON.",
   "Seo_Title": "Calculadora de hash — MD5, SHA-256, BLAKE3 | MyDevTools",
   "Keywords": "calculadora de hash, hash online, MD5, SHA-1, SHA-256, SHA-512, SHA-3, BLAKE3, CRC32, xxHash, checksum de arquivo",
   "InputLabel": "Texto de Entrada",

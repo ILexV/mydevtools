@@ -1,6 +1,6 @@
 {
   "Title": "压缩基准测试",
-  "Description": "用 gzip、Brotli 和 Zstandard 以你选择的级别压缩自己的文件，并比较大小、压缩比、速度和内存，全部在浏览器中完成。",
+  "Description": "把自己的文件存成 .gz、.zst 或 .br，并下载 photo-compression.csv，在浏览器中比较大小、压缩比和速度。",
   "Seo_Title": "压缩基准测试 — gzip、Brotli、Zstandard | MyDevTools",
   "Keywords": "压缩基准测试, gzip vs brotli, zstd vs gzip, 压缩比计算器, brotli 级别对比, zstandard 基准测试, 在线压缩文件, 压缩速度测试, 压缩算法对比",
   "InputTitle": "文件和编解码器",
@@ -64,6 +64,6 @@
   "Seo_Introduction": "压缩基准测试用 gzip、Brotli 和 Zstandard 以多个级别压缩你选择的文件，并并排显示压缩后大小、压缩比、节省空间、压缩和解压速度以及 WebAssembly 内存。它用你自己的数据回答哪种编解码器和级别最适合你的数据，而且无需上传。",
   "Seo_DetailedDescription": "文件的前 1 到 256 MiB 会被读入内存，然后每个编解码器和级别都在全新的 Web Worker 中运行：gzip 使用兼容 zlib 的 Deflate，Brotli 使用 4 MiB 窗口，Zstandard 带校验和，全部编译为 WebAssembly；另外还有浏览器自带的 CompressionStream gzip 用于对比。只对编解码器调用计时。\n\n开启检查后，每个结果都会在另一个全新的 worker 中解压，并按长度和 CRC-32 与原始数据比较，同时测量解压速度。由于每次运行都从空的 WebAssembly 堆开始，内存列显示的就是该编解码器和级别实际所需的内存。\n\n表格会突出显示最小的输出和最快的压缩，并可下载为包含原始数值的 CSV。任意一行都可以用其设置压缩整个文件，并保存为 .gz、.br 或 .zst。",
   "Seo_Examples": "**JSON API 响应：** 一个 16 MiB 的 JSON 导出中，gzip 6 约为 8×，Brotli 9 接近 11×，而 Zstandard 3 的大小接近 gzip，速度却是它的数倍。\n\n**为日志选择级别：** Zstandard 的 1、3、9 和 19 级别可以显示出额外的 CPU 时间从何处开始不再换来明显的体积缩减。\n\n**已压缩的数据：** JPEG 或 ZIP 的压缩比接近 1.0×，说明再次压缩是在做无用功。\n\n**静态资源：** 在服务器上配置预压缩资源之前，先针对打包后的 JavaScript 文件比较 Brotli 11 与 gzip 9。",
-  "Seo_HowToSteps": "### 第 1 步：选择文件\n拖放或选择任意文件。基准测试会立即以默认的编解码器和级别开始。\n\n### 第 2 步：选择编解码器和级别\n启用或关闭编解码器，并输入级别，如 1, 6, 9 或范围 3-5。选择要测试文件的多少数据。\n\n### 第 3 步：运行并比较\n选择“运行基准测试”。每次运行完成后都会出现一行；最小和最快的结果会被突出显示。\n\n### 第 4 步：保存\n将表格下载为 CSV，或在某一行上选择“保存”，用这些设置压缩整个文件。",
+  "Seo_HowToSteps": "### 第 1 步：选择文件\n拖放或选择任意文件。基准测试会立即以默认的编解码器和级别开始。\n\n### 第 2 步：选择编解码器和级别\n启用或关闭编解码器，并输入级别，如 1, 6, 9 或范围 3-5。选择要测试文件的多少数据。\n\n### 第 3 步：运行并比较\n选择“运行基准测试”。每次运行完成后都会出现一行；最小和最快的结果会被突出显示。\n\n### 第 4 步：保存\n将表格下载为 photo-compression.csv，或在某一行上选择“保存”，为整个文件追加 .gz、.zst 或 .br（photo.png → photo.png.gz）。",
   "Seo_Tips": "- 文本、JSON、CSV 和日志压缩效果好；图片、视频和压缩包几乎不会变小。\n- 在高级别下，Brotli 和 Zstandard 的解压速度远快于压缩速度，适合压缩一次、频繁读取的文件。\n- 计时取决于设备和浏览器；请比较在同一台机器上完成的运行。\n- 要查看或解压压缩包，请使用“压缩包浏览器”。"
 }

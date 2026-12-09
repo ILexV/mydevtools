@@ -1,6 +1,6 @@
 {
   "Title": "Vista previa de Markdown",
-  "Description": ".md, .markdown: escribe Markdown con vista previa HTML en vivo al lado: tablas GFM, listas de tareas y tachado. Copia HTML saneado o descarga un archivo .html.",
+  "Description": ".md, .markdown: vista previa HTML en vivo. Descarga markdown-preview.html.",
   "Seo_Title": "Editor Markdown online — vista previa en vivo | MyDevTools",
   "Keywords": "vista previa markdown, editor markdown online, markdown a html, editor markdown en vivo, gfm, tabla markdown, vista previa readme, markdown preview",
   "EditorLabel": "Editor de Markdown",

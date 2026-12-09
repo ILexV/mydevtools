@@ -1,6 +1,6 @@
 {
   "Title": "Datenformat-Konverter",
-  "Description": "CSV, TSV, JSON, JSONL, NDJSON und Parquet: lokale Dateien konvertieren, Spaltentypen wählen und das Ergebnis ohne Upload prüfen.",
+  "Description": "CSV, TSV, JSON, JSONL, NDJSON und Parquet: report-converted.csv, .json, .jsonl oder .parquet.",
   "Seo_Title": "CSV-, JSON-, JSONL- und Parquet-Konverter | MyDevTools",
   "Keywords": "csv json konverter, jsonl parquet, lokale datenkonvertierung, spaltentypen",
   "InputTitle": "Quelldatei",
@@ -46,6 +46,6 @@
   "Seo_Introduction": "Strukturierte lokale Dateien zwischen CSV, TSV, JSON, JSONL, NDJSON und Parquet konvertieren – ohne Upload auf einen Server.",
   "Seo_DetailedDescription": "Quellformat und CSV-Optionen auswählen, automatisch erkannte Spalten prüfen und bei Bedarf explizite Spaltentypen festlegen. Vor dem Export aller Datensätze eine begrenzte Stichprobe in der Vorschau prüfen. Die Konvertierung läuft in einem Browser-Worker mit DuckDB-WASM, das nur bei Bedarf geladen wird. Textexporte verwenden UTF-8; Parquet behält typisierte Spalten bei. Der verfügbare Arbeitsspeicher bleibt durch den Browser begrenzt.",
   "Seo_Examples": "Einen CSV-Bericht zur Analyse in Parquet konvertieren. Ein JSON-Array für die zeilenweise Verarbeitung in JSONL umwandeln. Ausgewählte Parquet-Spalten als CSV exportieren. Kennungen als VARCHAR beibehalten, wenn führende Nullen wichtig sind.",
-  "Seo_HowTo": "Eine lokale Datei und ihre Eingabeoptionen auswählen. Die Datei öffnen, Spalten und Typen auswählen und anschließend die Vorschau prüfen. Das Ausgabeformat auswählen und die konvertierte Datei herunterladen. Abbrechen stoppt die Verarbeitung und löscht die aktive Sitzung.",
+  "Seo_HowTo": "Eine lokale Datei und ihre Eingabeoptionen auswählen. Die Datei öffnen, Spalten und Typen auswählen und anschließend die Vorschau prüfen. Das Ausgabeformat auswählen und report-converted.csv, report-converted.json, report-converted.jsonl oder report-converted.parquet herunterladen. Abbrechen stoppt die Verarbeitung und löscht die aktive Sitzung.",
   "Seo_FAQ": "**Werden Dateien hochgeladen?** Nein. Die Daten werden lokal verarbeitet.\n\n**Werden alle Dateien gestreamt?** Nein. Die Ausführung von Abfragen und die Parquet-Ausgabe benötigen Arbeitsspeicher. Große Eingaben können das Browserlimit überschreiten.\n\n**Was passiert bei ungültigen Typen?** Explizite Konvertierungen schlagen mit einem Fehler fehl, statt ungültige Werte stillschweigend zu ersetzen."
 }

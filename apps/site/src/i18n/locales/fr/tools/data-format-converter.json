@@ -1,6 +1,6 @@
 {
   "Title": "Convertisseur de formats de données",
-  "Description": "CSV, TSV, JSON, JSONL, NDJSON et Parquet : convertissez des fichiers locaux, choisissez les types et prévisualisez sans envoi.",
+  "Description": "CSV, TSV, JSON, JSONL, NDJSON et Parquet : report-converted.csv, .json, .jsonl ou .parquet.",
   "Seo_Title": "Convertisseur CSV, JSON, JSONL et Parquet | MyDevTools",
   "Keywords": "convertisseur csv json, jsonl parquet, conversion locale de données, types de colonnes",
   "InputTitle": "Fichier source",
@@ -46,6 +46,6 @@
   "Seo_Introduction": "Convertissez des fichiers locaux structurés entre CSV, TSV, JSON, JSONL, NDJSON et Parquet sans les envoyer à un serveur.",
   "Seo_DetailedDescription": "Choisissez le format source et les options CSV, examinez les colonnes détectées et sélectionnez des types de colonnes explicites si nécessaire. Prévisualisez un échantillon limité avant d’exporter tous les enregistrements. La conversion s’exécute dans un worker du navigateur avec DuckDB-WASM, chargé uniquement au besoin. Les exports texte utilisent UTF-8 ; Parquet conserve les colonnes typées. La mémoire de travail reste limitée par le navigateur.",
   "Seo_Examples": "Convertissez un rapport CSV en Parquet pour l’analyser. Transformez un tableau JSON en JSONL pour un traitement ligne par ligne. Exportez des colonnes Parquet sélectionnées en CSV. Conservez les identifiants en VARCHAR lorsque les zéros initiaux sont importants.",
-  "Seo_HowTo": "Choisissez un fichier local et ses options d’entrée. Ouvrez-le, sélectionnez les colonnes et leurs types, puis prévisualisez le résultat. Choisissez le format de sortie et téléchargez le fichier converti. L’annulation arrête le traitement et efface la session active.",
+  "Seo_HowTo": "Choisissez un fichier local et ses options d’entrée. Ouvrez-le, sélectionnez les colonnes et leurs types, puis prévisualisez le résultat. Choisissez le format de sortie et téléchargez report-converted.csv, report-converted.json, report-converted.jsonl ou report-converted.parquet. L’annulation arrête le traitement et efface la session active.",
   "Seo_FAQ": "**Les fichiers sont-ils envoyés à un serveur ?** Non. Les données sont traitées localement.\n\n**Tous les fichiers sont-ils traités en streaming ?** Non. L’exécution des requêtes et la sortie Parquet nécessitent de la mémoire de travail. Les fichiers volumineux peuvent dépasser la limite du navigateur.\n\n**Que se passe-t-il en cas de types invalides ?** Les conversions explicites échouent avec une erreur au lieu de remplacer silencieusement les valeurs invalides."
 }

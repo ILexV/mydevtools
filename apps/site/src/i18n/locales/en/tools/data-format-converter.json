@@ -1,6 +1,6 @@
 {
   "Title": "Data Format Converter",
-  "Description": "CSV, TSV, JSON, JSONL, NDJSON and Parquet: convert local files, choose column types and preview the result without uploading.",
+  "Description": "CSV, TSV, JSON, JSONL, NDJSON and Parquet: report-converted.csv, .json, .jsonl or .parquet.",
   "Seo_Title": "CSV, JSON, JSONL and Parquet Converter | MyDevTools",
   "Keywords": "csv json converter, jsonl parquet, local data conversion, column types",
   "InputTitle": "Source file",
@@ -46,6 +46,6 @@
   "Seo_Introduction": "Convert structured local files between CSV, TSV, JSON, JSONL, NDJSON and Parquet without a server upload.",
   "Seo_DetailedDescription": "Choose the source format and CSV options, inspect the inferred columns, and select explicit column types where needed. Preview a bounded sample before exporting all records. Conversion runs in a browser worker with DuckDB-WASM loaded only when needed. Text exports use UTF-8; Parquet keeps typed columns. Working memory remains limited by the browser.",
   "Seo_Examples": "Convert a CSV report to Parquet for analysis. Turn a JSON array into JSONL for line-oriented processing. Export selected Parquet columns to CSV. Preserve identifiers as VARCHAR when leading zeros matter.",
-  "Seo_HowTo": "Choose a local file and its input options. Open it, select columns and types, then preview. Choose the output format and download the converted file. Cancel stops processing and clears the active session.",
+  "Seo_HowTo": "Choose a local file and its input options. Open it, select columns and types, then preview. Choose the output format and download report-converted.csv, report-converted.json, report-converted.jsonl or report-converted.parquet. Cancel stops processing and clears the active session.",
   "Seo_FAQ": "**Are files uploaded?** No. Data is processed locally.\n\n**Are all files streamed?** No. Query execution and Parquet output require working memory. Large inputs may exceed the browser limit.\n\n**What happens to invalid types?** Explicit conversions fail with an error rather than silently replacing invalid values."
 }

@@ -1,6 +1,6 @@
 {
   "Title": "数据格式转换器",
-  "Description": "CSV、TSV、JSON、JSONL、NDJSON 和 Parquet：转换本地文件，选择列类型并预览结果，无需上传。",
+  "Description": "CSV、TSV、JSON、JSONL、NDJSON、Parquet：report-converted.csv、.json、.jsonl、.parquet。",
   "Seo_Title": "CSV、JSON、JSONL 和 Parquet 转换器 | MyDevTools",
   "Keywords": "csv json 转换器, jsonl parquet, 本地数据转换, 列类型",
   "InputTitle": "源文件",
@@ -46,6 +46,6 @@
   "Seo_Introduction": "在 CSV、TSV、JSON、JSONL、NDJSON 和 Parquet 之间转换本地结构化文件，无需上传到服务器。",
   "Seo_DetailedDescription": "选择源格式和 CSV 选项，检查自动推断的列，并按需指定列类型。导出所有记录前，可预览有限数量的样本。转换通过 DuckDB-WASM 在浏览器工作线程中运行，仅在需要时加载引擎。文本导出使用 UTF-8；Parquet 保留列类型。可用工作内存仍受浏览器限制。",
   "Seo_Examples": "将 CSV 报表转换为 Parquet 以供分析。将 JSON 数组转换为 JSONL，以便逐行处理。将选定的 Parquet 列导出为 CSV。需要保留前导零时，将标识符保存为 VARCHAR。",
-  "Seo_HowTo": "选择本地文件并设置输入选项。打开文件，选择列及类型，然后预览。选择输出格式并下载转换后的文件。取消操作会停止处理并清除当前会话。",
+  "Seo_HowTo": "选择本地文件并设置输入选项。打开文件，选择列及类型，然后预览。选择输出格式并下载 report-converted.csv、report-converted.json、report-converted.jsonl 或 report-converted.parquet。取消操作会停止处理并清除当前会话。",
   "Seo_FAQ": "**文件会被上传吗？** 不会。数据在本地处理。\n\n**所有文件都采用流式处理吗？** 不是。查询执行和 Parquet 输出需要工作内存。较大的输入文件可能超出浏览器限制。\n\n**遇到无效类型时会怎样？** 显式类型转换会报错并失败，而不是静默替换无效值。"
 }

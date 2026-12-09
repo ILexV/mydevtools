@@ -1,6 +1,6 @@
 {
   "Title": "Conversor de formatos de dados",
-  "Description": "CSV, TSV, JSON, JSONL, NDJSON e Parquet: converta arquivos locais, escolha os tipos de coluna e visualize sem enviar dados.",
+  "Description": "CSV, TSV, JSON, JSONL, NDJSON e Parquet: report-converted.csv, .json, .jsonl ou .parquet.",
   "Seo_Title": "Conversor de CSV, JSON, JSONL e Parquet | MyDevTools",
   "Keywords": "conversor csv json, jsonl parquet, conversão local de dados, tipos de coluna",
   "InputTitle": "Arquivo de origem",
@@ -46,6 +46,6 @@
   "Seo_Introduction": "Converta arquivos locais estruturados entre CSV, TSV, JSON, JSONL, NDJSON e Parquet sem enviá-los a um servidor.",
   "Seo_DetailedDescription": "Escolha o formato de origem e as opções de CSV, inspecione as colunas inferidas e selecione tipos de coluna explícitos quando necessário. Visualize uma amostra limitada antes de exportar todos os registros. A conversão é executada em um worker do navegador com DuckDB-WASM, carregado apenas quando necessário. As exportações de texto usam UTF-8; o Parquet mantém as colunas tipadas. A memória de trabalho continua limitada pelo navegador.",
   "Seo_Examples": "Converta um relatório CSV para Parquet para análise. Transforme um array JSON em JSONL para processamento linha a linha. Exporte colunas selecionadas de Parquet para CSV. Preserve identificadores como VARCHAR quando os zeros à esquerda forem importantes.",
-  "Seo_HowTo": "Escolha um arquivo local e suas opções de entrada. Abra-o, selecione as colunas e os tipos e visualize a prévia. Escolha o formato de saída e baixe o arquivo convertido. Cancelar interrompe o processamento e limpa a sessão ativa.",
+  "Seo_HowTo": "Escolha um arquivo local e suas opções de entrada. Abra-o, selecione as colunas e os tipos e visualize a prévia. Escolha o formato de saída e baixe report-converted.csv, report-converted.json, report-converted.jsonl ou report-converted.parquet. Cancelar interrompe o processamento e limpa a sessão ativa.",
   "Seo_FAQ": "**Os arquivos são enviados a um servidor?** Não. Os dados são processados localmente.\n\n**Todos os arquivos são processados por streaming?** Não. A execução de consultas e a saída Parquet exigem memória de trabalho. Arquivos de entrada grandes podem exceder o limite do navegador.\n\n**O que acontece com tipos inválidos?** As conversões explícitas falham com um erro, em vez de substituir silenciosamente os valores inválidos."
 }

@@ -90,6 +90,12 @@
  * int(). Base 0 is rejected here. A word width shows the bit pattern.
  * Python format writes a minus sign and does not pad. A value that
  * fits the word matches Python's modulo. Hex stays lowercase.
+ * Unix permission tails match stat.filemode for every mode from 0
+ * through 0o7777. Four octal digits match format(n, "04o"). The
+ * first character is the file type: bare bits print '?', a regular
+ * file prints '-'. A sign, one underscore, and a length other than
+ * three or four octal digits are accepted by int() and rejected here.
+ * filemode of a negative mode raises OverflowError.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -116,6 +122,7 @@ import { format, parse, type InputType } from "../src/tools/dates.ts";
 import { computeStats, countGraphemes, readingMinutes } from "../src/tools/word-stats.ts";
 import { LocalToolError } from "../src/tools/local-tool-error.ts";
 import { convertRadix, type RadixWidth } from "../src/tools/radix.ts";
+import { parseUnixMode, unixModeFromBits } from "../src/tools/unix-mode.ts";
 
 const require = createRequire(import.meta.url);
 const GENERATED = fileURLToPath(new URL("../src/generated/wasm/", import.meta.url));
@@ -5894,3 +5901,377 @@ function catchRadix(run: () => unknown): unknown {
     return error;
   }
 }
+
+interface PyUnixSweep {
+  tail: string;
+  octal: string;
+  bare: string;
+  head: string;
+  reg: string;
+  imode: number;
+}
+
+interface PyUnixIntOk {
+  ok: true;
+  value: number;
+  mode?: string;
+  imode?: number;
+  modeError?: string;
+}
+
+interface PyUnixIntFail {
+  ok: false;
+  error: string;
+}
+
+interface PyUnixType {
+  name: string;
+  perm: number;
+  mode: string;
+  imode: number;
+}
+
+interface PyUnixSpecial {
+  label: string;
+  ok: boolean;
+  mode?: string;
+  imode?: number;
+  error?: string;
+}
+
+interface PyUnix {
+  sweep: PyUnixSweep[];
+  shared: (PyUnixIntOk | PyUnixIntFail)[];
+  wide: (PyUnixIntOk | PyUnixIntFail)[];
+  reject: (PyUnixIntOk | PyUnixIntFail)[];
+  empty: (PyUnixIntOk | PyUnixIntFail)[];
+  symbolic: (PyUnixIntOk | PyUnixIntFail)[];
+  types: PyUnixType[];
+  specials: PyUnixSpecial[];
+}
+
+/** Python 3 stat.filemode, S_IMODE, and int(text, 8) for the Unix mode page. */
+function pythonUnix(payload: {
+  shared: string[];
+  wide: string[];
+  reject: string[];
+  empty: string[];
+  symbolic: string[];
+}): PyUnix {
+  const result = spawnSync("python3", ["-c", `
+import json, stat, sys
+payload = json.loads(sys.stdin.read())
+
+def pack(text):
+    try:
+        n = int(text, 8)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+    body = {"ok": True, "value": n}
+    try:
+        body["mode"] = stat.filemode(n)
+        body["imode"] = stat.S_IMODE(n)
+    except OverflowError as exc:
+        body["modeError"] = str(exc)
+    return body
+
+def special(label, n):
+    try:
+        return {"label": label, "ok": True, "mode": stat.filemode(n), "imode": stat.S_IMODE(n)}
+    except OverflowError as exc:
+        return {"label": label, "ok": False, "error": str(exc)}
+
+sweep = []
+for i in range(4096):
+    bare = stat.filemode(i)
+    reg = stat.filemode(stat.S_IFREG | i)
+    sweep.append({
+        "tail": bare[1:],
+        "octal": format(i, "04o"),
+        "bare": format(i, "o"),
+        "head": bare[0],
+        "reg": reg,
+        "imode": stat.S_IMODE(stat.S_IFREG | i),
+    })
+
+types = []
+for name, bits in (
+    ("reg", stat.S_IFREG),
+    ("dir", stat.S_IFDIR),
+    ("lnk", stat.S_IFLNK),
+    ("sock", stat.S_IFSOCK),
+    ("blk", stat.S_IFBLK),
+    ("chr", stat.S_IFCHR),
+    ("fifo", stat.S_IFIFO),
+):
+    for perm in (0, 0o755, 0o4644):
+        types.append({
+            "name": name,
+            "perm": perm,
+            "mode": stat.filemode(bits | perm),
+            "imode": stat.S_IMODE(bits | perm),
+        })
+
+print(json.dumps({
+    "sweep": sweep,
+    "shared": [pack(text) for text in payload["shared"]],
+    "wide": [pack(text) for text in payload["wide"]],
+    "reject": [pack(text) for text in payload["reject"]],
+    "empty": [pack(text) for text in payload["empty"]],
+    "symbolic": [pack(text) for text in payload["symbolic"]],
+    "types": types,
+    "specials": [
+        special("neg", -1),
+        special("bit32", (1 << 32) | 0o755),
+        special("bit64", (1 << 64) | 0o755),
+        special("fifo", 0o10000),
+        special("unknown", 0o170000),
+        special("unknownPerm", 0o170000 | 0o755),
+    ],
+}, ensure_ascii=False))
+`], {
+    input: JSON.stringify(payload),
+    encoding: "utf8",
+    maxBuffer: 8 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as PyUnix;
+}
+
+function unixCode(error: unknown): string {
+  assert.ok(error instanceof LocalToolError);
+  return error.code;
+}
+
+function catchUnix(run: () => unknown): unknown {
+  try {
+    run();
+    return undefined;
+  } catch (error) {
+    return error;
+  }
+}
+
+/**
+ * The nine permission characters match stat.filemode for modes 0..0o7777.
+ * Four octal digits match format(n, "04o"). The file-type column is not
+ * parsed here. A sign, one underscore, and a length other than three or
+ * four octal digits are rejected here. filemode of a negative mode raises
+ * OverflowError.
+ */
+test("unix mode matches Python stat.filemode except the file type and loose octal", () => {
+  const typeLetter: Record<string, string> = {
+    reg: "-",
+    dir: "d",
+    lnk: "l",
+    sock: "s",
+    blk: "b",
+    chr: "c",
+    fifo: "p",
+  };
+  const shared = [
+    "755", "0755", "0o755", "0O755", "0o0755", "0O0755",
+    "  0o755\n", "\u00a0755", "755\n", "\t0755", "0o755 ",
+    "4755", "2755", "1755", "4644", "7644", "7777", "1000", "1001",
+    "001", "0001", "0007", "0111", "0000", "0644",
+  ];
+  const wide = [
+    "+755", "+0755", "+0o755", "+0o0755",
+    "-755", "-0o755", "-0755",
+    "7_55", "7_5_5", "0o_755",
+    "0", "1", "7", "07", "01", "10", "77",
+    "00755", "000755", "00000", "01000",
+    "10000", "0o10000", "010000",
+  ];
+  const reject = [
+    "0o755_", "75__5", "_755", "755_", "0o", "888", "7 55", "0o 755",
+    "8", "88", "0008", "0o8", "0o888",
+    "-rwxr-xr-x", "drwxr-xr-x", "rwxrwxrw", "rwt------", "rwxr-xr-s",
+    "RWXR-XR-X", "u+x",
+  ];
+  const empty = ["", " ", "\n", "\t", "\u00a0"];
+  const symbolic = [
+    "rwxr-xr-x", "  rwxr-xr-x", "\trwxr-xr-x\n",
+    "rwSr--r--", "rwSr-Sr-T", "rwsrwsrwt", "--------T", "--------t",
+    "rw-r--r--", "--x--x--x",
+  ];
+  const py = pythonUnix({ shared, wide, reject, empty, symbolic });
+  assert.equal(py.sweep.length, 4096);
+
+  for (let i = 0; i < py.sweep.length; i++) {
+    const row = py.sweep[i];
+    const got = unixModeFromBits(i);
+    assert.equal(row.head, "?", String(i));
+    assert.equal(row.reg[0], "-", String(i));
+    assert.equal(row.reg.slice(1), row.tail, String(i));
+    assert.equal(row.imode, i, String(i));
+    assert.equal(got.symbolic, row.tail, String(i));
+    assert.equal(got.symbolic.length, 9, String(i));
+    assert.equal(got.octal, row.octal, String(i));
+    assert.equal(parseUnixMode(got.symbolic).bits, i, String(i));
+    assert.equal(parseUnixMode(got.octal).bits, i, String(i));
+    assert.equal(parseUnixMode(`0o${got.octal}`).bits, i, String(i));
+    assert.equal(parseUnixMode(`0O${got.octal}`).bits, i, String(i));
+    if (i < 0o1000) assert.equal(parseUnixMode(got.octal.slice(1)).bits, i, String(i));
+    if (row.bare.length >= 3) assert.equal(parseUnixMode(row.bare).bits, i, row.bare);
+    else assert.equal(unixCode(catchUnix(() => parseUnixMode(row.bare))), "invalid", row.bare);
+  }
+
+  assert.equal(py.sweep[0].tail, "---------");
+  assert.equal(py.sweep[0].reg, "----------");
+  assert.equal(py.sweep[0o755].tail, "rwxr-xr-x");
+  assert.equal(py.sweep[0o755].octal, "0755");
+  assert.equal(py.sweep[0o644].tail, "rw-r--r--");
+  assert.equal(py.sweep[0o4755].tail, "rwsr-xr-x");
+  assert.equal(py.sweep[0o2755].tail, "rwxr-sr-x");
+  assert.equal(py.sweep[0o1755].tail, "rwxr-xr-t");
+  assert.equal(py.sweep[0o4644].tail, "rwSr--r--");
+  assert.equal(py.sweep[0o7777].tail, "rwsrwsrwt");
+  assert.equal(py.sweep[0o1000].tail, "--------T");
+  assert.equal(py.sweep[0o1001].tail, "--------t");
+  assert.equal(py.sweep[0o7644].tail, "rwSr-Sr-T");
+  assert.equal(py.sweep[0o111].tail, "--x--x--x");
+  assert.equal(py.sweep[1].tail, "--------x");
+
+  assert.equal(py.types.length, 21);
+  for (const row of py.types) {
+    assert.equal(row.mode[0], typeLetter[row.name], `${row.name} ${row.perm}`);
+    assert.equal(row.mode.slice(1), py.sweep[row.perm].tail, row.mode);
+    assert.equal(row.imode, row.perm, row.mode);
+    assert.equal(unixCode(catchUnix(() => parseUnixMode(row.mode))), "invalid", row.mode);
+  }
+  const sock = py.types.find((row) => row.name === "sock" && row.perm === 0o755);
+  assert.ok(sock);
+  assert.equal(sock.mode, "srwxr-xr-x");
+  const fifo = py.types.find((row) => row.name === "fifo" && row.perm === 0);
+  assert.ok(fifo);
+  assert.equal(fifo.mode, "p---------");
+  assert.equal(fifo.imode, 0);
+
+  for (let i = 0; i < shared.length; i++) {
+    const text = shared[i];
+    const row = py.shared[i];
+    assert.equal(row.ok, true, JSON.stringify(text));
+    if (!row.ok) continue;
+    assert.equal(typeof row.mode, "string", JSON.stringify(text));
+    if (typeof row.mode !== "string") continue;
+    const got = parseUnixMode(text);
+    assert.equal(got.bits, row.value, JSON.stringify(text));
+    assert.equal(got.symbolic, row.mode.slice(1), JSON.stringify(text));
+    assert.equal(got.octal, py.sweep[row.value].octal, JSON.stringify(text));
+    assert.equal(row.imode, row.value, JSON.stringify(text));
+    assert.equal(row.mode[0], "?", JSON.stringify(text));
+  }
+
+  function wideAt(text: string): PyUnixIntOk {
+    const row = py.wide[wide.indexOf(text)];
+    assert.equal(row.ok, true, text);
+    if (!row.ok) throw new Error(text);
+    return row;
+  }
+  for (let i = 0; i < wide.length; i++) {
+    const text = wide[i];
+    const row = py.wide[i];
+    assert.equal(row.ok, true, JSON.stringify(text));
+    if (!row.ok) continue;
+    assert.equal(unixCode(catchUnix(() => parseUnixMode(text))), "invalid", JSON.stringify(text));
+    if (row.value < 0) {
+      assert.match(row.modeError ?? "", /can't convert negative value to unsigned int/, JSON.stringify(text));
+      continue;
+    }
+    if (row.value > 0o7777) {
+      assert.equal(unixCode(catchUnix(() => unixModeFromBits(row.value))), "invalid", JSON.stringify(text));
+      assert.equal(typeof row.mode, "string", JSON.stringify(text));
+      continue;
+    }
+    assert.equal(typeof row.mode, "string", JSON.stringify(text));
+    if (typeof row.mode !== "string") continue;
+    const got = unixModeFromBits(row.value);
+    assert.equal(got.symbolic, row.mode.slice(1), JSON.stringify(text));
+    assert.equal(got.octal, py.sweep[row.value].octal, JSON.stringify(text));
+    assert.equal(row.imode, row.value, JSON.stringify(text));
+  }
+  assert.equal(wideAt("+755").value, 0o755);
+  assert.equal(wideAt("+755").mode, "?rwxr-xr-x");
+  assert.equal(wideAt("+0o755").value, 0o755);
+  assert.equal(wideAt("-755").value, -0o755);
+  assert.match(wideAt("-755").modeError ?? "", /can't convert negative value to unsigned int/);
+  assert.equal(wideAt("7_55").value, 0o755);
+  assert.equal(wideAt("7_5_5").value, 0o755);
+  assert.equal(wideAt("0o_755").value, 0o755);
+  assert.equal(wideAt("0").value, 0);
+  assert.equal(wideAt("0").mode, "?---------");
+  assert.equal(wideAt("00755").value, 0o755);
+  assert.equal(wideAt("000755").value, 0o755);
+  assert.equal(wideAt("00000").value, 0);
+  assert.equal(wideAt("01000").value, 0o1000);
+  assert.equal(wideAt("01000").mode, "?--------T");
+  assert.equal(wideAt("10000").value, 4096);
+  assert.equal(wideAt("10000").mode, "p---------");
+  assert.equal(wideAt("10000").imode, 0);
+  assert.equal(wideAt("0o10000").mode, "p---------");
+  assert.equal(wideAt("010000").value, 4096);
+
+  for (let i = 0; i < reject.length; i++) {
+    const text = reject[i];
+    const row = py.reject[i];
+    assert.equal(row.ok, false, JSON.stringify(text));
+    if (!row.ok) assert.match(row.error, /^invalid literal for int\(\)/, JSON.stringify(text));
+    assert.equal(unixCode(catchUnix(() => parseUnixMode(text))), "invalid", JSON.stringify(text));
+  }
+
+  for (let i = 0; i < empty.length; i++) {
+    const text = empty[i];
+    const row = py.empty[i];
+    assert.equal(row.ok, false, JSON.stringify(text));
+    if (!row.ok) assert.match(row.error, /^invalid literal for int\(\)/, JSON.stringify(text));
+    assert.equal(unixCode(catchUnix(() => parseUnixMode(text))), "empty", JSON.stringify(text));
+  }
+
+  for (let i = 0; i < symbolic.length; i++) {
+    const text = symbolic[i];
+    const row = py.symbolic[i];
+    assert.equal(row.ok, false, JSON.stringify(text));
+    if (!row.ok) assert.match(row.error, /^invalid literal for int\(\)/, JSON.stringify(text));
+    const got = parseUnixMode(text);
+    assert.equal(got.symbolic, py.sweep[got.bits].tail, JSON.stringify(text));
+    assert.equal(got.octal, py.sweep[got.bits].octal, JSON.stringify(text));
+  }
+  assert.equal(parseUnixMode("rwxr-xr-x").bits, 0o755);
+  assert.equal(parseUnixMode("  rwxr-xr-x").bits, 0o755);
+  assert.equal(parseUnixMode("rwSr--r--").bits, 0o4644);
+  assert.equal(parseUnixMode("rwSr-Sr-T").bits, 0o7644);
+  assert.equal(parseUnixMode("rwsrwsrwt").bits, 0o7777);
+
+  const specials = new Map(py.specials.map((row) => [row.label, row]));
+  const neg = specials.get("neg");
+  const bit32 = specials.get("bit32");
+  const bit64 = specials.get("bit64");
+  const fifoBits = specials.get("fifo");
+  const unknown = specials.get("unknown");
+  const unknownPerm = specials.get("unknownPerm");
+  assert.ok(neg && bit32 && bit64 && fifoBits && unknown && unknownPerm);
+  assert.equal(neg.ok, false);
+  assert.match(neg.error ?? "", /can't convert negative value to unsigned int/);
+  assert.equal(bit32.ok, false);
+  assert.match(bit32.error ?? "", /mode out of range/);
+  assert.equal(bit64.ok, false);
+  assert.match(bit64.error ?? "", /Python int too large to convert to C unsigned long/);
+  assert.equal(fifoBits.ok, true);
+  assert.equal(fifoBits.mode, "p---------");
+  assert.equal(fifoBits.imode, 0);
+  assert.equal(unknown.ok, true);
+  assert.equal(unknown.mode, "?---------");
+  assert.equal(unknown.imode, 0);
+  assert.equal(unknownPerm.ok, true);
+  assert.equal(unknownPerm.mode, "?rwxr-xr-x");
+  assert.equal(unknownPerm.imode, 0o755);
+  assert.equal(unixCode(catchUnix(() => parseUnixMode(unknownPerm.mode ?? ""))), "invalid");
+  assert.equal(unixCode(catchUnix(() => unixModeFromBits(-1))), "invalid");
+  assert.equal(unixCode(catchUnix(() => unixModeFromBits(0o10000))), "invalid");
+  assert.equal(unixCode(catchUnix(() => unixModeFromBits(0o170000))), "invalid");
+  assert.equal(unixCode(catchUnix(() => unixModeFromBits(1.5))), "invalid");
+  assert.equal(unixCode(catchUnix(() => unixModeFromBits(Number.NaN))), "invalid");
+});

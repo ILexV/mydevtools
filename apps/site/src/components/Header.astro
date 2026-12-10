@@ -1,12 +1,12 @@
 ---
 /**
  * Header — Prism site chrome (design spec §1/§9).
- * Brand badge + search pill (opens palette) + theme toggle + lang ds-switcher.
+ * Brand mark + search pill (opens palette) + theme toggle + lang ds-switcher.
  * Mobile: hamburger opens the MobileNav drawer (catalog/favorites/recent/lang).
  * `path` is the in-locale path so the language ds-switcher preserves location.
  */
 import { LOCALES, type LocaleCode } from "@/registry/locales";
-import { localizedPath } from "@/lib/url";
+import { localizedPath, withBase } from "@/lib/url";
 import { t } from "@/i18n/messages";
 import Icon from "@/components/Icon.astro";
 
@@ -24,6 +24,8 @@ const toolsLabel = t(locale, "common", "Nav_Tools");
 const languageLabel = t(locale, "common", "Language");
 const favTitle = t(locale, "common", "CommandPalette_FavoritesTitle");
 const recentTitle = t(locale, "common", "CommandPalette_RecentTitle");
+/** Transparent landscape mark. The word next to it is the accessible name. */
+const logoSrc = withBase("icons/logo-header.png");
 ---
 
 <header class="site-header">
@@ -33,7 +35,7 @@ const recentTitle = t(locale, "common", "CommandPalette_RecentTitle");
     </button>
 
     <a class="brand" href={localizedPath(locale)}>
-      <span class="logo-badge"><Icon name="logo-mark" size={16} /></span>
+      <img class="logo-badge" src={logoSrc} alt="" width="410" height="265" />
       <span class="brand-name">{brand}</span>
     </a>
 
@@ -78,7 +80,7 @@ const recentTitle = t(locale, "common", "CommandPalette_RecentTitle");
 <div class="nav-scrim" data-nav-close hidden></div>
 <nav class="mobile-nav" data-mobile-nav aria-label="Mobile navigation" hidden>
   <div class="mnav-head">
-    <span class="brand"><span class="logo-badge"><Icon name="logo-mark" size={14} /></span>{brand}</span>
+    <span class="brand"><img class="logo-badge" src={logoSrc} alt="" width="410" height="265" />{brand}</span>
     <button type="button" class="ds-icon-btn" data-nav-close aria-label="Close"><Icon name="close" size={15} /></button>
   </div>
   <span class="lbl">{toolsLabel}</span>
@@ -123,14 +125,9 @@ const recentTitle = t(locale, "common", "CommandPalette_RecentTitle");
     text-decoration: none;
   }
   .logo-badge {
-    width: 30px;
-    height: 30px;
-    border-radius: 9px;
-    display: grid;
-    place-items: center;
-    color: var(--mdt-accent-contrast);
-    background: linear-gradient(135deg, var(--mdt-accent), var(--mdt-accent-2));
-    box-shadow: 0 4px 14px color-mix(in srgb, var(--mdt-accent) 40%, transparent);
+    height: 32px;
+    width: auto;
+    display: block;
     flex-shrink: 0;
   }
   .search-pill {
@@ -257,7 +254,7 @@ const recentTitle = t(locale, "common", "CommandPalette_RecentTitle");
     margin-bottom: 1.2rem;
   }
   .mnav-head .brand { font-size: 0.95rem; }
-  .mnav-head .logo-badge { width: 26px; height: 26px; border-radius: 8px; }
+  .mnav-head .logo-badge { height: 28px; }
   .mobile-nav .lbl { display: block; margin-bottom: 0.5rem; }
   .mnav-gap { margin-top: 1.1rem; }
   .mnav-link {

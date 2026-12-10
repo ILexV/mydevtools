@@ -46,6 +46,8 @@ interface AdminClientData {
 
 type ReportState = "loading" | "auth" | "configuration" | "upstream" | "network" | "timeout";
 type CountKey = keyof OperationCounts;
+type ToolSortKey = "name" | CountKey | "share";
+type SortDirection = "asc" | "desc";
 
 const REQUEST_TIMEOUT_MS = 15_000;
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -109,6 +111,26 @@ let currentController: AbortController | null = null;
 let requestSequence = 0;
 let countFormat: Intl.NumberFormat;
 let percentFormat: Intl.NumberFormat;
+let shareFormat: Intl.NumberFormat;
+/** Hide catalog rows that recorded no operations. The full list stays one toggle away. */
+let showIdleTools = false;
+/** Hide desktop pairs whose count is zero. */
+let showIdleDesk = false;
+/** Open tool rows, kept across a re-render so a locale change does not collapse them. */
+let expandedTools = new Set<string>();
+let toolSort: { key: ToolSortKey; direction: SortDirection } = { key: "completed", direction: "desc" };
+/** Chart series the viewer left on. At least one stays drawn. */
+let chartSeries = new Set<CountKey>(["started", "completed", "failed", "cancelled"]);
+/** UTC day currently described under the chart. Null until a report arrives. */
+let selectedDay: string | null = null;
+const SORT_COLUMNS: ReadonlyArray<readonly [ToolSortKey, string]> = [
+  ["completed", "Successes"],
+  ["started", "Starts"],
+  ["failed", "Failures"],
+  ["share", "FailureShare"],
+  ["cancelled", "Cancellations"],
+  ["name", "Tool"],
+];
 let fullDayFormat: Intl.DateTimeFormat;
 let shortDayFormat: Intl.DateTimeFormat;
 let generatedAtFormat: Intl.DateTimeFormat;
@@ -181,6 +203,7 @@ function deskDetailLabel(event: string, detail: string): string {
 function configureFormatters(language: string): void {
   countFormat = new Intl.NumberFormat(language, { maximumFractionDigits: 0 });
   percentFormat = new Intl.NumberFormat(language, { maximumFractionDigits: 1, signDisplay: "exceptZero" });
+  shareFormat = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
   fullDayFormat = new Intl.DateTimeFormat(language, { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" });
   shortDayFormat = new Intl.DateTimeFormat(language, { timeZone: "UTC", day: "numeric", month: "short" });
   generatedAtFormat = new Intl.DateTimeFormat(language, { timeZone: "UTC", dateStyle: "medium", timeStyle: "short" });
@@ -197,6 +220,62 @@ function formatDate(day: string, short = false): string {
 
 function formatGeneratedAt(value: string): string {
   return generatedAtFormat.format(new Date(value));
+}
+
+function formatSigned(delta: number): string {
+  return delta > 0 ? `+${formatCount(delta)}` : formatCount(delta);
+}
+
+/** Starts, completions, failures and cancellations are separate counts, not a funnel. */
+function operationTotal(counts: OperationCounts): number {
+  return counts.started + counts.completed + counts.failed + counts.cancelled;
+}
+
+/**
+ * Failure share among outcomes that finished: failed / (completed + failed).
+ * Starts are not the denominator, so this is not a conversion rate.
+ * Null when the tool has no completed or failed operation yet.
+ */
+function failureShare(counts: OperationCounts): number | null {
+  const outcomes = counts.completed + counts.failed;
+  return outcomes === 0 ? null : counts.failed / outcomes;
+}
+
+function syncFilterButtons(): void {
+  const toolsButton = byId<HTMLButtonElement>("tools-idle");
+  toolsButton.setAttribute("aria-pressed", String(!showIdleTools));
+  toolsButton.textContent = tr(showIdleTools ? "ToolsShowAll" : "ToolsActiveOnly");
+  const deskButton = byId<HTMLButtonElement>("desk-idle");
+  deskButton.setAttribute("aria-pressed", String(!showIdleDesk));
+  deskButton.textContent = tr(showIdleDesk ? "DeskShowAll" : "DeskActiveOnly");
+}
+
+function fillSortSelect(): void {
+  const select = byId<HTMLSelectElement>("tools-sort");
+  const value = `${toolSort.key}-${toolSort.direction}`;
+  select.replaceChildren();
+  for (const [key, labelKey] of SORT_COLUMNS) {
+    for (const direction of ["desc", "asc"] as const) {
+      const option = document.createElement("option");
+      option.value = `${key}-${direction}`;
+      option.textContent = tr("SortOption", {
+        column: tr(labelKey),
+        direction: tr(direction === "desc" ? "DirectionDesc" : "DirectionAsc"),
+      });
+      select.append(option);
+    }
+  }
+  select.value = value;
+}
+
+function chartPointText(entry: DailyOperationCounts): string {
+  return tr("ChartPoint", {
+    day: formatDate(entry.day),
+    started: formatCount(entry.started),
+    completed: formatCount(entry.completed),
+    failed: formatCount(entry.failed),
+    cancelled: formatCount(entry.cancelled),
+  });
 }
 
 function setUrlSetting(name: "lang" | "days" | "year", value: string): void {
@@ -250,6 +329,10 @@ function applyLocale(nextLocale: LocaleCode): void {
   byId<HTMLAnchorElement>("report-sign-in").textContent = tr("SignIn");
   byId<HTMLButtonElement>("report-retry").textContent = tr("Retry");
   updateThemeLabel();
+  syncFilterButtons();
+  fillSortSelect();
+  byId<HTMLButtonElement>("chart-prev").setAttribute("aria-label", tr("ChartPreviousDay"));
+  byId<HTMLButtonElement>("chart-next").setAttribute("aria-label", tr("ChartNextDay"));
 
   if (currentReport && currentHistory) {
     renderReport(currentReport);
@@ -298,7 +381,16 @@ function setRequestBusy(busy: boolean): void {
     button.disabled = busy;
     button.setAttribute("aria-busy", String(busy));
   }
+  for (const button of document.querySelectorAll<HTMLButtonElement>("#tools-idle, #desk-idle, #chart-prev, #chart-next, [data-series]")) {
+    button.disabled = busy;
+  }
   byId<HTMLSelectElement>("history-year").disabled = busy;
+  byId<HTMLSelectElement>("tools-sort").disabled = busy;
+  if (!busy && currentReport) {
+    const index = currentReport.daily.findIndex((entry) => entry.day === selectedDay);
+    byId<HTMLButtonElement>("chart-prev").disabled = index <= 0;
+    byId<HTMLButtonElement>("chart-next").disabled = index < 0 || index >= currentReport.daily.length - 1;
+  }
 }
 
 function createSvg<K extends keyof SVGElementTagNameMap>(name: K, attributes: Record<string, string> = {}): SVGElementTagNameMap[K] {
@@ -313,21 +405,57 @@ function appendSvgText(parent: SVGElement, text: string, attributes: Record<stri
   parent.append(element);
 }
 
+function shiftSelectedDay(delta: number): void {
+  if (!currentReport) return;
+  const entries = currentReport.daily;
+  const index = entries.findIndex((entry) => entry.day === selectedDay);
+  const next = index + delta;
+  if (next < 0 || next >= entries.length) return;
+  selectedDay = entries[next]!.day;
+  renderChart(entries);
+}
+
+/** Prefer the day the viewer already chose; otherwise the latest day that has a visible count. */
+function resolveSelectedDay(entries: DailyOperationCounts[]): string | null {
+  if (entries.length === 0) return null;
+  if (selectedDay !== null && entries.some((entry) => entry.day === selectedDay)) return selectedDay;
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index]!;
+    if (COUNT_KEYS.some((key) => chartSeries.has(key) && entry[key] > 0)) return entry.day;
+  }
+  return entries[entries.length - 1]!.day;
+}
+
 function renderChart(entries: DailyOperationCounts[]): void {
   const svg = svgById("activity-chart");
   svg.replaceChildren();
+  selectedDay = resolveSelectedDay(entries);
+  const selectedIndex = entries.findIndex((entry) => entry.day === selectedDay);
+
+  document.querySelectorAll<HTMLButtonElement>("[data-series]").forEach((button) => {
+    const key = button.dataset.series;
+    const on = key === "started" || key === "completed" || key === "failed" || key === "cancelled"
+      ? chartSeries.has(key)
+      : false;
+    button.setAttribute("aria-pressed", String(on));
+  });
+  const readout = byId("activity-day");
+  const previous = byId<HTMLButtonElement>("chart-prev");
+  const next = byId<HTMLButtonElement>("chart-next");
+  if (selectedIndex < 0) {
+    readout.textContent = tr("ChartNoDays");
+    previous.disabled = true;
+    next.disabled = true;
+  } else {
+    readout.textContent = chartPointText(entries[selectedIndex]!);
+    previous.disabled = selectedIndex <= 0;
+    next.disabled = selectedIndex >= entries.length - 1;
+  }
 
   const title = createSvg("title", { id: "activity-chart-title" });
   title.textContent = tr("ChartLabel");
-  const descriptions = entries.map((entry) => tr("ChartPoint", {
-    day: formatDate(entry.day),
-    started: formatCount(entry.started),
-    completed: formatCount(entry.completed),
-    failed: formatCount(entry.failed),
-    cancelled: formatCount(entry.cancelled),
-  }));
   const desc = createSvg("desc", { id: "activity-chart-desc" });
-  desc.textContent = `${tr("ActivityDescription")} ${descriptions.join(". ")}`;
+  desc.textContent = `${tr("ActivityDescription")} ${entries.map((entry) => chartPointText(entry)).join(". ")}`;
   svg.append(title, desc);
   if (entries.length === 0) return;
 
@@ -336,7 +464,8 @@ function renderChart(entries: DailyOperationCounts[]): void {
   const margin = { top: 18, right: 18, bottom: 38, left: 64 };
   const plotWidth = width - margin.left - margin.right;
   const plotHeight = height - margin.top - margin.bottom;
-  const maximum = Math.max(1, ...entries.flatMap((entry) => COUNT_KEYS.map((key) => entry[key])));
+  const visibleKeys = COUNT_KEYS.filter((key) => chartSeries.has(key));
+  const maximum = Math.max(1, ...entries.flatMap((entry) => visibleKeys.map((key) => entry[key])));
   const timestamps = entries.map((entry) => Date.parse(`${entry.day}T00:00:00Z`));
   const minTime = Math.min(...timestamps);
   const maxTime = Math.max(...timestamps);
@@ -362,13 +491,23 @@ function renderChart(entries: DailyOperationCounts[]): void {
   const labelIndexes = [...new Set([0, Math.floor((entries.length - 1) / 2), entries.length - 1])];
   const labels = createSvg("g", { "aria-hidden": "true" });
   for (const index of labelIndexes) {
-    appendSvgText(labels, formatDate(entries[index].day, true), {
+    appendSvgText(labels, formatDate(entries[index]!.day, true), {
       x: String(xFor(index)), y: String(height - 10), "text-anchor": index === 0 ? "start" : index === entries.length - 1 ? "end" : "middle",
       fill: "currentColor", "font-size": "11", "font-family": "var(--mdt-font-mono)",
     });
   }
   svg.append(labels);
 
+  if (selectedIndex >= 0) {
+    const x = xFor(selectedIndex);
+    svg.append(createSvg("line", {
+      x1: String(x), y1: String(margin.top), x2: String(x), y2: String(margin.top + plotHeight),
+      stroke: "var(--mdt-text-faint)", "stroke-width": "1", "stroke-dasharray": "3 3", "aria-hidden": "true",
+    }));
+  }
+
+  const hits = createSvg("g");
+  const slot = entries.length === 1 ? plotWidth : plotWidth / (entries.length - 1);
   const series: Array<{ key: CountKey; color: string }> = [
     { key: "started", color: "var(--mdt-accent)" },
     { key: "completed", color: "var(--mdt-success)" },
@@ -376,6 +515,7 @@ function renderChart(entries: DailyOperationCounts[]): void {
     { key: "cancelled", color: "var(--mdt-warning)" },
   ];
   for (const { key, color } of series) {
+    if (!chartSeries.has(key)) continue;
     const points = entries.map((entry, index) => `${xFor(index).toFixed(2)},${yFor(entry[key]).toFixed(2)}`);
     if (points.length > 1) {
       svg.append(createSvg("polyline", {
@@ -385,22 +525,34 @@ function renderChart(entries: DailyOperationCounts[]): void {
       }));
     }
     entries.forEach((entry, index) => {
+      const selected = index === selectedIndex;
       const circle = createSvg("circle", {
-        cx: String(xFor(index)), cy: String(yFor(entry[key])), r: entries.length > 45 ? "2" : "3",
+        cx: String(xFor(index)), cy: String(yFor(entry[key])), r: selected ? "4.5" : entries.length > 45 ? "2" : "3",
         fill: color, stroke: "var(--mdt-surface-raised)", "stroke-width": "1.5", "aria-hidden": "true",
       });
-      const pointTitle = createSvg("title");
-      pointTitle.textContent = tr("ChartPoint", {
-        day: formatDate(entry.day),
-        started: formatCount(entry.started),
-        completed: formatCount(entry.completed),
-        failed: formatCount(entry.failed),
-        cancelled: formatCount(entry.cancelled),
-      });
-      circle.append(pointTitle);
       svg.append(circle);
     });
   }
+
+  entries.forEach((entry, index) => {
+    const hit = createSvg("rect", {
+      x: String(xFor(index) - slot / 2),
+      y: String(margin.top),
+      width: String(slot),
+      height: String(plotHeight),
+      fill: "transparent",
+    });
+    hit.style.cursor = "pointer";
+    const pointTitle = createSvg("title");
+    pointTitle.textContent = chartPointText(entry);
+    hit.append(pointTitle);
+    hit.addEventListener("click", () => {
+      selectedDay = entry.day;
+      renderChart(entries);
+    });
+    hits.append(hit);
+  });
+  svg.append(hits);
 }
 
 function durationLabel(bucket: ReportDurationBucket): string {
@@ -481,26 +633,102 @@ function appendCell(row: HTMLTableRowElement, value: string, labelKey: string): 
   row.append(cell);
 }
 
-function renderTools(tools: ToolOperationCounts[]): void {
+function compareTools(left: ToolOperationCounts, right: ToolOperationCounts): number {
+  const direction = toolSort.direction === "asc" ? 1 : -1;
+  let primary = 0;
+  if (toolSort.key === "name") {
+    primary = toolTitle(left.tool).localeCompare(toolTitle(right.tool), locale) * direction;
+  } else if (toolSort.key === "share") {
+    const leftShare = failureShare(left);
+    const rightShare = failureShare(right);
+    if (leftShare === null && rightShare === null) primary = 0;
+    else if (leftShare === null) return 1;
+    else if (rightShare === null) return -1;
+    else primary = (leftShare - rightShare) * direction;
+  } else {
+    primary = (left[toolSort.key] - right[toolSort.key]) * direction;
+  }
+  if (primary !== 0) return primary;
+  return right.completed - left.completed
+    || right.started - left.started
+    || right.failed - left.failed
+    || right.cancelled - left.cancelled
+    || toolTitle(left.tool).localeCompare(toolTitle(right.tool), locale);
+}
+
+function appendCountCell(row: HTMLTableRowElement, value: number, labelKey: string, delta: number | null): void {
+  const cell = document.createElement("td");
+  cell.dataset.label = tr(labelKey);
+  const figure = document.createElement("span");
+  figure.className = "tool-figure";
+  const count = document.createElement("span");
+  count.className = "tool-count";
+  count.textContent = formatCount(value);
+  figure.append(count);
+  if (delta !== null) {
+    const mark = document.createElement("span");
+    mark.className = "tool-delta";
+    const signed = formatSigned(delta);
+    mark.textContent = signed;
+    mark.title = tr("ToolDelta", { delta: signed });
+    figure.append(mark);
+  }
+  cell.append(figure);
+  row.append(cell);
+}
+
+function renderTools(report: AnalyticsReport): void {
   const body = byId<HTMLTableSectionElement>("tools-body");
   body.replaceChildren();
-  const ranked = [...tools].sort((a, b) =>
-    b.completed - a.completed || b.started - a.started || b.failed - a.failed || b.cancelled - a.cancelled || a.tool.localeCompare(b.tool));
+  document.querySelectorAll<HTMLTableCellElement>(".tools-table th[data-sort]").forEach((header) => {
+    const key = header.dataset.sort;
+    const active = key === toolSort.key;
+    header.setAttribute("aria-sort", active ? (toolSort.direction === "asc" ? "ascending" : "descending") : "none");
+  });
+  byId<HTMLSelectElement>("tools-sort").value = `${toolSort.key}-${toolSort.direction}`;
 
-  ranked.forEach((tool, index) => {
+  const comparison = report.comparison;
+  const previousByTool = new Map((comparison?.tools ?? []).map((tool) => [tool.tool, tool]));
+  const visible = (showIdleTools ? report.tools : report.tools.filter((tool) => operationTotal(tool) > 0))
+    .sort(compareTools);
+  byId("tools-empty").hidden = visible.length !== 0;
+
+  visible.forEach((tool, index) => {
+    const open = expandedTools.has(tool.tool);
     const row = document.createElement("tr");
     row.className = "tool-row";
+    row.tabIndex = 0;
+    row.setAttribute("role", "button");
+    row.setAttribute("aria-expanded", String(open));
+    row.setAttribute("aria-controls", `tool-detail-${tool.tool}`);
+    const toggle = () => {
+      if (expandedTools.has(tool.tool)) expandedTools.delete(tool.tool);
+      else expandedTools.add(tool.tool);
+      renderTools(report);
+      body.querySelector<HTMLElement>(`[aria-controls="tool-detail-${CSS.escape(tool.tool)}"]`)?.focus();
+    };
+    row.addEventListener("click", toggle);
+    row.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      toggle();
+    });
     appendCell(row, formatCount(index + 1), "Rank");
     appendCell(row, toolTitle(tool.tool), "Tool");
-    appendCell(row, formatCount(tool.started), "Starts");
-    appendCell(row, formatCount(tool.completed), "Successes");
+    const previous = previousByTool.get(tool.tool);
+    appendCountCell(row, tool.started, "Starts", comparison ? tool.started - (previous?.started ?? 0) : null);
+    appendCountCell(row, tool.completed, "Successes", comparison ? tool.completed - (previous?.completed ?? 0) : null);
     appendCell(row, formatCount(tool.failed), "Failures");
+    const share = failureShare(tool);
+    appendCell(row, share === null ? tr("FailureShareNone") : shareFormat.format(share), "FailureShare");
     appendCell(row, formatCount(tool.cancelled), "Cancellations");
 
     const detailRow = document.createElement("tr");
     detailRow.className = "tool-detail";
+    detailRow.id = `tool-detail-${tool.tool}`;
+    detailRow.hidden = !open;
     const detailCell = document.createElement("td");
-    detailCell.colSpan = 6;
+    detailCell.colSpan = 7;
     const detailGrid = document.createElement("div");
     detailGrid.className = "tool-detail-grid";
     detailGrid.append(
@@ -533,7 +761,9 @@ function renderVotes(votes: VoteCounts[]): void {
 function renderDesk(desk: DeskEventCounts[]): void {
   const body = byId<HTMLTableSectionElement>("desk-body");
   body.replaceChildren();
-  for (const entry of desk) {
+  const visible = showIdleDesk ? desk : desk.filter((entry) => entry.count > 0);
+  byId("desk-empty").hidden = visible.length !== 0;
+  for (const entry of visible) {
     const row = document.createElement("tr");
     appendCell(row, deskEventLabel(entry.event), "DeskEvent");
     appendCell(row, deskDetailLabel(entry.event, entry.detail), "DeskDetail");
@@ -594,7 +824,7 @@ function renderReport(report: AnalyticsReport): void {
   renderComparison(report);
   renderChart(report.daily);
   renderGlobalDistributions(report);
-  renderTools(report.tools);
+  renderTools(report);
   renderVotes(report.votes);
   renderDesk(report.desk);
 }
@@ -739,6 +969,11 @@ function clearPrivateData(): void {
     byId(id).replaceChildren();
   }
   svgById("activity-chart").replaceChildren();
+  byId("activity-day").textContent = "";
+  byId("tools-empty").hidden = true;
+  byId("desk-empty").hidden = true;
+  expandedTools.clear();
+  selectedDay = null;
   byId("report-estimate-badge").hidden = true;
   byId("history-empty").hidden = true;
   byId("report-dashboard").hidden = true;
@@ -1136,6 +1371,45 @@ function bindEvents(): void {
     });
   });
 
+  byId<HTMLButtonElement>("tools-idle").addEventListener("click", () => {
+    showIdleTools = !showIdleTools;
+    syncFilterButtons();
+    if (currentReport) renderTools(currentReport);
+  });
+  byId<HTMLButtonElement>("desk-idle").addEventListener("click", () => {
+    showIdleDesk = !showIdleDesk;
+    syncFilterButtons();
+    if (currentReport) renderDesk(currentReport.desk);
+  });
+  byId<HTMLSelectElement>("tools-sort").addEventListener("change", (event) => {
+    const value = (event.currentTarget as HTMLSelectElement).value;
+    const match = /^(name|started|completed|failed|cancelled|share)-(asc|desc)$/.exec(value);
+    if (!match) return;
+    toolSort = { key: match[1] as ToolSortKey, direction: match[2] as SortDirection };
+    if (currentReport) renderTools(currentReport);
+  });
+  document.querySelectorAll<HTMLButtonElement>(".tools-table th[data-sort] .sort-button").forEach((button) => {
+    button.addEventListener("click", () => {
+      const key = button.closest("th")?.dataset.sort;
+      if (key !== "name" && key !== "started" && key !== "completed" && key !== "failed" && key !== "cancelled" && key !== "share") return;
+      toolSort = toolSort.key === key
+        ? { key, direction: toolSort.direction === "desc" ? "asc" : "desc" }
+        : { key, direction: key === "name" ? "asc" : "desc" };
+      if (currentReport) renderTools(currentReport);
+    });
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-series]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const key = button.dataset.series;
+      if (key !== "started" && key !== "completed" && key !== "failed" && key !== "cancelled") return;
+      if (chartSeries.has(key) && chartSeries.size === 1) return;
+      if (chartSeries.has(key)) chartSeries.delete(key);
+      else chartSeries.add(key);
+      if (currentReport) renderChart(currentReport.daily);
+    });
+  });
+  byId<HTMLButtonElement>("chart-prev").addEventListener("click", () => shiftSelectedDay(-1));
+  byId<HTMLButtonElement>("chart-next").addEventListener("click", () => shiftSelectedDay(1));
   byId<HTMLButtonElement>("admin-refresh").addEventListener("click", () => void loadDashboard());
   byId<HTMLButtonElement>("archive-refresh").addEventListener("click", () => void loadDashboard(true));
   byId<HTMLButtonElement>("report-retry").addEventListener("click", () => void loadDashboard());

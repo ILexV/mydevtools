@@ -68,10 +68,23 @@ async function openDashboard(
 test("analytics dashboard accepts a half-open period ending exactly at UTC midnight", async ({ page }) => {
   await openDashboard(page, fixture("2026-10-12T00:00:00.000Z"));
   await expect(page.locator("#summary-completed")).toHaveText("3");
-  await expect(page.locator("#tools-body .tool-row").first()).toBeVisible();
-  await expect(page.locator("#desk-body tr")).toHaveCount(DESK_EVENT_PAIRS.length);
+  await expect(page.locator("#tools-body .tool-row")).toHaveCount(1);
+  await expect(page.locator("#tools-body .tool-row").first()).toContainText("Word / Character Counter");
+  await expect(page.locator("#tools-body .tool-delta").first()).toContainText("+3");
+  await expect(page.locator("#tools-body .tool-row td").nth(5)).toHaveText("0%");
+  await expect(page.locator("#tools-body .tool-detail")).toBeHidden();
+  await page.locator("#tools-body .tool-row").first().click();
+  await expect(page.locator("#tools-body .tool-detail")).toBeVisible();
+  await page.locator("#tools-idle").click();
+  await expect(page.locator("#tools-body .tool-row")).toHaveCount(TOOLS.length);
+  await expect(page.locator("#desk-body tr")).toHaveCount(1);
   await expect(page.locator("#desk-body tr").first()).toContainText("Desktop opened");
   await expect(page.locator("#desk-body tr").first().locator("td").last()).toHaveText("3");
+  await page.locator("#desk-idle").click();
+  await expect(page.locator("#desk-body tr")).toHaveCount(DESK_EVENT_PAIRS.length);
+  await expect(page.locator("#activity-day")).toContainText("3");
+  await page.locator("[data-series='failed']").click();
+  await expect(page.locator("[data-series='failed']")).toHaveAttribute("aria-pressed", "false");
 });
 
 test("analytics dashboard retains provisional history across a month boundary", async ({ page }) => {

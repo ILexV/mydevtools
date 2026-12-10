@@ -135,11 +135,11 @@ const clientDataJson = JSON.stringify(clientData).replace(/</g, "\\u003c");
               <h2 id="activity-title" data-i18n="ActivityTitle">{str("ActivityTitle")}</h2>
               <p data-i18n="ActivityDescription">{str("ActivityDescription")}</p>
             </div>
-            <div class="chart-legend" aria-hidden="true">
-              <span class="legend-started" data-i18n="Started">{str("Started")}</span>
-              <span class="legend-completed" data-i18n="Completed">{str("Completed")}</span>
-              <span class="legend-failed" data-i18n="Failed">{str("Failed")}</span>
-              <span class="legend-cancelled" data-i18n="Cancelled">{str("Cancelled")}</span>
+            <div class="chart-legend" role="group" aria-label={str("ChartSeries")} data-i18n-aria="ChartSeries">
+              <button type="button" data-series="started" class="legend-started" aria-pressed="true" data-i18n="Started">{str("Started")}</button>
+              <button type="button" data-series="completed" class="legend-completed" aria-pressed="true" data-i18n="Completed">{str("Completed")}</button>
+              <button type="button" data-series="failed" class="legend-failed" aria-pressed="true" data-i18n="Failed">{str("Failed")}</button>
+              <button type="button" data-series="cancelled" class="legend-cancelled" aria-pressed="true" data-i18n="Cancelled">{str("Cancelled")}</button>
             </div>
           </div>
           <div class="chart-wrap">
@@ -147,6 +147,11 @@ const clientDataJson = JSON.stringify(clientData).replace(/</g, "\\u003c");
               <title id="activity-chart-title">{str("ChartLabel")}</title>
               <desc id="activity-chart-desc">{str("ActivityDescription")}</desc>
             </svg>
+          </div>
+          <div class="chart-readout">
+            <button id="chart-prev" class="ds-icon-btn" type="button" aria-label={str("ChartPreviousDay")}>‹</button>
+            <p id="activity-day"></p>
+            <button id="chart-next" class="ds-icon-btn" type="button" aria-label={str("ChartNextDay")}>›</button>
           </div>
         </section>
 
@@ -169,18 +174,28 @@ const clientDataJson = JSON.stringify(clientData).replace(/</g, "\\u003c");
               <h2 id="tools-title" data-i18n="ToolsTitle">{str("ToolsTitle")}</h2>
               <p data-i18n="ToolsDescription">{str("ToolsDescription")}</p>
             </div>
+            <div class="panel-actions">
+              <label class="sort-control">
+                <span class="lbl" data-i18n="Sort">{str("Sort")}</span>
+                <select id="tools-sort" class="ds-field-select"></select>
+              </label>
+              <button id="tools-idle" class="ds-btn ds-btn-small" type="button" aria-pressed="true">{str("ToolsActiveOnly")}</button>
+            </div>
           </div>
+          <p id="tools-share-hint" class="visually-hidden" data-i18n="FailureShareHint">{str("FailureShareHint")}</p>
+          <p id="tools-empty" class="note" data-i18n="ToolsEmpty" hidden>{str("ToolsEmpty")}</p>
           <div class="table-wrap">
             <table class="tools-table">
               <caption class="visually-hidden" data-i18n="ToolTableCaption">{str("ToolTableCaption")}</caption>
               <thead>
                 <tr>
                   <th scope="col" data-i18n="Rank">{str("Rank")}</th>
-                  <th scope="col" data-i18n="Tool">{str("Tool")}</th>
-                  <th scope="col" data-i18n="Starts">{str("Starts")}</th>
-                  <th scope="col" data-i18n="Successes">{str("Successes")}</th>
-                  <th scope="col" data-i18n="Failures">{str("Failures")}</th>
-                  <th scope="col" data-i18n="Cancellations">{str("Cancellations")}</th>
+                  <th scope="col" data-sort="name" aria-sort="none"><button type="button" class="sort-button" data-i18n="Tool">{str("Tool")}</button></th>
+                  <th scope="col" data-sort="started" aria-sort="none"><button type="button" class="sort-button" data-i18n="Starts">{str("Starts")}</button></th>
+                  <th scope="col" data-sort="completed" aria-sort="descending"><button type="button" class="sort-button" data-i18n="Successes">{str("Successes")}</button></th>
+                  <th scope="col" data-sort="failed" aria-sort="none"><button type="button" class="sort-button" data-i18n="Failures">{str("Failures")}</button></th>
+                  <th scope="col" data-sort="share" aria-sort="none"><button type="button" class="sort-button" data-i18n="FailureShare" aria-describedby="tools-share-hint">{str("FailureShare")}</button></th>
+                  <th scope="col" data-sort="cancelled" aria-sort="none"><button type="button" class="sort-button" data-i18n="Cancellations">{str("Cancellations")}</button></th>
                 </tr>
               </thead>
               <tbody id="tools-body"></tbody>
@@ -204,7 +219,9 @@ const clientDataJson = JSON.stringify(clientData).replace(/</g, "\\u003c");
               <h2 id="desk-title" data-i18n="DeskTitle">{str("DeskTitle")}</h2>
               <p data-i18n="DeskDescription">{str("DeskDescription")}</p>
             </div>
+            <button id="desk-idle" class="ds-btn ds-btn-small" type="button" aria-pressed="true">{str("DeskActiveOnly")}</button>
           </div>
+          <p id="desk-empty" class="note" data-i18n="DeskEmpty" hidden>{str("DeskEmpty")}</p>
           <div class="table-wrap">
             <table class="desk-table">
               <caption class="visually-hidden" data-i18n="DeskTableCaption">{str("DeskTableCaption")}</caption>
@@ -290,9 +307,15 @@ const clientDataJson = JSON.stringify(clientData).replace(/</g, "\\u003c");
   .metric-comparison { min-height: 1.2em; margin-top: 0.55rem; color: var(--mdt-text-muted); font-size: var(--mdt-fs-meta); overflow-wrap: anywhere; }
   .chart-panel, .distribution-panel, .tools-panel, .votes-panel, .desk-panel, .history-panel { padding: 1.2rem; display: grid; gap: 1rem; min-width: 0; }
   .panel-head { display: flex; justify-content: space-between; align-items: start; gap: 1rem; min-width: 0; }
+  .panel-actions, .sort-control { display: flex; flex-wrap: wrap; align-items: end; justify-content: flex-end; gap: 0.5rem; min-width: 0; }
+  .sort-control { display: grid; justify-items: start; gap: 0.3rem; }
+  .sort-control select { max-width: 16rem; }
   .chart-legend { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; font-size: var(--mdt-fs-meta); color: var(--mdt-text-muted); }
-  .chart-legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
-  .chart-legend span::before { content: ""; width: 0.65rem; height: 0.18rem; border-radius: 99px; background: currentColor; }
+  .chart-legend button { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .chart-legend button::before { content: ""; width: 0.65rem; height: 0.18rem; border-radius: 99px; background: currentColor; }
+  .chart-legend button[aria-pressed="false"] { opacity: 0.4; }
+  .chart-readout { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+  .chart-readout p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
   .legend-started { color: var(--mdt-accent) !important; }
   .legend-completed { color: var(--mdt-success) !important; }
   .legend-failed { color: var(--mdt-danger) !important; }
@@ -312,8 +335,15 @@ const clientDataJson = JSON.stringify(clientData).replace(/</g, "\\u003c");
   th, td { padding: 0.75rem 0.55rem; border-bottom: 1px solid var(--mdt-border-soft); text-align: right; font-variant-numeric: tabular-nums; }
   th { font-family: var(--mdt-font-mono); font-size: var(--mdt-fs-micro); letter-spacing: 0.06em; text-transform: uppercase; color: var(--mdt-text-faint); }
   .tools-table th:first-child, .tools-table .tool-row td:first-child { width: 3.5rem; text-align: center; }
-  .tools-table th:nth-child(2), .tools-table .tool-row td:nth-child(2) { width: 34%; text-align: left; }
+  .tools-table th:nth-child(2), .tools-table .tool-row td:nth-child(2) { width: 28%; text-align: left; }
+  .tools-table .sort-button { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+  .tools-table th[aria-sort="ascending"] .sort-button::after { content: " ↑"; }
+  .tools-table th[aria-sort="descending"] .sort-button::after { content: " ↓"; }
+  .tool-row { cursor: pointer; }
+  .tool-row:focus-visible { outline: 2px solid var(--mdt-accent); outline-offset: -2px; }
   .tool-row td:nth-child(2) { overflow-wrap: anywhere; font-weight: 600; }
+  .tool-figure { display: inline-grid; justify-items: end; vertical-align: middle; }
+  .tool-delta { display: block; margin-top: 0.15rem; color: var(--mdt-text-muted); font-size: var(--mdt-fs-micro); font-weight: 500; }
   .tool-detail td { padding: 0.75rem; text-align: left; background: color-mix(in srgb, var(--mdt-surface) 65%, transparent); }
   .tool-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
   .desk-table th:nth-child(-n + 2), .desk-table td:nth-child(-n + 2) { text-align: left; overflow-wrap: anywhere; }
@@ -374,6 +404,9 @@ const clientDataJson = JSON.stringify(clientData).replace(/</g, "\\u003c");
     .tools-table .tool-row td:first-child { display: none; }
     .tools-table .tool-detail { margin-top: -0.65rem; }
     .tools-table .tool-detail td { border: 1px solid var(--mdt-border-soft); border-top: 0; border-radius: 0 0 var(--mdt-radius-sm) var(--mdt-radius-sm); }
+    .tools-table .tool-row[aria-expanded="false"] { border-radius: var(--mdt-radius-sm); }
+    .panel-actions, .sort-control { justify-content: stretch; }
+    .sort-control, .sort-control select, #tools-idle, #desk-idle { width: 100%; max-width: none; }
   }
   @media (max-width: 430px) {
     .vote-grid { grid-template-columns: minmax(0, 1fr); }

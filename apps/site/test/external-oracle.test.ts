@@ -84,6 +84,12 @@
  * Word counts of spaced text match a \S+ scan. A trailing break
  * adds a line that splitlines drops. CJK runs are segmented.
  * A grapheme cluster counts as one character.
+ * Radix conversion of an open integer matches int() and a divmod
+ * spelling. A single underscore between digits matches. A doubled,
+ * leading, or trailing underscore is removed here and rejected by
+ * int(). Base 0 is rejected here. A word width shows the bit pattern.
+ * Python format writes a minus sign and does not pad. A value that
+ * fits the word matches Python's modulo. Hex stays lowercase.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -108,6 +114,8 @@ import { generateUuid, randomUuidBytes, UUID_RE, v7Timestamp, type UuidCase, typ
 import { CRON_FIELDS, CronError, cronNextRuns, parseCron, type CronNameAliases } from "../src/tools/cron-core.ts";
 import { format, parse, type InputType } from "../src/tools/dates.ts";
 import { computeStats, countGraphemes, readingMinutes } from "../src/tools/word-stats.ts";
+import { LocalToolError } from "../src/tools/local-tool-error.ts";
+import { convertRadix, type RadixWidth } from "../src/tools/radix.ts";
 
 const require = createRequire(import.meta.url);
 const GENERATED = fileURLToPath(new URL("../src/generated/wasm/", import.meta.url));
@@ -5489,3 +5497,400 @@ test("MDT2 container chunks match Node and libsodium with an empty AAD", (t) => 
   assert.equal(v2.subarray(0, 4).toString("ascii"), "MDT2");
   assert.throws(() => info(v2), /unsupported version/);
 }));
+
+interface RadixOpen {
+  text: string;
+  base: number;
+  to: number;
+}
+
+interface RadixLoose extends RadixOpen {
+  /** A spelling int() accepts for the same integer. */
+  plain: string;
+}
+
+interface RadixReject {
+  text: string;
+  base: number;
+  code: string;
+}
+
+interface RadixWidthJob {
+  text: string;
+  base: number;
+  to: number;
+  width: RadixWidth;
+  signed: boolean;
+}
+
+interface PyRadixSpell {
+  ok: true;
+  value: string;
+  spells: Record<string, string>;
+  b: string;
+  o: string;
+  x: string;
+  X: string;
+}
+
+interface PyRadixFail {
+  ok: false;
+  error: string;
+}
+
+interface PyRadixWidth extends PyRadixSpell {
+  fits: boolean;
+  pattern: string;
+  decimal: string;
+  valueB: string;
+  valueX: string;
+}
+
+interface PyRadix {
+  open: (PyRadixSpell | PyRadixFail)[];
+  loose: (PyRadixFail | PyRadixSpell)[];
+  plain: PyRadixSpell[];
+  reject: PyRadixFail[];
+  bases: (PyRadixSpell | PyRadixFail)[];
+  widths: (PyRadixWidth | PyRadixFail)[];
+  negpad: string;
+  ones4097: PyRadixSpell;
+}
+
+function pythonRadix(payload: {
+  open: { text: string; base: number }[];
+  loose: { text: string; base: number }[];
+  plain: { text: string; base: number }[];
+  reject: { text: string; base: number }[];
+  bases: { text: string; base: number }[];
+  widths: { text: string; base: number; width: number; signed: boolean }[];
+  ones4097: string;
+}): PyRadix {
+  const result = spawnSync("python3", ["-c", `
+import json, sys
+payload = json.loads(sys.stdin.read())
+digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+bases = (2, 3, 8, 10, 12, 16, 36)
+
+def spell(value, base):
+    if value < 0:
+        return "-" + spell(-value, base)
+    if value == 0:
+        return "0"
+    chars = []
+    while value:
+        value, rem = divmod(value, base)
+        chars.append(digits[rem])
+    return "".join(reversed(chars))
+
+def pack(text, base):
+    try:
+        n = int(text, base)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+    return {
+        "ok": True,
+        "value": str(n),
+        "spells": {str(b): spell(n, b) for b in bases},
+        "b": format(n, "b"),
+        "o": format(n, "o"),
+        "x": format(n, "x"),
+        "X": format(n, "X"),
+    }
+
+def pack_width(text, base, width, signed):
+    try:
+        n = int(text, base)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+    mod = 1 << width
+    half = mod >> 1
+    if n < 0:
+        fits = bool(signed) and n >= -half
+        pattern = n % mod
+    else:
+        fits = n < mod
+        pattern = n
+    decimal = str(pattern - mod) if signed and pattern >= half else str(pattern)
+    body = pack(str(pattern), 10)
+    body.update({
+        "fits": fits,
+        "pattern": str(pattern),
+        "decimal": decimal,
+        "value": str(n),
+        "valueB": format(n, "b"),
+        "valueX": format(n, "x"),
+    })
+    return body
+
+print(json.dumps({
+    "open": [pack(row["text"], row["base"]) for row in payload["open"]],
+    "loose": [pack(row["text"], row["base"]) for row in payload["loose"]],
+    "plain": [pack(row["text"], row["base"]) for row in payload["plain"]],
+    "reject": [pack(row["text"], row["base"]) for row in payload["reject"]],
+    "bases": [pack(row["text"], row["base"]) for row in payload["bases"]],
+    "widths": [pack_width(row["text"], row["base"], row["width"], row["signed"]) for row in payload["widths"]],
+    "negpad": format(-1, "08b"),
+    "ones4097": pack(payload["ones4097"], 10),
+}, ensure_ascii=False))
+`], {
+    input: JSON.stringify(payload),
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as PyRadix;
+}
+
+function radixCode(error: unknown): string {
+  assert.ok(error instanceof LocalToolError);
+  return error.code;
+}
+
+/**
+ * An open integer matches int() and a divmod spelling in bases 2–36.
+ * One underscore between digits matches. A doubled, leading, or trailing
+ * underscore is removed here. Base 0 is rejected here. A word width shows
+ * the bit pattern; format() of a negative value writes a minus sign.
+ * Signed mode reinterprets the high bit. Hex stays lowercase.
+ */
+test("radix conversion matches Python int except stray underscores and a word width", () => {
+  const open: RadixOpen[] = [
+    { text: "0", base: 10, to: 16 },
+    { text: "-0", base: 10, to: 2 },
+    { text: "+0", base: 10, to: 8 },
+    { text: "255", base: 10, to: 16 },
+    { text: "-255", base: 10, to: 16 },
+    { text: "ff", base: 16, to: 10 },
+    { text: "FF", base: 16, to: 36 },
+    { text: "0xff", base: 16, to: 2 },
+    { text: "0XFF", base: 16, to: 8 },
+    { text: "-0xff", base: 16, to: 10 },
+    { text: "+0xff", base: 16, to: 36 },
+    { text: "0b1010", base: 2, to: 10 },
+    { text: "0B1010", base: 2, to: 16 },
+    { text: "0o755", base: 8, to: 10 },
+    { text: "0O755", base: 8, to: 16 },
+    { text: "0b10", base: 16, to: 10 },
+    { text: "0B_10", base: 16, to: 10 },
+    { text: "1_000", base: 10, to: 16 },
+    { text: "1_0_0", base: 10, to: 2 },
+    { text: "ff_ff", base: 16, to: 10 },
+    { text: "f_f_f_f", base: 16, to: 10 },
+    { text: "0x_ff", base: 16, to: 10 },
+    { text: "0b_1010", base: 2, to: 16 },
+    { text: "0o_755", base: 8, to: 10 },
+    { text: "+1_0", base: 10, to: 16 },
+    { text: "-1_0", base: 16, to: 10 },
+    { text: "0_0", base: 10, to: 2 },
+    { text: "10_0", base: 16, to: 10 },
+    { text: "0x0_ff", base: 16, to: 10 },
+    { text: "00_ff", base: 16, to: 10 },
+    { text: "zz", base: 36, to: 16 },
+    { text: "ZZ", base: 36, to: 10 },
+    { text: "10", base: 36, to: 10 },
+    { text: "10", base: 2, to: 10 },
+    { text: "  255  ", base: 10, to: 16 },
+    { text: "\t255\n", base: 10, to: 2 },
+    { text: "\u00a0255", base: 10, to: 16 },
+    { text: "000ff", base: 16, to: 10 },
+    { text: "00", base: 10, to: 16 },
+    { text: "9".repeat(40), base: 10, to: 16 },
+    { text: `1${"0".repeat(20)}`, base: 16, to: 10 },
+    { text: "1".repeat(4096), base: 10, to: 16 },
+  ];
+  const loose: RadixLoose[] = [
+    { text: "1__000", base: 10, to: 16, plain: "1000" },
+    { text: "ff__ff", base: 16, to: 10, plain: "ffff" },
+    { text: "0x__ff", base: 16, to: 10, plain: "ff" },
+    { text: "_10", base: 10, to: 2, plain: "10" },
+    { text: "10_", base: 10, to: 16, plain: "10" },
+    { text: "ff_", base: 16, to: 10, plain: "ff" },
+    { text: "_ff", base: 16, to: 10, plain: "ff" },
+    { text: "1_", base: 10, to: 10, plain: "1" },
+    { text: "0xFF_", base: 16, to: 10, plain: "ff" },
+    { text: "-_1", base: 10, to: 16, plain: "-1" },
+    { text: "+_10", base: 10, to: 2, plain: "10" },
+    { text: "0_xff", base: 16, to: 10, plain: "ff" },
+    { text: "1_".repeat(2048), base: 10, to: 16, plain: "1".repeat(2048) },
+  ];
+  const reject: RadixReject[] = [
+    { text: "", base: 10, code: "empty" },
+    { text: " ", base: 10, code: "empty" },
+    { text: "_", base: 10, code: "empty" },
+    { text: "__", base: 16, code: "empty" },
+    { text: "+", base: 10, code: "bad-digit" },
+    { text: "-", base: 10, code: "bad-digit" },
+    { text: "1g", base: 16, code: "bad-digit" },
+    { text: "2", base: 2, code: "bad-digit" },
+    { text: "0x", base: 16, code: "bad-digit" },
+    { text: "0x-ff", base: 16, code: "bad-digit" },
+    { text: "--1", base: 10, code: "bad-digit" },
+    { text: "0o10", base: 16, code: "bad-digit" },
+    { text: "0x10", base: 10, code: "bad-digit" },
+    { text: "1 0", base: 10, code: "bad-digit" },
+  ];
+  const bases = [
+    { text: "10", base: 0 },
+    { text: "0xff", base: 0 },
+    { text: "0b10", base: 0 },
+    { text: "10", base: 1 },
+    { text: "10", base: 37 },
+  ];
+  const widths: RadixWidthJob[] = [
+    { text: "255", base: 10, to: 16, width: 8, signed: false },
+    { text: "255", base: 10, to: 2, width: 16, signed: false },
+    { text: "255", base: 10, to: 16, width: 8, signed: true },
+    { text: "1", base: 10, to: 2, width: 8, signed: false },
+    { text: "0", base: 10, to: 16, width: 8, signed: false },
+    { text: "0", base: 10, to: 16, width: 16, signed: true },
+    { text: "0", base: 10, to: 16, width: 32, signed: false },
+    { text: "0", base: 10, to: 16, width: 64, signed: true },
+    { text: "-1", base: 10, to: 10, width: 8, signed: true },
+    { text: "-1", base: 10, to: 16, width: 16, signed: true },
+    { text: "-1", base: 10, to: 16, width: 32, signed: true },
+    { text: "-1", base: 10, to: 16, width: 64, signed: true },
+    { text: "-128", base: 10, to: 2, width: 8, signed: true },
+    { text: "127", base: 10, to: 2, width: 8, signed: true },
+    { text: "128", base: 10, to: 10, width: 8, signed: true },
+    { text: "80", base: 16, to: 2, width: 8, signed: true },
+    { text: "256", base: 10, to: 10, width: 8, signed: true },
+    { text: "256", base: 10, to: 10, width: 8, signed: false },
+    { text: "-1", base: 10, to: 10, width: 8, signed: false },
+    { text: "-129", base: 10, to: 10, width: 8, signed: true },
+    { text: "7fffffffffffffff", base: 16, to: 10, width: 64, signed: true },
+    { text: "8000000000000000", base: 16, to: 16, width: 64, signed: true },
+    { text: "10000000000000000", base: 16, to: 10, width: 64, signed: false },
+    { text: "-9223372036854775808", base: 10, to: 16, width: 64, signed: true },
+    { text: "-9223372036854775809", base: 10, to: 10, width: 64, signed: true },
+  ];
+  const py = pythonRadix({
+    open,
+    loose,
+    plain: loose.map((row) => ({ text: row.plain, base: row.base })),
+    reject,
+    bases,
+    widths,
+    ones4097: "1".repeat(4097),
+  });
+
+  assert.equal(py.negpad, "-0000001");
+  for (let i = 0; i < open.length; i++) {
+    const job = open[i];
+    const row = py.open[i];
+    assert.equal(row.ok, true, job.text);
+    if (!row.ok) continue;
+    const got = convertRadix(job.text, job.base, job.to, 0, false);
+    assert.equal(got.decimal, row.value, job.text);
+    assert.equal(got.binary, row.spells["2"], job.text);
+    assert.equal(got.octal, row.spells["8"], job.text);
+    assert.equal(got.hex, row.spells["16"], job.text);
+    assert.equal(got.target, row.spells[String(job.to)], job.text);
+    assert.equal(row.spells["2"], row.b, job.text);
+    assert.equal(row.spells["8"], row.o, job.text);
+    assert.equal(row.spells["16"], row.x, job.text);
+    assert.equal(row.X, row.x.toUpperCase(), job.text);
+    assert.equal(got.hex, row.x, job.text);
+  }
+  assert.equal(convertRadix("FF", 16, 16, 0, false).hex, "ff");
+  assert.equal(convertRadix("255", 10, 16, 0, false).hex, "ff");
+
+  for (let i = 0; i < loose.length; i++) {
+    const job = loose[i];
+    const rejected = py.loose[i];
+    const accepted = py.plain[i];
+    assert.equal(rejected.ok, false, job.text);
+    if (rejected.ok) continue;
+    assert.match(rejected.error, /^invalid literal for int\(\)/, job.text);
+    assert.equal(accepted.ok, true, job.plain);
+    if (!accepted.ok) continue;
+    const got = convertRadix(job.text, job.base, job.to, 0, false);
+    const plain = convertRadix(job.plain, job.base, job.to, 0, false);
+    assert.deepEqual(got, plain, job.text);
+    assert.equal(got.decimal, accepted.value, job.text);
+    assert.equal(got.hex, accepted.x, job.text);
+  }
+
+  for (let i = 0; i < reject.length; i++) {
+    const job = reject[i];
+    const row = py.reject[i];
+    assert.equal(row.ok, false, JSON.stringify(job.text));
+    if (!row.ok) assert.match(row.error, /^invalid literal for int\(\)/, JSON.stringify(job.text));
+    assert.equal(radixCode(catchRadix(() => convertRadix(job.text, job.base, 10, 0, false))), job.code, JSON.stringify(job.text));
+  }
+
+  for (let i = 0; i < bases.length; i++) {
+    const job = bases[i];
+    const row = py.bases[i];
+    assert.equal(radixCode(catchRadix(() => convertRadix(job.text, job.base, 10, 0, false))), "bad-base", `${job.text} base ${job.base}`);
+    if (job.base === 0) {
+      assert.equal(row.ok, true, job.text);
+      if (row.ok) {
+        assert.equal(row.value, job.text === "10" ? "10" : job.text === "0xff" ? "255" : "2");
+      }
+    } else {
+      assert.equal(row.ok, false, String(job.base));
+      if (!row.ok) assert.equal(row.error, "int() base must be >= 2 and <= 36, or 0");
+    }
+  }
+
+  assert.equal(radixCode(catchRadix(() => convertRadix("1".repeat(4097), 10, 10, 0, false))), "too-long");
+  assert.equal(py.ones4097.ok, true);
+  if (py.ones4097.ok) assert.equal(py.ones4097.value, "1".repeat(4097));
+
+  for (let i = 0; i < widths.length; i++) {
+    const job = widths[i];
+    const row = py.widths[i];
+    assert.equal(row.ok, true, job.text);
+    if (!row.ok) continue;
+    const label = `${job.text} w${job.width} signed=${job.signed}`;
+    if (!row.fits) {
+      assert.equal(radixCode(catchRadix(() => convertRadix(job.text, job.base, job.to, job.width, job.signed))), "overflow", label);
+      continue;
+    }
+    const got = convertRadix(job.text, job.base, job.to, job.width, job.signed);
+    const half = 1n << BigInt(job.width - 1);
+    assert.equal(got.decimal, row.decimal, label);
+    assert.equal(got.binary, row.spells["2"].padStart(job.width, "0"), label);
+    assert.equal(got.octal, row.spells["8"].padStart(Math.ceil(job.width / 3), "0"), label);
+    assert.equal(got.hex, row.spells["16"].padStart(job.width / 4, "0"), label);
+    assert.equal(got.target, row.spells[String(job.to)], label);
+    assert.equal(row.spells["2"], row.b, label);
+    assert.equal(row.spells["16"], row.x, label);
+    if (BigInt(row.value) < 0n) {
+      assert.equal(row.valueB.startsWith("-"), true, label);
+      assert.equal(got.binary.startsWith("-"), false, label);
+      assert.notEqual(got.binary, row.valueB, label);
+      assert.equal(got.decimal, row.value, label);
+    } else if (job.signed && BigInt(row.value) >= half) {
+      assert.notEqual(got.decimal, row.value, label);
+      assert.equal(got.decimal, String(BigInt(row.value) - (1n << BigInt(job.width))), label);
+    } else {
+      assert.equal(got.decimal, row.value, label);
+    }
+  }
+
+  const minusOne = convertRadix("-1", 10, 10, 8, true);
+  assert.equal(minusOne.binary, "11111111");
+  assert.equal(minusOne.decimal, "-1");
+  assert.equal(minusOne.target, "255");
+  const narrow = convertRadix("1", 10, 2, 8, false);
+  assert.equal(narrow.binary, "00000001");
+  assert.equal(narrow.octal, "001");
+  assert.equal(narrow.hex, "01");
+  assert.equal(narrow.target, "1");
+  assert.equal(convertRadix("255", 10, 16, 16, false).hex, "00ff");
+  assert.equal(convertRadix("128", 10, 2, 8, true).decimal, "-128");
+  assert.equal(convertRadix("128", 10, 2, 8, true).binary, "10000000");
+});
+
+function catchRadix(run: () => unknown): unknown {
+  try {
+    run();
+    return undefined;
+  } catch (error) {
+    return error;
+  }
+}

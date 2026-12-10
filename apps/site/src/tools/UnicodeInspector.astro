@@ -1,0 +1,106 @@
+---
+/**
+ * Unicode inspector without a name database: code points, UTF-8 and UTF-16
+ * bytes, the four normalization forms, and short notes for invisible or
+ * confusable characters. The table shows the first 500 code points.
+ */
+import { t } from "@/i18n/messages";
+import type { LocaleCode } from "@/registry/locales";
+import CopyButton from "@/components/tool/CopyButton.astro";
+import Field from "@/components/tool/Field.astro";
+import StatusMessage from "@/components/tool/StatusMessage.astro";
+import ToolPanel from "@/components/tool/ToolPanel.astro";
+
+interface Props {
+  lang: LocaleCode;
+}
+const { lang } = Astro.props as Props;
+const ns = "tools/unicode-inspector";
+const noteIds = [
+  "soft-hyphen", "cgj", "al-mark", "hangul-filler", "khmer-vowel", "mvs", "zwsp", "zwnj", "zwj",
+  "lrm", "rlm", "lre", "rle", "pdf", "lro", "rlo", "wj", "function", "invisible-times",
+  "invisible-separator", "invisible-plus", "lri", "rli", "fsi", "pdi", "inhibit-swap",
+  "activate-swap", "inhibit-arabic", "activate-arabic", "national-digit", "nominal-digit",
+  "bom", "nbsp", "narrow-nbsp", "ideographic-space", "variation", "tag", "control", "confusable",
+];
+const s = {
+  copied: t(lang, "common", "Common_Copied"),
+  copyFailed: t(lang, ns, "CopyFailed"),
+  empty: t(lang, ns, "Error_Empty"),
+  tooLong: t(lang, ns, "Error_TooLong"),
+  changed: t(lang, ns, "Changed"),
+  unchanged: t(lang, ns, "Unchanged"),
+  graphemes: t(lang, ns, "Graphemes"),
+  codePoints: t(lang, ns, "CodePoints"),
+  truncated: t(lang, ns, "Truncated"),
+  nfc: t(lang, ns, "Nfc"),
+  nfd: t(lang, ns, "Nfd"),
+  nfkc: t(lang, ns, "Nfkc"),
+  nfkd: t(lang, ns, "Nfkd"),
+  escaped: t(lang, ns, "Escaped"),
+  notes: Object.fromEntries(noteIds.map((id) => [id, t(lang, ns, `Note_${id}`)])),
+};
+const stringsJson = JSON.stringify(s);
+---
+
+<div class="ds-stack" data-unicode-tool>
+  <ToolPanel title={t(lang, ns, "InputTitle")}>
+    <Field label={t(lang, ns, "InputLabel")} for="unicode-input" hint={t(lang, ns, "InputHint")}>
+      <textarea id="unicode-input" class="ds-field-textarea mono" data-unicode-input rows="6" spellcheck="false"></textarea>
+    </Field>
+    <div class="ds-action-row">
+      <button type="button" class="ds-btn ds-btn-primary" data-unicode-inspect>{t(lang, ns, "Inspect")}</button>
+    </div>
+    <StatusMessage kind="error" data-unicode-error />
+  </ToolPanel>
+  <ToolPanel title={t(lang, ns, "FormsTitle")}>
+    <p class="ds-empty" data-unicode-empty>{t(lang, ns, "OutputEmpty")}</p>
+    <div data-unicode-body hidden>
+      <p class="ds-hint" data-unicode-summary></p>
+      <div class="ds-result-list" data-unicode-forms></div>
+      <div class="ds-result-row ds-result-row-bare unicode-escape">
+        <span class="ds-result-value mono" data-unicode-escaped></span>
+        <CopyButton iconOnly label={t(lang, ns, "CopyEscaped")} copiedLabel={s.copied} failedLabel={s.copyFailed} data-unicode-copy />
+      </div>
+      <div class="unicode-scroll">
+        <table class="unicode-table">
+          <thead>
+            <tr>
+              <th>{t(lang, ns, "ColChar")}</th>
+              <th>{t(lang, ns, "ColCode")}</th>
+              <th>{t(lang, ns, "ColUtf8")}</th>
+              <th>{t(lang, ns, "ColUtf16")}</th>
+              <th>{t(lang, ns, "ColNotes")}</th>
+            </tr>
+          </thead>
+          <tbody data-unicode-rows></tbody>
+        </table>
+      </div>
+    </div>
+  </ToolPanel>
+</div>
+
+<script is:inline type="application/json" data-unicode-strings set:html={stringsJson} />
+<script>import "@/tools/unicode-inspector.client.ts";</script>
+
+<style>
+  .unicode-scroll {
+    overflow: auto;
+    max-width: 100%;
+    max-height: 28rem;
+  }
+  .unicode-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--mdt-font-mono);
+    font-size: var(--mdt-fs-meta);
+  }
+  .unicode-table th,
+  .unicode-table td {
+    text-align: start;
+    padding: 0.35rem 0.5rem;
+    border-bottom: 1px solid var(--mdt-border);
+    vertical-align: top;
+  }
+  .unicode-escape { margin-block: 0.75rem; }
+</style>

@@ -1,0 +1,66 @@
+---
+/**
+ * TOML check and format. Comments are dropped, the same way the YAML page
+ * drops comments when it reprints a document. Parsing stays in the browser.
+ */
+import { t } from "@/i18n/messages";
+import type { LocaleCode } from "@/registry/locales";
+import CopyButton from "@/components/tool/CopyButton.astro";
+import Field from "@/components/tool/Field.astro";
+import FileDrop from "@/components/tool/FileDrop.astro";
+import OutputPanel from "@/components/tool/OutputPanel.astro";
+import StatusMessage from "@/components/tool/StatusMessage.astro";
+import ToolPanel from "@/components/tool/ToolPanel.astro";
+
+interface Props {
+  lang: LocaleCode;
+}
+const { lang } = Astro.props as Props;
+const ns = "tools/toml-formatter";
+const s = {
+  copied: t(lang, "common", "Common_Copied"),
+  copyFailed: t(lang, ns, "CopyFailed"),
+  empty: t(lang, ns, "Error_Empty"),
+  tooLong: t(lang, ns, "Error_TooLong"),
+  invalid: t(lang, ns, "Error_Invalid"),
+  invalidAt: t(lang, ns, "Error_InvalidAt"),
+  valid: t(lang, ns, "Valid"),
+  readError: t(lang, ns, "Error_Read"),
+};
+const stringsJson = JSON.stringify(s);
+---
+
+<div class="ds-stack" data-toml-tool>
+  <div class="ds-workbench">
+    <ToolPanel title={t(lang, ns, "InputTitle")}>
+      <FileDrop
+        compact
+        title={t(lang, ns, "DropTitle")}
+        buttonLabel={t(lang, ns, "DropButton")}
+        changeLabel={t(lang, ns, "DropChange")}
+        sub={t(lang, ns, "DropHint")}
+        accept=".toml,application/toml"
+        data-toml-drop
+        inputProps={{ "data-toml-file": true }}
+      />
+      <Field label={t(lang, ns, "InputLabel")} for="toml-input" hint={t(lang, ns, "InputHint")}>
+        <textarea id="toml-input" class="ds-field-textarea mono" data-toml-input rows="14" spellcheck="false"></textarea>
+      </Field>
+      <div class="ds-action-row">
+        <button type="button" class="ds-btn ds-btn-primary" data-toml-format>{t(lang, ns, "Format")}</button>
+        <button type="button" class="ds-btn" data-toml-check>{t(lang, ns, "Check")}</button>
+      </div>
+      <StatusMessage kind="error" data-toml-error />
+      <StatusMessage kind="success" data-toml-ok />
+    </ToolPanel>
+    <OutputPanel panel label={t(lang, ns, "OutputLabel")} emptyHint={t(lang, ns, "OutputEmpty")} data-toml-panel>
+      <Fragment slot="actions">
+        <CopyButton ghost label={t(lang, ns, "Copy")} copiedLabel={s.copied} failedLabel={s.copyFailed} data-toml-copy />
+      </Fragment>
+      <textarea id="toml-output" class="ds-field-textarea mono ds-when-filled" data-toml-output rows="14" readonly></textarea>
+    </OutputPanel>
+  </div>
+</div>
+
+<script is:inline type="application/json" data-toml-strings set:html={stringsJson} />
+<script>import "@/tools/toml-formatter.client.ts";</script>

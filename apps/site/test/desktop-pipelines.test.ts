@@ -63,6 +63,8 @@ test("files are routed to matching tools first, then to any-file tools", () => {
   assert.deepEqual(twoImages, ["image-batch", "hash-calculator", "large-file-diff"]);
   assert.equal(toolsForFiles([{ name: "a.png", type: "image/png" }], slugs).includes("image-compressor"), true);
   assert.equal(toolsForFiles([{ name: "a.png", type: "image/png" }], slugs).includes("qr-scanner"), true);
+  assert.equal(toolsForFiles([{ name: "a.png", type: "image/png" }], slugs).includes("image-metadata"), true);
+  assert.equal(toolsForFiles([{ name: "a.gif", type: "image/gif" }], slugs).includes("image-metadata"), false);
   assert.equal(toolsForFiles([{ name: "a.webp", type: "" }], slugs).includes("qr-scanner"), true);
   assert.equal(toolsForFiles([{ name: "a.gif", type: "image/gif" }], slugs).includes("qr-scanner"), false);
   assert.equal(toolsForFiles([{ name: "a.gif", type: "" }], slugs).includes("image-compressor"), true);
@@ -152,6 +154,11 @@ test("files are routed to matching tools first, then to any-file tools", () => {
   assert.equal(toolsForFiles([{ name: "notes.yaml", type: "text/plain" }], slugs)[0], "yaml-beautifier-validator");
   // Extensionless YAML reported as text/x-yaml. Named .yaml/.yml already match by extension.
   assert.equal(toolsForFiles([{ name: "notes", type: "text/x-yaml" }], slugs)[0], "yaml-beautifier-validator");
+  assert.equal(toolsForFiles([{ name: "notes.toml", type: "" }], slugs)[0], "toml-formatter");
+  assert.equal(toolsForFiles([{ name: "notes.toml", type: "text/plain" }], slugs)[0], "toml-formatter");
+  assert.equal(toolsForFiles([{ name: "notes", type: "application/toml" }], slugs)[0], "toml-formatter");
+  assert.deepEqual(manifestAccept()["application/toml"], [".toml"]);
+  assert.equal(toolsForFiles([{ name: "notes.json", type: "application/json" }], slugs).includes("jsonpath-query"), false);
   assert.deepEqual(manifestAccept()["application/yaml"], [".yaml", ".yml"]);
   assert.equal(toolsForFiles([{ name: "session.har", type: "application/json" }], slugs)[0], "http-client");
   assert.equal(toolsForFiles([{ name: "session.har", type: "application/json" }], slugs).includes("json-explorer"), true);

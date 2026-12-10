@@ -96,12 +96,16 @@ const TOOL_CATALOG = [
   { slug: "data-format-converter", monogram: "↔", category: "structured-data", wasm: null, capabilities: { file: "single", chunked: true, progress: true, cancel: true, download: true } },
   { slug: "xml-beautifier", monogram: "</>", category: "structured-data", wasm: null, capabilities: { codeEditor: true, copy: true } },
   { slug: "yaml-beautifier-validator", monogram: "Y:", category: "structured-data", wasm: "structured_data", capabilities: { codeEditor: true, copy: true } },
+  { slug: "toml-formatter", monogram: "T:", category: "structured-data", wasm: null, capabilities: { file: "optional", copy: true } },
+  { slug: "jsonpath-query", monogram: "$.", category: "structured-data", wasm: null, capabilities: { file: "optional", copy: true } },
   { slug: "cron-generator", monogram: "*/5", category: "structured-data", wasm: null, capabilities: { copy: true } },
   { slug: "cron-parser", monogram: "cron", category: "structured-data", wasm: null, capabilities: { copy: true } },
 
   // ── text ──────────────────────────────────────────────────────────────────
   { slug: "word-counter", monogram: "wc", category: "text", wasm: null, capabilities: { copy: true } },
   { slug: "text-case-converter", monogram: "Aa", category: "text", wasm: null, capabilities: { copy: true } },
+  { slug: "unicode-inspector", monogram: "U+", category: "text", wasm: null, capabilities: { copy: true } },
+  { slug: "text-lines", monogram: "LF", category: "text", wasm: null, capabilities: { copy: true } },
   { slug: "text-diff-viewer", monogram: "±", category: "text", wasm: null, capabilities: { file: "optional", copy: true } },
   { slug: "large-file-diff", monogram: "±±", category: "text", wasm: null, capabilities: { file: "multi", chunked: true, progress: true, cancel: true, download: true } },
 
@@ -130,6 +134,8 @@ const TOOL_CATALOG = [
   // ── converters ────────────────────────────────────────────────────────────
   { slug: "unit-converter", monogram: "m↔ft", category: "converters", wasm: null, capabilities: { copy: true } },
   { slug: "date-converter", monogram: "UTC", category: "converters", wasm: null, capabilities: { copy: true } },
+  { slug: "radix-converter", monogram: "0b", category: "converters", wasm: null, capabilities: { copy: true } },
+  { slug: "unix-mode", monogram: "755", category: "converters", wasm: null, capabilities: { copy: true } },
 
   // ── networking ────────────────────────────────────────────────────────────
   { slug: "ip-subnet-calculator", monogram: "/24", category: "networking", wasm: "ipcalc", capabilities: { copy: true } },
@@ -152,6 +158,7 @@ const TOOL_CATALOG = [
   { slug: "image-converter", monogram: "png", category: "images", wasm: "image_tools", capabilities: { file: "single", progress: true, cancel: true, download: true } },
   { slug: "image-batch", monogram: "×N", category: "images", wasm: "image_tools", capabilities: { file: "multi", progress: true, cancel: true, download: true } },
   { slug: "image-resizer", monogram: "px", category: "images", wasm: "image_tools", capabilities: { file: "single", progress: true, cancel: true, download: true } },
+  { slug: "image-metadata", monogram: "EXIF", category: "images", wasm: null, capabilities: { file: "single", copy: true, download: true } },
 
   // ── pdf ───────────────────────────────────────────────────────────────────
   { slug: "pdf-compressor", monogram: "−KB", category: "pdf", wasm: "pdf", capabilities: { file: "multi", progress: true, cancel: true, download: true } },

@@ -55,7 +55,7 @@ export const FILE_ROUTES: readonly FileRoute[] = [
   {
     extensions: [".png", ".jpg", ".jpeg", ".webp"],
     mimeTypes: ["image/png", "image/jpeg", "image/webp"],
-    slugs: ["image-batch", "image-compressor", "image-converter", "image-resizer", "qr-scanner"],
+    slugs: ["image-batch", "image-compressor", "image-converter", "image-resizer", "image-metadata", "qr-scanner"],
   },
   // The same decoders as the PNG route, without the QR scanner.
   {
@@ -82,6 +82,9 @@ export const FILE_ROUTES: readonly FileRoute[] = [
   // text/x-yaml is the page's MIME for an extensionless YAML file. application/yaml stays
   // first because manifestAccept keys the PWA file handler by mimeTypes[0].
   { extensions: [".yaml", ".yml"], mimeTypes: ["application/yaml", "text/yaml", "text/x-yaml"], slugs: ["yaml-beautifier-validator"] },
+  // Before .txt so notes.toml reported as text/plain still lists the TOML tool first.
+  // application/toml stays first because manifestAccept keys the handler by mimeTypes[0].
+  { extensions: [".toml"], mimeTypes: ["application/toml"], slugs: ["toml-formatter"] },
   { extensions: [".txt"], mimeTypes: ["text/plain"], slugs: ["log-analyzer", "word-counter", "text-case-converter", "text-diff-viewer", "large-file-diff"] },
   // .gzip, .zstd and .tzst are names detectArchive and innerStreamName already open,
   // the same containers as .gz, .zst and a zstd tar. application/zip stays first:
@@ -112,8 +115,9 @@ export const FILE_ROUTES: readonly FileRoute[] = [
 /**
  * Tools that open any dropped file: checksums, signatures, the hex dump,
  * password encryption, then Base64, hex, Base32 and Base58 encoders.
- * The three encoders follow Base64. A PNG, .txt or .md menu already fills
- * its 8 slots by the hex viewer or Base64, so those encoders stay off it.
+ * The three encoders follow Base64. A PNG menu fills its 8 slots by the
+ * file signature, and a .txt or .md menu by the hex viewer or Base64, so
+ * those encoders stay off those menus.
  */
 export const ANY_FILE_SLUGS: readonly string[] = [
   "hash-calculator",

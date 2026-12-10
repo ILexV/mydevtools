@@ -1,0 +1,100 @@
+---
+/**
+ * Radix converter: integer bases 2–36, a fixed word width and two's complement.
+ * The controller in radix-converter.client.ts does the conversion locally.
+ */
+import { t } from "@/i18n/messages";
+import type { LocaleCode } from "@/registry/locales";
+import CopyButton from "@/components/tool/CopyButton.astro";
+import Field from "@/components/tool/Field.astro";
+import OutputPanel from "@/components/tool/OutputPanel.astro";
+import StatusMessage from "@/components/tool/StatusMessage.astro";
+import ToolPanel from "@/components/tool/ToolPanel.astro";
+
+interface Props {
+  lang: LocaleCode;
+}
+const { lang } = Astro.props as Props;
+const ns = "tools/radix-converter";
+const named = new Map<number, string>([
+  [2, t(lang, ns, "Base_2")],
+  [8, t(lang, ns, "Base_8")],
+  [10, t(lang, ns, "Base_10")],
+  [16, t(lang, ns, "Base_16")],
+]);
+const bases = Array.from({ length: 35 }, (_, index) => index + 2);
+const s = {
+  copied: t(lang, "common", "Common_Copied"),
+  copyFailed: t(lang, ns, "CopyFailed"),
+  empty: t(lang, ns, "Error_Empty"),
+  badDigit: t(lang, ns, "Error_BadDigit"),
+  badBase: t(lang, ns, "Error_BadBase"),
+  overflow: t(lang, ns, "Error_Overflow"),
+  tooLong: t(lang, ns, "Error_TooLong"),
+  decimal: t(lang, ns, "Decimal"),
+  binary: t(lang, ns, "Binary"),
+  octal: t(lang, ns, "Octal"),
+  hex: t(lang, ns, "Hex"),
+  target: t(lang, ns, "Target"),
+};
+const stringsJson = JSON.stringify(s);
+---
+
+<div class="ds-stack" data-radix-tool>
+  <div class="ds-workbench">
+    <ToolPanel title={t(lang, ns, "InputTitle")}>
+      <Field label={t(lang, ns, "InputLabel")} for="radix-input" hint={t(lang, ns, "InputHint")}>
+        <input id="radix-input" class="ds-field mono" data-radix-input spellcheck="false" autocomplete="off" placeholder="255" />
+      </Field>
+      <div class="radix-pair">
+        <Field label={t(lang, ns, "FromBase")} for="radix-from">
+          <select id="radix-from" class="ds-field-select" data-radix-from>
+            {bases.map((base) => <option value={base} selected={base === 10}>{named.get(base) ?? String(base)}</option>)}
+          </select>
+        </Field>
+        <Field label={t(lang, ns, "ToBase")} for="radix-to">
+          <select id="radix-to" class="ds-field-select" data-radix-to>
+            {bases.map((base) => <option value={base} selected={base === 16}>{named.get(base) ?? String(base)}</option>)}
+          </select>
+        </Field>
+      </div>
+      <Field label={t(lang, ns, "Width")} for="radix-width">
+        <select id="radix-width" class="ds-field-select" data-radix-width>
+          <option value="0">{t(lang, ns, "WidthAny")}</option>
+          <option value="8">{t(lang, ns, "Width8")}</option>
+          <option value="16">{t(lang, ns, "Width16")}</option>
+          <option value="32">{t(lang, ns, "Width32")}</option>
+          <option value="64">{t(lang, ns, "Width64")}</option>
+        </select>
+      </Field>
+      <label class="ds-check-row">
+        <input type="checkbox" class="ds-check" data-radix-signed />
+        {t(lang, ns, "Signed")}
+      </label>
+      <div class="ds-action-row">
+        <button type="button" class="ds-btn ds-btn-primary" data-radix-convert>{t(lang, ns, "Convert")}</button>
+        <button type="button" class="ds-btn" data-radix-clear>{t(lang, ns, "Clear")}</button>
+      </div>
+      <StatusMessage kind="error" data-radix-error />
+    </ToolPanel>
+    <OutputPanel panel label={t(lang, ns, "OutputLabel")} emptyHint={t(lang, ns, "OutputEmpty")} data-radix-panel>
+      <Fragment slot="actions">
+        <CopyButton ghost label={t(lang, ns, "Copy")} copiedLabel={s.copied} failedLabel={s.copyFailed} data-radix-copy />
+      </Fragment>
+      <div class="ds-result-list ds-when-filled" data-radix-results></div>
+    </OutputPanel>
+  </div>
+</div>
+
+<script is:inline type="application/json" data-radix-strings set:html={stringsJson} />
+<script>import "@/tools/radix-converter.client.ts";</script>
+
+<style>
+  .radix-pair {
+    display: grid;
+    gap: 0.75rem;
+  }
+  @media (min-width: 40rem) {
+    .radix-pair { grid-template-columns: 1fr 1fr; }
+  }
+</style>

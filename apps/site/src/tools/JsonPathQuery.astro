@@ -1,0 +1,77 @@
+---
+/**
+ * JSONPath query: an expression, a JSON document, and the list of matches.
+ * Large-file exploration stays on JSON Explorer. This page does not reindent.
+ */
+import { t } from "@/i18n/messages";
+import type { LocaleCode } from "@/registry/locales";
+import CopyButton from "@/components/tool/CopyButton.astro";
+import Field from "@/components/tool/Field.astro";
+import FileDrop from "@/components/tool/FileDrop.astro";
+import OutputPanel from "@/components/tool/OutputPanel.astro";
+import StatusMessage from "@/components/tool/StatusMessage.astro";
+import ToolPanel from "@/components/tool/ToolPanel.astro";
+
+interface Props {
+  lang: LocaleCode;
+}
+const { lang } = Astro.props as Props;
+const ns = "tools/jsonpath-query";
+const s = {
+  copied: t(lang, "common", "Common_Copied"),
+  copyFailed: t(lang, ns, "CopyFailed"),
+  empty: t(lang, ns, "Error_Empty"),
+  tooLong: t(lang, ns, "Error_TooLong"),
+  invalidJson: t(lang, ns, "Error_InvalidJson"),
+  invalidPath: t(lang, ns, "Error_InvalidPath"),
+  readError: t(lang, ns, "Error_Read"),
+  summary: t(lang, ns, "Summary"),
+  shown: t(lang, ns, "Shown"),
+  noMatches: t(lang, ns, "NoMatches"),
+};
+const stringsJson = JSON.stringify(s);
+---
+
+<div class="ds-stack" data-jsonpath-tool>
+  <div class="ds-workbench">
+    <ToolPanel title={t(lang, ns, "InputTitle")}>
+      <FileDrop
+        compact
+        title={t(lang, ns, "DropTitle")}
+        buttonLabel={t(lang, ns, "DropButton")}
+        changeLabel={t(lang, ns, "DropChange")}
+        sub={t(lang, ns, "DropHint")}
+        accept=".json,application/json"
+        data-jsonpath-drop
+        inputProps={{ "data-jsonpath-file": true }}
+      />
+      <Field label={t(lang, ns, "ExpressionLabel")} for="jsonpath-expression" hint={t(lang, ns, "ExpressionHint")}>
+        <input id="jsonpath-expression" class="ds-field mono" data-jsonpath-expression spellcheck="false" autocomplete="off" placeholder="$.store.book[*].title" />
+      </Field>
+      <Field label={t(lang, ns, "DocumentLabel")} for="jsonpath-document">
+        <textarea id="jsonpath-document" class="ds-field-textarea mono" data-jsonpath-document rows="12" spellcheck="false"></textarea>
+      </Field>
+      <div class="ds-action-row">
+        <button type="button" class="ds-btn ds-btn-primary" data-jsonpath-query>{t(lang, ns, "Query")}</button>
+      </div>
+      <StatusMessage kind="error" data-jsonpath-error />
+    </ToolPanel>
+    <OutputPanel panel label={t(lang, ns, "OutputLabel")} emptyHint={t(lang, ns, "OutputEmpty")} data-jsonpath-panel>
+      <Fragment slot="actions">
+        <CopyButton ghost label={t(lang, ns, "Copy")} copiedLabel={s.copied} failedLabel={s.copyFailed} data-jsonpath-copy />
+      </Fragment>
+      <p class="ds-hint ds-when-filled" data-jsonpath-summary></p>
+      <div class="ds-result-list ds-when-filled jsonpath-results" data-jsonpath-results></div>
+    </OutputPanel>
+  </div>
+</div>
+
+<script is:inline type="application/json" data-jsonpath-strings set:html={stringsJson} />
+<script>import "@/tools/jsonpath-query.client.ts";</script>
+
+<style>
+  .jsonpath-results {
+    max-height: 28rem;
+    overflow: auto;
+  }
+</style>

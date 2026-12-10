@@ -29,8 +29,12 @@ import WordCounter from "@/tools/WordCounter.astro";
 import ColorConverter from "@/tools/ColorConverter.astro";
 import LoremIpsumGenerator from "@/tools/LoremIpsumGenerator.astro";
 import TextCaseConverter from "@/tools/TextCaseConverter.astro";
+import UnicodeInspector from "@/tools/UnicodeInspector.astro";
+import TextLines from "@/tools/TextLines.astro";
 import UnitConverter from "@/tools/UnitConverter.astro";
 import DateConverter from "@/tools/DateConverter.astro";
+import RadixConverter from "@/tools/RadixConverter.astro";
+import UnixMode from "@/tools/UnixMode.astro";
 import HtmlEntityEncoder from "@/tools/HtmlEntityEncoder.astro";
 import Base64Encoder from "@/tools/Base64Encoder.astro";
 import Base32Encoder from "@/tools/Base32Encoder.astro";
@@ -64,6 +68,8 @@ import SqliteExplorer from "@/tools/SqliteExplorer.astro";
 import DataFormatConverter from "@/tools/DataFormatConverter.astro";
 import XmlBeautifier from "@/tools/XmlBeautifier.astro";
 import YamlBeautifierValidator from "@/tools/YamlBeautifierValidator.astro";
+import TomlFormatter from "@/tools/TomlFormatter.astro";
+import JsonPathQuery from "@/tools/JsonPathQuery.astro";
 import CronGenerator from "@/tools/CronGenerator.astro";
 import CronParser from "@/tools/CronParser.astro";
 import TextDiffViewer from "@/tools/TextDiffViewer.astro";
@@ -80,6 +86,7 @@ import FileSignature from "@/tools/FileSignature.astro";
 import ImageCompressor from "@/tools/ImageCompressor.astro";
 import ImageConverter from "@/tools/ImageConverter.astro";
 import ImageResizer from "@/tools/ImageResizer.astro";
+import ImageMetadata from "@/tools/ImageMetadata.astro";
 import ImageBatch from "@/tools/ImageBatch.astro";
 import PdfCompressor from "@/tools/PdfCompressor.astro";
 import PdfMerger from "@/tools/PdfMerger.astro";
@@ -141,8 +148,12 @@ const TOOL_COMPONENTS: Record<string, any> = {
   "color-converter": ColorConverter,
   "lorem-ipsum-generator": LoremIpsumGenerator,
   "text-case-converter": TextCaseConverter,
+  "unicode-inspector": UnicodeInspector,
+  "text-lines": TextLines,
   "unit-converter": UnitConverter,
   "date-converter": DateConverter,
+  "radix-converter": RadixConverter,
+  "unix-mode": UnixMode,
   "html-entity-encoder": HtmlEntityEncoder,
   "base64-encoder": Base64Encoder,
   "base32-encoder": Base32Encoder,
@@ -176,6 +187,8 @@ const TOOL_COMPONENTS: Record<string, any> = {
   "sqlite-explorer": SqliteExplorer,
   "data-format-converter": DataFormatConverter,
   "yaml-beautifier-validator": YamlBeautifierValidator,
+  "toml-formatter": TomlFormatter,
+  "jsonpath-query": JsonPathQuery,
   "cron-generator": CronGenerator,
   "cron-parser": CronParser,
   "text-diff-viewer": TextDiffViewer,
@@ -192,6 +205,7 @@ const TOOL_COMPONENTS: Record<string, any> = {
   "image-compressor": ImageCompressor,
   "image-converter": ImageConverter,
   "image-resizer": ImageResizer,
+  "image-metadata": ImageMetadata,
   "image-batch": ImageBatch,
   "pdf-compressor": PdfCompressor,
   "pdf-merger": PdfMerger,

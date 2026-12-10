@@ -1,0 +1,81 @@
+---
+/**
+ * One page for line edits: sort, unique, trim, drop blanks, and LF or CRLF.
+ */
+import { t } from "@/i18n/messages";
+import type { LocaleCode } from "@/registry/locales";
+import CopyButton from "@/components/tool/CopyButton.astro";
+import Field from "@/components/tool/Field.astro";
+import OutputPanel from "@/components/tool/OutputPanel.astro";
+import StatusMessage from "@/components/tool/StatusMessage.astro";
+import ToolPanel from "@/components/tool/ToolPanel.astro";
+
+interface Props {
+  lang: LocaleCode;
+}
+const { lang } = Astro.props as Props;
+const ns = "tools/text-lines";
+const s = {
+  copied: t(lang, "common", "Common_Copied"),
+  copyFailed: t(lang, ns, "CopyFailed"),
+  tooLong: t(lang, ns, "Error_TooLong"),
+  summary: t(lang, ns, "Summary"),
+};
+const stringsJson = JSON.stringify(s);
+---
+
+<div class="ds-stack" data-lines-tool>
+  <div class="ds-workbench">
+    <ToolPanel title={t(lang, ns, "InputTitle")}>
+      <Field label={t(lang, ns, "InputLabel")} for="lines-input" hint={t(lang, ns, "InputHint")}>
+        <textarea id="lines-input" class="ds-field-textarea mono" data-lines-input rows="12" spellcheck="false"></textarea>
+      </Field>
+      <div class="lines-options">
+        <label class="ds-check-row"><input type="checkbox" class="ds-check" data-lines-trim /> {t(lang, ns, "Trim")}</label>
+        <label class="ds-check-row"><input type="checkbox" class="ds-check" data-lines-unique /> {t(lang, ns, "Unique")}</label>
+        <label class="ds-check-row"><input type="checkbox" class="ds-check" data-lines-empty /> {t(lang, ns, "DropEmpty")}</label>
+        <label class="ds-check-row"><input type="checkbox" class="ds-check" data-lines-case checked /> {t(lang, ns, "CaseSensitive")}</label>
+      </div>
+      <div class="lines-pair">
+        <Field label={t(lang, ns, "Sort")} for="lines-sort">
+          <select id="lines-sort" class="ds-field-select" data-lines-sort>
+            <option value="none">{t(lang, ns, "SortNone")}</option>
+            <option value="asc">{t(lang, ns, "SortAsc")}</option>
+            <option value="desc">{t(lang, ns, "SortDesc")}</option>
+            <option value="numeric">{t(lang, ns, "SortNumeric")}</option>
+            <option value="numeric-desc">{t(lang, ns, "SortNumericDesc")}</option>
+          </select>
+        </Field>
+        <Field label={t(lang, ns, "Ending")} for="lines-ending">
+          <select id="lines-ending" class="ds-field-select" data-lines-ending>
+            <option value="lf">{t(lang, ns, "EndingLf")}</option>
+            <option value="crlf">{t(lang, ns, "EndingCrlf")}</option>
+          </select>
+        </Field>
+      </div>
+      <div class="ds-action-row">
+        <button type="button" class="ds-btn ds-btn-primary" data-lines-apply>{t(lang, ns, "Apply")}</button>
+      </div>
+      <StatusMessage kind="error" data-lines-error />
+    </ToolPanel>
+    <OutputPanel panel label={t(lang, ns, "OutputLabel")} emptyHint={t(lang, ns, "OutputEmpty")} data-lines-panel>
+      <Fragment slot="actions">
+        <CopyButton ghost label={t(lang, ns, "Copy")} copiedLabel={s.copied} failedLabel={s.copyFailed} data-lines-copy />
+      </Fragment>
+      <p class="ds-hint ds-when-filled" data-lines-summary></p>
+      <textarea id="lines-output" class="ds-field-textarea mono ds-when-filled" data-lines-output rows="12" readonly></textarea>
+    </OutputPanel>
+  </div>
+</div>
+
+<script is:inline type="application/json" data-lines-strings set:html={stringsJson} />
+<script>import "@/tools/text-lines.client.ts";</script>
+
+<style>
+  .lines-options, .lines-pair { display: grid; gap: 0.5rem 1rem; }
+  .lines-options { grid-template-columns: 1fr; }
+  @media (min-width: 40rem) {
+    .lines-options { grid-template-columns: 1fr 1fr; }
+    .lines-pair { grid-template-columns: 1fr 1fr; }
+  }
+</style>

@@ -1,0 +1,107 @@
+---
+/**
+ * Unix permission bits: octal 755 and symbolic rwxr-xr-x, including setuid,
+ * setgid and the sticky bit. Checkboxes rebuild the same twelve bits.
+ */
+import { t } from "@/i18n/messages";
+import type { LocaleCode } from "@/registry/locales";
+import CopyButton from "@/components/tool/CopyButton.astro";
+import Field from "@/components/tool/Field.astro";
+import OutputPanel from "@/components/tool/OutputPanel.astro";
+import StatusMessage from "@/components/tool/StatusMessage.astro";
+import ToolPanel from "@/components/tool/ToolPanel.astro";
+
+interface Props {
+  lang: LocaleCode;
+}
+const { lang } = Astro.props as Props;
+const ns = "tools/unix-mode";
+const s = {
+  copied: t(lang, "common", "Common_Copied"),
+  copyFailed: t(lang, ns, "CopyFailed"),
+  empty: t(lang, ns, "Error_Empty"),
+  invalid: t(lang, ns, "Error_Invalid"),
+};
+const groups = [
+  { id: "owner", label: t(lang, ns, "Owner") },
+  { id: "group", label: t(lang, ns, "Group") },
+  { id: "other", label: t(lang, ns, "Other") },
+];
+const perms = [
+  { id: "read", label: t(lang, ns, "Read") },
+  { id: "write", label: t(lang, ns, "Write") },
+  { id: "execute", label: t(lang, ns, "Execute") },
+];
+const stringsJson = JSON.stringify(s);
+---
+
+<div class="ds-stack" data-unix-tool>
+  <div class="ds-workbench">
+    <ToolPanel title={t(lang, ns, "InputTitle")}>
+      <Field label={t(lang, ns, "InputLabel")} for="unix-input" hint={t(lang, ns, "InputHint")}>
+        <input id="unix-input" class="ds-field mono" data-unix-input spellcheck="false" autocomplete="off" placeholder="755" />
+      </Field>
+      <div class="ds-action-row">
+        <button type="button" class="ds-btn ds-btn-primary" data-unix-apply>{t(lang, ns, "Apply")}</button>
+      </div>
+      <StatusMessage kind="error" data-unix-error />
+      <div class="unix-grid">
+        {groups.map((group) => (
+          <fieldset class="unix-group">
+            <legend class="ds-label">{group.label}</legend>
+            {perms.map((perm) => (
+              <label class="ds-check-row">
+                <input type="checkbox" class="ds-check" data-unix-perm={`${group.id}-${perm.id}`} />
+                {perm.label}
+              </label>
+            ))}
+          </fieldset>
+        ))}
+      </div>
+      <fieldset class="unix-group">
+        <legend class="ds-label">{t(lang, ns, "Special")}</legend>
+        <div class="unix-special">
+          <label class="ds-check-row"><input type="checkbox" class="ds-check" data-unix-special="setuid" /> {t(lang, ns, "Setuid")}</label>
+          <label class="ds-check-row"><input type="checkbox" class="ds-check" data-unix-special="setgid" /> {t(lang, ns, "Setgid")}</label>
+          <label class="ds-check-row"><input type="checkbox" class="ds-check" data-unix-special="sticky" /> {t(lang, ns, "Sticky")}</label>
+        </div>
+      </fieldset>
+    </ToolPanel>
+    <OutputPanel panel label={t(lang, ns, "OutputLabel")} emptyHint={t(lang, ns, "OutputEmpty")} data-unix-panel>
+      <div class="ds-result-list ds-when-filled" data-unix-results>
+        <div class="ds-result-row ds-result-row-bare">
+          <span class="ds-result-value mono" data-unix-octal></span>
+          <CopyButton iconOnly label={t(lang, ns, "CopyOctal")} copiedLabel={s.copied} failedLabel={s.copyFailed} data-unix-copy="octal" />
+        </div>
+        <div class="ds-result-row ds-result-row-bare">
+          <span class="ds-result-value mono" data-unix-symbolic></span>
+          <CopyButton iconOnly label={t(lang, ns, "CopySymbolic")} copiedLabel={s.copied} failedLabel={s.copyFailed} data-unix-copy="symbolic" />
+        </div>
+      </div>
+    </OutputPanel>
+  </div>
+</div>
+
+<script is:inline type="application/json" data-unix-strings set:html={stringsJson} />
+<script>import "@/tools/unix-mode.client.ts";</script>
+
+<style>
+  .unix-grid {
+    display: grid;
+    gap: 0.75rem 1rem;
+  }
+  .unix-group {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .unix-special {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+  }
+  @media (min-width: 40rem) {
+    .unix-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+</style>

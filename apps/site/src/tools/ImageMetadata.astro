@@ -1,0 +1,74 @@
+---
+/**
+ * JPEG, PNG and WebP metadata. Shows EXIF, including GPS, and downloads a
+ * copy with EXIF, XMP, IPTC, comments and PNG text removed. ICC stays.
+ */
+import { t } from "@/i18n/messages";
+import type { LocaleCode } from "@/registry/locales";
+import CopyButton from "@/components/tool/CopyButton.astro";
+import FileDrop from "@/components/tool/FileDrop.astro";
+import OutputPanel from "@/components/tool/OutputPanel.astro";
+import StatusMessage from "@/components/tool/StatusMessage.astro";
+import ToolPanel from "@/components/tool/ToolPanel.astro";
+
+interface Props {
+  lang: LocaleCode;
+}
+const { lang } = Astro.props as Props;
+const ns = "tools/image-metadata";
+const fieldIds = ["make", "model", "datetime", "orientation", "description", "software", "artist", "copyright", "iso", "exposure", "fnumber", "focal", "pixel-width", "pixel-height", "datetime-original"];
+const s = {
+  copied: t(lang, "common", "Common_Copied"),
+  copyFailed: t(lang, ns, "CopyFailed"),
+  unsupported: t(lang, ns, "Error_Unsupported"),
+  tooLarge: t(lang, ns, "Error_TooLarge"),
+  readError: t(lang, ns, "Error_Read"),
+  summary: t(lang, ns, "Summary"),
+  summaryNoSize: t(lang, ns, "SummaryNoSize"),
+  noMetadata: t(lang, ns, "NoMetadata"),
+  gps: t(lang, ns, "Gps"),
+  latitude: t(lang, ns, "Latitude"),
+  longitude: t(lang, ns, "Longitude"),
+  xmp: t(lang, ns, "Note_Xmp"),
+  iptc: t(lang, ns, "Note_Iptc"),
+  comment: t(lang, ns, "Note_Comment"),
+  pngText: t(lang, ns, "Note_PngText"),
+  compressed: t(lang, ns, "Note_Compressed"),
+  time: t(lang, ns, "Note_Time"),
+  jpeg: "JPEG",
+  png: "PNG",
+  webp: "WebP",
+  fields: Object.fromEntries(fieldIds.map((id) => [id, t(lang, ns, `Field_${id}`)])),
+  orientations: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map((id) => [String(id), t(lang, ns, `Orientation_${id}`)])),
+};
+const stringsJson = JSON.stringify(s);
+---
+
+<div class="ds-stack" data-image-meta>
+  <ToolPanel title={t(lang, ns, "InputTitle")}>
+    <FileDrop
+      title={t(lang, ns, "DropTitle")}
+      buttonLabel={t(lang, ns, "DropButton")}
+      changeLabel={t(lang, ns, "DropChange")}
+      sub={t(lang, ns, "DropHint")}
+      accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+      data-image-drop
+      inputProps={{ "data-image-file": true }}
+    />
+    <div class="ds-action-row">
+      <button type="button" class="ds-btn ds-btn-primary" data-image-download hidden>{t(lang, ns, "Download")}</button>
+    </div>
+    <StatusMessage kind="error" data-image-error />
+  </ToolPanel>
+  <OutputPanel panel label={t(lang, ns, "OutputLabel")} emptyHint={t(lang, ns, "OutputEmpty")} data-image-panel>
+    <Fragment slot="actions">
+      <CopyButton ghost label={t(lang, ns, "Copy")} copiedLabel={s.copied} failedLabel={s.copyFailed} data-image-copy />
+    </Fragment>
+    <p class="ds-hint ds-when-filled" data-image-summary></p>
+    <p class="ds-empty ds-when-filled" data-image-none hidden>{s.noMetadata}</p>
+    <div class="ds-result-list ds-when-filled" data-image-results></div>
+  </OutputPanel>
+</div>
+
+<script is:inline type="application/json" data-image-strings set:html={stringsJson} />
+<script>import "@/tools/image-metadata.client.ts";</script>

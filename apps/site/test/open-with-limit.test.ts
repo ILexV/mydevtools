@@ -18,10 +18,10 @@ test("the Open with menu keeps exactly 8 tools and leaves one more off", () => {
   const slugs = new Set(TOOLS.map((tool) => tool.slug));
   const tools = toolsForFiles([{ name: "a.png", type: "image/png" }], slugs);
   const shown = tools.slice(0, openWithVisibleCount(tools.length));
-  assert.equal(tools.length, 13);
+  assert.equal(tools.length, 14);
   assert.deepEqual(shown, [
-    "image-batch", "image-compressor", "image-converter", "image-resizer", "qr-scanner",
-    "hash-calculator", "file-signature", "hex-viewer",
+    "image-batch", "image-compressor", "image-converter", "image-resizer", "image-metadata", "qr-scanner",
+    "hash-calculator", "file-signature",
   ]);
   assert.deepEqual(tools.slice(-3), ["hex-encoder", "base32-encoder", "base58-encoder"]);
   assert.equal(toolsForFiles([], slugs).length, 0);

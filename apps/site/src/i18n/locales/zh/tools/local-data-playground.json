@@ -76,6 +76,6 @@
   "Seo_Introduction": "本地数据实验场在浏览器中运行 DuckDB-WASM，无需上传数据即可查询 CSV、TSV、JSON、JSONL、NDJSON 和 Parquet。每个文件使用你指定的 SQL 表名，也可以连接多个文件。",
   "Seo_DetailedDescription": "DuckDB 和 Web Worker 均由 MyDevTools 本站提供，并仅在首次导入时加载。无需 SharedArrayBuffer、跨源隔离、服务器或外部 CDN。用户查询的外部访问、扩展安装、URL 读取器和数据库修改语句均被禁用。\n\n编辑器支持 DuckDB SELECT 和 WITH，包括筛选、分组、聚合、排序与 JOIN。预览明确限制为 100,000 行；虚拟表每次最多请求 500 行。整数和小数不会转换为 JavaScript Number。\n\nCSV、JSON 和 JSONL 以带背压的分块方式导出。Parquet 由 DuckDB 在单个缓冲区中生成。备用下载和 Parquet 上限为 512 MiB。",
   "Seo_Examples": "**SELECT：**将 `orders.csv` 导入为 `orders`，运行 `SELECT * FROM \"orders\" LIMIT 100`。\n\n**WHERE：**按状态在本地筛选。\n\n**GROUP BY：**按国家分组并汇总金额。\n\n**JOIN：**导入 `customers.parquet`，使用共同键连接两个表。",
-  "Seo_HowToSteps": "### 第 1 步：导入文件\n选择格式、表名和 CSV 选项。\n\n### 第 2 步：编写本地 SQL\n从 SELECT、WHERE、GROUP BY 或 JOIN 示例开始，按 Ctrl/Cmd + Enter。\n\n### 第 3 步：浏览结果\n虚拟表一次只传输并渲染一个小页面。\n\n### 第 4 步：导出或重启\n导出 query-result.csv、query-result.json、query-result.jsonl 或 query-result.parquet。取消或重启会终止 worker 并释放数据。",
+  "Seo_HowToSteps": "### 第 1 步：导入文件\n选择格式、表名和 CSV 选项。文件名里没有字母或数字时，表名是 `data`，编辑器打开 `SELECT * FROM \"data\"`。\n\n### 第 2 步：编写本地 SQL\n从 SELECT、WHERE、GROUP BY 或 JOIN 示例开始，按 Ctrl/Cmd + Enter。\n\n### 第 3 步：浏览结果\n虚拟表一次只传输并渲染一个小页面。\n\n### 第 4 步：导出或重启\n导出 query-result.csv、query-result.json、query-result.jsonl 或 query-result.parquet。取消或重启会终止 worker 并释放数据。",
   "Seo_Tips": "- 使用双引号引用表名和列名。\n- 对大文件使用 LIMIT 和精确的 WHERE。\n- CSV 类型推断可能把带前导零的标识符变成数字；需要保留原始文本时请使用数据格式转换器。\n- BIGINT 和 DECIMAL 不会经由 Number 舍入。\n- 取消会终止 worker，之后必须重新导入。\n- CSV/JSON/JSONL 可流式写入；Parquet 缓冲上限为 512 MiB。"
 }

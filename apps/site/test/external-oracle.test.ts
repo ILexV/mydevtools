@@ -96,6 +96,12 @@
  * file prints '-'. A sign, one underscore, and a length other than
  * three or four octal digits are accepted by int() and rejected here.
  * filemode of a negative mode raises OverflowError.
+ * Unicode normal forms match unicodedata on every scalar except
+ * U+A7F1. Python 3.14 is Unicode 16, where that scalar is unassigned.
+ * This engine is Unicode 17 and compatibility-folds it to S.
+ * UTF-8 and UTF-16 of a well-formed character match encode.
+ * A lone surrogate is U+FFFD in UTF-8 here. Names, categories,
+ * and grapheme breaks are not what this page stores.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -123,6 +129,7 @@ import { computeStats, countGraphemes, readingMinutes } from "../src/tools/word-
 import { LocalToolError } from "../src/tools/local-tool-error.ts";
 import { convertRadix, type RadixWidth } from "../src/tools/radix.ts";
 import { parseUnixMode, unixModeFromBits } from "../src/tools/unix-mode.ts";
+import { inspectUnicode } from "../src/tools/unicode-inspect.ts";
 
 const require = createRequire(import.meta.url);
 const GENERATED = fileURLToPath(new URL("../src/generated/wasm/", import.meta.url));
@@ -6274,4 +6281,447 @@ test("unix mode matches Python stat.filemode except the file type and loose octa
   assert.equal(unixCode(catchUnix(() => unixModeFromBits(0o170000))), "invalid");
   assert.equal(unixCode(catchUnix(() => unixModeFromBits(1.5))), "invalid");
   assert.equal(unixCode(catchUnix(() => unixModeFromBits(Number.NaN))), "invalid");
+});
+
+interface PyUnicodePoint {
+  cp: number;
+  utf8: string;
+  utf8ok: boolean;
+  surrogatepass?: string;
+  utf8error?: string;
+  utf16: string;
+  utf16error?: string;
+  cat: string;
+  name: string;
+  combining: number;
+}
+
+interface PyUnicodeSample {
+  len: number;
+  forms: Record<string, number[]>;
+  changed: Record<string, boolean>;
+  escape: string;
+  points: PyUnicodePoint[];
+}
+
+interface PyUnicodeMeta {
+  cp: number;
+  cat: string;
+  name: string;
+  combining: number;
+}
+
+interface PyUnicode {
+  python: string;
+  version: string;
+  rows: [number, number[][]][];
+  samples: PyUnicodeSample[];
+  a7f1: PyUnicodeSample;
+  a7f1Acute: PyUnicodeSample;
+  surrogate: PyUnicodeSample;
+  asciiEscape: string[];
+  cf: PyUnicodeMeta[];
+  zs: PyUnicodeMeta[];
+  cc: number[];
+  confusable: PyUnicodeMeta[];
+  marks: PyUnicodeMeta[];
+  hasConfusable: boolean;
+  hasGrapheme: boolean;
+  emptyLen: number;
+  tooLong: { len: number; nfcSame: boolean };
+}
+
+/** Python unicodedata.normalize, encode, category, and name for one inspection. */
+function pythonUnicode(texts: string[]): PyUnicode {
+  const result = spawnSync("python3", ["-c", `
+import json, sys, unicodedata
+payload = json.loads(sys.stdin.read())
+forms = ("NFC", "NFD", "NFKC", "NFKD")
+
+def meta(cp):
+    ch = chr(cp)
+    try:
+        name = unicodedata.name(ch)
+    except ValueError:
+        name = ""
+    return {"cp": cp, "cat": unicodedata.category(ch), "name": name, "combining": unicodedata.combining(ch)}
+
+def pack(text):
+    points = []
+    for ch in text:
+        cp = ord(ch)
+        try:
+            raw = ch.encode("utf-16-be")
+            utf16_error = ""
+        except UnicodeEncodeError as exc:
+            utf16_error = str(exc)
+            raw = ch.encode("utf-16-be", "surrogatepass")
+        utf16 = " ".join(raw[i:i + 2].hex().upper() for i in range(0, len(raw), 2))
+        try:
+            utf8 = ch.encode("utf-8").hex(" ").upper()
+            point = {"cp": cp, "utf8": utf8, "utf8ok": True, "utf16": utf16}
+        except UnicodeEncodeError as exc:
+            point = {
+                "cp": cp,
+                "utf8": "",
+                "utf8ok": False,
+                "surrogatepass": ch.encode("utf-8", "surrogatepass").hex(" ").upper(),
+                "utf8error": str(exc),
+                "utf16": utf16,
+            }
+        if utf16_error:
+            point["utf16error"] = utf16_error
+        point.update(meta(cp))
+        points.append(point)
+    out_forms = {}
+    changed = {}
+    for form in forms:
+        out = unicodedata.normalize(form, text)
+        out_forms[form] = [ord(ch) for ch in out]
+        changed[form] = out != text
+    return {
+        "len": len(text),
+        "forms": out_forms,
+        "changed": changed,
+        "escape": text.encode("unicode_escape").decode("ascii"),
+        "points": points,
+    }
+
+rows = []
+for cp in range(0x110000):
+    if 0xD800 <= cp <= 0xDFFF:
+        continue
+    ch = chr(cp)
+    outs = []
+    changed = False
+    for form in forms:
+        out = [ord(item) for item in unicodedata.normalize(form, ch)]
+        outs.append(out)
+        if out != [cp]:
+            changed = True
+    if changed:
+        rows.append([cp, outs])
+
+cf = []
+zs = []
+cc = []
+for cp in range(0x110000):
+    if 0xD800 <= cp <= 0xDFFF:
+        continue
+    cat = unicodedata.category(chr(cp))
+    if cat == "Cf":
+        cf.append(meta(cp))
+    elif cat == "Zs":
+        zs.append(meta(cp))
+    elif cat == "Cc":
+        cc.append(cp)
+
+big = "x" * 100001
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "version": unicodedata.unidata_version,
+    "rows": rows,
+    "samples": [pack(text) for text in payload["texts"]],
+    "a7f1": pack(chr(0xA7F1)),
+    "a7f1Acute": pack(chr(0xA7F1) + chr(0x0301)),
+    "surrogate": pack(chr(0xD800)),
+    "asciiEscape": [chr(cp).encode("unicode_escape").decode("ascii") for cp in range(128)],
+    "cf": cf,
+    "zs": zs,
+    "cc": cc,
+    "confusable": [meta(cp) for cp in payload["confusable"]],
+    "marks": [meta(cp) for cp in payload["marks"]],
+    "hasConfusable": any("confus" in name.lower() for name in dir(unicodedata)),
+    "hasGrapheme": hasattr(unicodedata, "grapheme"),
+    "emptyLen": len(unicodedata.normalize("NFC", "")),
+    "tooLong": {"len": len(big), "nfcSame": unicodedata.normalize("NFC", big) == big},
+}, ensure_ascii=True))
+`], {
+    input: JSON.stringify({
+      texts,
+      confusable: [0x0430, 0x0410, 0x03BF, 0x0431],
+      marks: [0xFE0F, 0x034F],
+    }),
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as PyUnicode;
+}
+
+function unicodeCode(error: unknown): string {
+  assert.ok(error instanceof LocalToolError);
+  return error.code;
+}
+
+function catchUnicode(run: () => unknown): unknown {
+  try {
+    run();
+    return undefined;
+  } catch (error) {
+    return error;
+  }
+}
+
+function unicodeLabel(cp: number): string {
+  const width = cp > 0xFFFF ? 6 : 4;
+  return `U+${cp.toString(16).toUpperCase().padStart(width, "0")}`;
+}
+
+function unicodeText(codes: number[]): string {
+  return String.fromCodePoint(...codes);
+}
+
+/** ICU 78 names a scalar the Python 16 database still leaves unassigned. */
+function icuName(cp: number): string {
+  const result = spawnSync("uconv", ["-f", "utf-8", "-x", "Any-Name"], {
+    input: Buffer.from(String.fromCodePoint(cp), "utf8"),
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr.toString() || `uconv exited ${result.status}`);
+  }
+  const match = /^\\N\{(.*)\}$/.exec(result.stdout.toString("utf8").trim());
+  assert.ok(match, result.stdout.toString("utf8"));
+  return match[1];
+}
+
+/**
+ * Normal forms match unicodedata except U+A7F1, which Unicode 17
+ * compatibility-folds to S. UTF-8 and UTF-16 match encode for a
+ * well-formed character. Names and grapheme breaks are not stored here.
+ */
+test("unicode inspector matches Python unicodedata except one Unicode 17 fold", () => {
+  const texts = [
+    "A",
+    "é",
+    "e\u0301",
+    "\uFB01",
+    "\u2126",
+    "\u212B",
+    "\uFF21",
+    "\u2163",
+    "\u00A0",
+    "\uAC00",
+    "\u1100\u1161",
+    "\u0130",
+    "\uFB01\u0301",
+    "\u037E",
+    "\u00B5",
+    "\u33D6",
+    "\u30AC",
+    "\u{1F389}",
+    "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}",
+    "\u{10000}",
+    "\u{10FFFF}",
+    "\uFFFF",
+    "A\n\\\u00e9",
+    " ",
+    "\t\n\r",
+    "é".repeat(501),
+  ];
+  const py = pythonUnicode(texts);
+  assert.equal(py.python, "3.14.4");
+  assert.equal(py.version, "16.0.0");
+  assert.equal(process.versions.unicode, "17.0");
+  assert.equal(py.rows.length, 17085);
+  assert.equal(py.hasConfusable, false);
+  assert.equal(py.hasGrapheme, false);
+
+  const forms = ["NFC", "NFD", "NFKC", "NFKD"];
+  const byCp = new Map(py.rows.map((row) => [row[0], row[1]]));
+  const diffs: { cp: number; form: string; got: number[]; want: number[] }[] = [];
+  for (let cp = 0; cp <= 0x10FFFF; cp += 1) {
+    if (cp >= 0xD800 && cp <= 0xDFFF) continue;
+    const ch = String.fromCodePoint(cp);
+    const expect = byCp.get(cp);
+    for (let index = 0; index < forms.length; index += 1) {
+      const got = [...ch.normalize(forms[index])].map((char) => char.codePointAt(0) ?? 0);
+      const want = expect ? expect[index] : [cp];
+      if (got.length !== want.length || got.some((code, at) => code !== want[at])) {
+        diffs.push({ cp, form: forms[index], got, want });
+      }
+    }
+  }
+  assert.deepEqual(diffs, [
+    { cp: 0xA7F1, form: "NFKC", got: [0x53], want: [0xA7F1] },
+    { cp: 0xA7F1, form: "NFKD", got: [0x53], want: [0xA7F1] },
+  ]);
+
+  const folded = inspectUnicode(String.fromCodePoint(0xA7F1));
+  assert.equal(icuName(0xA7F1), "MODIFIER LETTER CAPITAL S");
+  assert.equal(py.a7f1.points[0].cat, "Cn");
+  assert.equal(py.a7f1.points[0].name, "");
+  assert.equal(py.a7f1.changed.NFKC, false);
+  assert.equal(py.a7f1.changed.NFKD, false);
+  assert.deepEqual(py.a7f1.forms.NFKC, [0xA7F1]);
+  assert.equal(folded.nfc, String.fromCodePoint(0xA7F1));
+  assert.equal(folded.nfd, folded.nfc);
+  assert.equal(folded.nfcChanged, false);
+  assert.equal(folded.nfdChanged, false);
+  assert.equal(folded.nfkc, "S");
+  assert.equal(folded.nfkd, "S");
+  assert.equal(folded.nfkcChanged, true);
+  assert.equal(folded.nfkdChanged, true);
+  assert.equal(folded.rows[0].codePoint, "U+A7F1");
+  assert.equal(folded.rows[0].utf8, py.a7f1.points[0].utf8);
+  assert.equal(folded.rows[0].utf16, "A7F1");
+  const acute = inspectUnicode(`${String.fromCodePoint(0xA7F1)}\u0301`);
+  assert.equal(acute.nfkc, "\u015A");
+  assert.equal(acute.nfkd, "S\u0301");
+  assert.equal(acute.nfcChanged, false);
+  assert.deepEqual(py.a7f1Acute.forms.NFKC, [0xA7F1, 0x0301]);
+  assert.deepEqual(py.a7f1Acute.forms.NFKD, [0xA7F1, 0x0301]);
+  assert.equal(py.a7f1Acute.changed.NFKC, false);
+
+  for (let index = 0; index < texts.length; index += 1) {
+    const text = texts[index];
+    const row = py.samples[index];
+    const got = inspectUnicode(text);
+    assert.equal(got.total, row.len, text);
+    assert.equal(got.nfc, unicodeText(row.forms.NFC), text);
+    assert.equal(got.nfd, unicodeText(row.forms.NFD), text);
+    assert.equal(got.nfkc, unicodeText(row.forms.NFKC), text);
+    assert.equal(got.nfkd, unicodeText(row.forms.NFKD), text);
+    assert.equal(got.nfcChanged, row.changed.NFC, text);
+    assert.equal(got.nfdChanged, row.changed.NFD, text);
+    assert.equal(got.nfkcChanged, row.changed.NFKC, text);
+    assert.equal(got.nfkdChanged, row.changed.NFKD, text);
+    assert.equal(got.rows.length, Math.min(500, row.points.length), text);
+    assert.equal(got.truncated, row.points.length > 500, text);
+    for (let at = 0; at < got.rows.length; at += 1) {
+      const point = row.points[at];
+      const line = got.rows[at];
+      assert.equal(point.utf8ok, true, text);
+      assert.equal(line.codePoint, unicodeLabel(point.cp), text);
+      assert.equal(line.utf8, point.utf8, text);
+      assert.equal(line.utf16, point.utf16, text);
+      assert.equal(Object.hasOwn(line, "name"), false, text);
+    }
+  }
+
+  const accent = py.samples[2];
+  assert.equal(accent.points[1].name, "COMBINING ACUTE ACCENT");
+  assert.equal(accent.points[1].cat, "Mn");
+  assert.equal(accent.points[1].combining, 230);
+  assert.equal(inspectUnicode("e\u0301").graphemes, 1);
+  assert.equal(inspectUnicode("e\u0301").total, 2);
+  assert.equal(inspectUnicode("e\u0301").rows[1].notes.length, 0);
+  const family = inspectUnicode("\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}");
+  assert.equal(family.graphemes, 1);
+  assert.equal(family.total, 7);
+  assert.equal(py.samples[0].points[0].name, "LATIN CAPITAL LETTER A");
+  assert.equal(py.samples[0].points[0].cat, "Lu");
+  assert.equal(inspectUnicode("é").escaped, "\\u{E9}");
+  assert.equal(py.samples[1].escape, "\\xe9");
+  assert.equal(inspectUnicode("\u{1F389}").escaped, "\\u{1F389}");
+  assert.equal(py.samples[17].escape, "\\U0001f389");
+  assert.equal(inspectUnicode("A\n\\\u00e9").escaped, "A\\n\\\\\\u{E9}");
+  assert.equal(py.samples[22].escape, "A\\n\\\\\\xe9");
+  assert.equal(inspectUnicode("\uFB01").nfkc, "fi");
+  assert.equal(inspectUnicode("\u2126").nfc, "\u03A9");
+  assert.equal(inspectUnicode("\u00A0").nfkc, " ");
+  assert.equal(inspectUnicode("\u{10000}").rows[0].codePoint, "U+010000");
+  assert.equal(inspectUnicode("\u{10000}").rows[0].utf16, "D800 DC00");
+  assert.equal(inspectUnicode("\uFFFF").rows[0].codePoint, "U+FFFF");
+
+  for (let cp = 0; cp < 128; cp += 1) {
+    const got = inspectUnicode(String.fromCodePoint(cp)).escaped;
+    const other = py.asciiEscape[cp];
+    if ((cp >= 0x20 && cp <= 0x7E) || cp === 0x09 || cp === 0x0A || cp === 0x0D) {
+      assert.equal(got, other, cp.toString(16));
+    } else {
+      assert.notEqual(got, other, cp.toString(16));
+      assert.equal(got, `\\u{${cp.toString(16).toUpperCase()}}`, cp.toString(16));
+    }
+  }
+
+  const lone = inspectUnicode("\uD800");
+  assert.equal(lone.total, 1);
+  assert.equal(lone.rows[0].codePoint, "U+D800");
+  assert.equal(lone.rows[0].utf8, "EF BF BD");
+  assert.equal(lone.rows[0].utf16, "D800");
+  assert.deepEqual(lone.rows[0].notes, []);
+  assert.equal(lone.nfc, "\uD800");
+  assert.equal(py.surrogate.points[0].cat, "Cs");
+  assert.equal(py.surrogate.points[0].name, "");
+  assert.equal(py.surrogate.points[0].utf8ok, false);
+  assert.match(py.surrogate.points[0].utf8error ?? "", /surrogates not allowed/);
+  assert.match(py.surrogate.points[0].utf16error ?? "", /surrogates not allowed/);
+  assert.equal(py.surrogate.points[0].surrogatepass, "ED A0 80");
+  assert.equal(py.surrogate.points[0].utf16, "D800");
+  assert.deepEqual(py.surrogate.forms.NFC, [0xD800]);
+
+  assert.equal(py.cc.length, 65);
+  for (const cp of py.cc) {
+    const notes = inspectUnicode(String.fromCodePoint(cp)).rows[0].notes;
+    if (cp === 0x09 || cp === 0x0A || cp === 0x0D) assert.deepEqual(notes, [], cp.toString(16));
+    else assert.deepEqual(notes, ["control"], cp.toString(16));
+  }
+
+  const quietCf: PyUnicodeMeta[] = [];
+  for (const item of py.cf) {
+    const notes = inspectUnicode(String.fromCodePoint(item.cp)).rows[0].notes;
+    if (item.cp >= 0xE0000 && item.cp <= 0xE007F) assert.deepEqual(notes, ["tag"], item.name);
+    else if (notes.length === 0) quietCf.push(item);
+    else assert.equal(notes.length, 1, item.name);
+  }
+  assert.equal(py.cf.length, 170);
+  assert.equal(quietCf.length, 44);
+  for (const [cp, name] of [
+    [0x0600, "ARABIC NUMBER SIGN"],
+    [0xFFF9, "INTERLINEAR ANNOTATION ANCHOR"],
+    [0x110BD, "KAITHI NUMBER SIGN"],
+    [0x13430, "EGYPTIAN HIEROGLYPH VERTICAL JOINER"],
+    [0x1D173, "MUSICAL SYMBOL BEGIN BEAM"],
+  ] as [number, string][]) {
+    const item = quietCf.find((row) => row.cp === cp);
+    assert.ok(item, name);
+    assert.equal(item.name, name);
+  }
+  const languageTag = py.cf.find((row) => row.cp === 0xE0001);
+  const cancelTag = py.cf.find((row) => row.cp === 0xE007F);
+  assert.equal(languageTag?.name, "LANGUAGE TAG");
+  assert.equal(cancelTag?.name, "CANCEL TAG");
+
+  const quietZs = py.zs.filter((item) => inspectUnicode(String.fromCodePoint(item.cp)).rows[0].notes.length === 0);
+  const notedZs = py.zs.filter((item) => inspectUnicode(String.fromCodePoint(item.cp)).rows[0].notes.length > 0);
+  assert.equal(py.zs.length, 17);
+  assert.deepEqual(notedZs.map((item) => item.name), ["NO-BREAK SPACE", "NARROW NO-BREAK SPACE", "IDEOGRAPHIC SPACE"]);
+  for (const name of ["SPACE", "OGHAM SPACE MARK", "EN SPACE", "MEDIUM MATHEMATICAL SPACE"]) {
+    assert.equal(quietZs.some((item) => item.name === name), true, name);
+  }
+  assert.equal(inspectUnicode("\uFE0F").rows[0].notes[0], "variation");
+  assert.equal(inspectUnicode("\u034F").rows[0].notes[0], "cgj");
+  const selectorMeta = py.marks.find((row) => row.cp === 0xFE0F);
+  const joinerMeta = py.marks.find((row) => row.cp === 0x034F);
+  assert.equal(selectorMeta?.name, "VARIATION SELECTOR-16");
+  assert.equal(selectorMeta?.cat, "Mn");
+  assert.equal(joinerMeta?.name, "COMBINING GRAPHEME JOINER");
+  assert.equal(joinerMeta?.cat, "Mn");
+  assert.equal(py.cf.find((row) => row.cp === 0xFE0F), undefined);
+  const selector = inspectUnicode("\uFE0F");
+  assert.equal(selector.total, 1);
+
+  const cyrillicA = py.confusable.find((item) => item.cp === 0x0430);
+  const cyrillicBe = py.confusable.find((item) => item.cp === 0x0431);
+  const omicron = py.confusable.find((item) => item.cp === 0x03BF);
+  assert.equal(cyrillicA?.name, "CYRILLIC SMALL LETTER A");
+  assert.equal(cyrillicA?.cat, "Ll");
+  assert.equal(cyrillicBe?.name, "CYRILLIC SMALL LETTER BE");
+  assert.equal(omicron?.name, "GREEK SMALL LETTER OMICRON");
+  assert.equal(inspectUnicode("a\u0430").rows[1].notes.includes("confusable"), true);
+  assert.equal(inspectUnicode("\u0430").rows[0].notes.includes("confusable"), false);
+  assert.equal(inspectUnicode("a\u0431").rows[1].notes.includes("confusable"), false);
+  assert.equal(inspectUnicode("a\u03BF").rows[1].notes.includes("confusable"), true);
+
+  assert.equal(py.emptyLen, 0);
+  assert.equal(unicodeCode(catchUnicode(() => inspectUnicode(""))), "empty");
+  assert.equal(py.tooLong.len, 100001);
+  assert.equal(py.tooLong.nfcSame, true);
+  assert.equal(unicodeCode(catchUnicode(() => inspectUnicode("x".repeat(100_001)))), "too-long");
+  assert.equal(inspectUnicode("x".repeat(100_000)).total, 100_000);
+  assert.equal(inspectUnicode("\u{1F389}".repeat(50_000)).total, 50_000);
+  assert.equal(unicodeCode(catchUnicode(() => inspectUnicode("\u{1F389}".repeat(50_001)))), "too-long");
 });

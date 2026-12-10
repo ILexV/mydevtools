@@ -4,14 +4,18 @@
  * length/weight/volume, and offset formulas through Celsius for temperature.
  */
 
-export type Category = "length" | "weight" | "temperature" | "volume";
+export type Category = "length" | "weight" | "temperature" | "volume" | "data";
 
-/** Categories in display order (matches the legacy category `<select>`). */
+/**
+ * Categories in display order (matches the category `<select>`).
+ * Data size stays last so the default category remains length.
+ */
 export const categoryOrder: Category[] = [
   "length",
   "weight",
   "temperature",
   "volume",
+  "data",
 ];
 
 export interface UnitDef {
@@ -82,6 +86,25 @@ export const unitData: Record<Category, CategoryData> = {
       tsp: { name: "Teaspoons", factor: 0.00492892 },
     },
   },
+  /**
+   * Bytes. Binary prefixes are powers of 1024 and decimal prefixes are powers
+   * of 1000, through TiB (2^40) and TB (10^12). Both are exact in float64.
+   * Order puts bytes then kibibytes first, so the default pair is B → KiB.
+   */
+  data: {
+    base: "b",
+    units: {
+      b: { name: "Bytes", factor: 1 },
+      kib: { name: "Kibibytes", factor: 1024 },
+      mib: { name: "Mebibytes", factor: 1048576 },
+      gib: { name: "Gibibytes", factor: 1073741824 },
+      tib: { name: "Tebibytes", factor: 1099511627776 },
+      kb: { name: "Kilobytes", factor: 1000 },
+      mb: { name: "Megabytes", factor: 1_000_000 },
+      gb: { name: "Gigabytes", factor: 1_000_000_000 },
+      tb: { name: "Terabytes", factor: 1_000_000_000_000 },
+    },
+  },
 };
 
 export interface CommonConversion {
@@ -115,6 +138,12 @@ export const commonConversions: Record<Category, CommonConversion[]> = {
     { from: 1, fromUnit: "l", toUnit: "gal" },
     { from: 1, fromUnit: "cup", toUnit: "ml" },
     { from: 1, fromUnit: "floz", toUnit: "ml" },
+  ],
+  data: [
+    { from: 1, fromUnit: "kib", toUnit: "b" },
+    { from: 1, fromUnit: "mib", toUnit: "kib" },
+    { from: 1, fromUnit: "kb", toUnit: "b" },
+    { from: 1, fromUnit: "gib", toUnit: "mib" },
   ],
 };
 

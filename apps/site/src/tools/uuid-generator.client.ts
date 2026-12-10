@@ -1,17 +1,24 @@
 /**
- * UUID Generator client. Reads settings, generates via `uuid.ts`, renders the
- * list (ds-result-row) with per-row copy + copy-all + download .txt + clear;
- * the output panel's empty state returns when the list is cleared.
+ * UUID Generator client. Reads settings, generates UUID, ULID or NanoID via
+ * `uuid.ts`, renders the list (ds-result-row) with per-row copy + copy-all +
+ * download .txt + clear. Version and format apply only to UUID; case applies
+ * to UUID and ULID; the length slider applies only to NanoID.
  * SSR-safe; one-time init guard on the tool root.
  */
 import { startToolOperation } from "@/scripts/analytics/instrumentation";
-import { generateBatch, type UuidVersion, type UuidFormat, type UuidCase } from "@/tools/uuid";
+import { generateIds, type IdKind, type UuidVersion, type UuidFormat, type UuidCase } from "@/tools/uuid";
 import { copyWithFeedback, prepareCopyButton, revealOutput, syncEmptyState } from "@/scripts/tool-ui";
 
 interface Strings {
   copy: string;
   copied: string;
   copyFailed: string;
+  outputLabel: string;
+  outputUlid: string;
+  outputNanoid: string;
+  countLabel: string;
+  countUlid: string;
+  countNanoid: string;
 }
 
 function readStrings(): Strings | null {
@@ -37,6 +44,10 @@ function init() {
   const output = root.querySelector<HTMLElement>("[data-uuid-output]");
   const countInput = root.querySelector<HTMLInputElement>("[data-uuid-count]");
   const countVal = root.querySelector<HTMLElement>("[data-uuid-count-val]");
+  const countLabel = root.querySelector<HTMLElement>("[data-uuid-count-label]");
+  const nanoInput = root.querySelector<HTMLInputElement>("[data-uuid-nano]");
+  const nanoVal = root.querySelector<HTMLElement>("[data-uuid-nano-val]");
+  const outputLabel = output?.querySelector<HTMLElement>(".ds-panel-title") ?? null;
   const genBtn = root.querySelector<HTMLButtonElement>("[data-uuid-generate]");
   const copyAllBtn = root.querySelector<HTMLButtonElement>("[data-uuid-copyall]");
   const downloadBtn = root.querySelector<HTMLButtonElement>("[data-uuid-download]");
@@ -47,6 +58,26 @@ function init() {
 
   const radio = (name: string): string =>
     root.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value ?? "";
+
+  function currentKind(): IdKind {
+    const kind = radio("uuid-kind");
+    return kind === "ulid" || kind === "nanoid" ? kind : "uuid";
+  }
+
+  /** Hide version/format for ULID and NanoID, and case for NanoID. Labels follow the kind. */
+  function syncKind(): void {
+    const kind = currentKind();
+    for (const el of root.querySelectorAll<HTMLElement>("[data-uuid-when]")) {
+      const allow = (el.dataset.uuidWhen ?? "").split(/\s+/);
+      el.hidden = !allow.includes(kind);
+    }
+    if (countLabel) {
+      countLabel.textContent = kind === "ulid" ? strings.countUlid : kind === "nanoid" ? strings.countNanoid : strings.countLabel;
+    }
+    if (outputLabel) {
+      outputLabel.textContent = kind === "ulid" ? strings.outputUlid : kind === "nanoid" ? strings.outputNanoid : strings.outputLabel;
+    }
+  }
 
   function showError(msg: string): void {
     if (!errorEl) return;
@@ -97,16 +128,28 @@ function init() {
     if (countVal) countVal.textContent = countInput.value;
   });
 
+  nanoInput?.addEventListener("input", () => {
+    if (nanoVal) nanoVal.textContent = nanoInput.value;
+  });
+
+  root.querySelectorAll<HTMLInputElement>('input[name="uuid-kind"]').forEach((input) => {
+    input.addEventListener("change", syncKind);
+  });
+  syncKind();
+
   genBtn?.addEventListener("click", () => {
     const operation = startToolOperation("uuid-generator");
     try {
+      const kind = currentKind();
       render(
-        generateBatch(
-          radio("uuid-version") as UuidVersion,
-          radio("uuid-format") as UuidFormat,
-          radio("uuid-case") as UuidCase,
-          countInput ? Number(countInput.value) : 1,
-        ),
+        generateIds({
+          kind,
+          version: radio("uuid-version") as UuidVersion,
+          format: radio("uuid-format") as UuidFormat,
+          casing: radio("uuid-case") as UuidCase,
+          count: countInput ? Number(countInput.value) : 1,
+          nanoLength: nanoInput ? Number(nanoInput.value) : undefined,
+        }),
       );
       revealOutput(output);
       operation.complete();
@@ -125,7 +168,9 @@ function init() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `uuids-${Date.now()}.txt`;
+    const kind = currentKind();
+    const stem = kind === "ulid" ? "ulids" : kind === "nanoid" ? "nanoids" : "uuids";
+    a.download = `${stem}-${Date.now()}.txt`;
     document.body.appendChild(a);
     a.click();
     a.remove();

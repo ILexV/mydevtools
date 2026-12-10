@@ -43,6 +43,8 @@ const s = {
   copyFailed: t(lang, ns, "CopyFailed"),
   renderError: t(lang, ns, "RenderError"),
   markedLoadFailed: t(lang, ns, "MarkedLoadFailed"),
+  mermaidFailed: t(lang, ns, "MermaidFailed"),
+  mermaidLoadFailed: t(lang, ns, "MermaidLoadFailed"),
   toolbarLabel: t(lang, ns, "ToolbarLabel"),
 };
 const stringsJson = JSON.stringify({
@@ -51,6 +53,8 @@ const stringsJson = JSON.stringify({
   renderError: s.renderError,
   markedLoadFailed: s.markedLoadFailed,
   example: s.example,
+  mermaidFailed: s.mermaidFailed,
+  mermaidLoadFailed: s.mermaidLoadFailed,
 });
 ---
 
@@ -161,6 +165,9 @@ const stringsJson = JSON.stringify({
   /* Side by side, the empty preview placeholder fills the stretched panel. */
   .md-workbench > :global(.ds-output.is-empty > .ds-empty-state) { flex: 1; }
   .md-preview :global(.md-lib-error) { color: var(--mdt-danger); }
+  .md-preview :global(.md-mermaid) { margin: 1em 0; overflow-x: auto; }
+  .md-preview :global(.md-mermaid svg) { max-width: 100%; height: auto; }
+  .md-preview :global(.md-mermaid-error) { color: var(--mdt-danger); }
 
   /* Rendered markdown essentials (runtime innerHTML → global selectors) */
   /* Headings are demoted in the DOM (h1→h2 …) for the page outline; md-hN

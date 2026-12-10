@@ -10,7 +10,7 @@ import { clearResultOpenWith, offerSavedFile } from "@/scripts/result-open-with"
 import { saveWorkerStreamedFile, StreamSaveError } from "@/scripts/stream-save";
 import { localizeResourceError, localizeResourceLimit } from "@/scripts/wasm/worker-protocol";
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
-import { ARCHIVE_EXPORT_FALLBACK_BYTES, ZIP_METHOD_NAMES } from "@/tools/archive-format";
+import { ARCHIVE_EXPORT_FALLBACK_BYTES, ZIP_METHOD_NAMES, type StreamCodec } from "@/tools/archive-format";
 import type { ArchiveCreateFormat, ArchiveRow, ArchiveSummary, ExtractSummary, ExtractTarget, SelectionSummary } from "@/tools/archive-explorer-protocol";
 import { createArchiveWorker, type ArchiveWorkerClient } from "@/tools/archive-explorer-worker-client";
 
@@ -27,10 +27,19 @@ const CREATE_LEVELS: Readonly<Record<ArchiveCreateFormat, [number, number, numbe
   "tar.zst": [1, 19, 9],
 };
 
-/** Compressed containers compile the codec module. A plain ZIP or TAR listing does not. */
+/** Compressed containers compile the codec module. A plain ZIP or TAR listing does not.
+ * bzip2 is decode-only (.bz2, .tar.bz2, and the short tar names .tbz2, .tbz, .tb2). */
 function archiveLikelyLoadsWasm(name: string): boolean {
-  return /\.(?:t?gz|gzip|tar\.gz|tar\.gzip|br|zst|zstd|tzst|tar\.zst|tar\.zstd)$/i.test(name);
+  return /\.(?:t?gz|gzip|tar\.gz|tar\.gzip|br|zst|zstd|tzst|tar\.zst|tar\.zstd|bz2|tbz2?|tb2)$/i.test(name);
 }
+
+/** Labels in the summary line. bzip2 is a stream codec, not a create format. */
+const CODEC_LABEL: Record<StreamCodec, string> = {
+  gzip: "gzip",
+  zstd: "Zstandard",
+  brotli: "Brotli",
+  bzip2: "bzip2",
+};
 
 /** Worker and page error codes with their message keys. */
 const ERROR_KEYS: Readonly<Record<string, string>> = {
@@ -247,7 +256,7 @@ function init(): void {
   }
 
   function formatLabel(next: ArchiveSummary): string {
-    const codec = next.codec ? { gzip: "gzip", zstd: "Zstandard", brotli: "Brotli" }[next.codec] : "";
+    const codec = next.codec ? CODEC_LABEL[next.codec] : "";
     if (next.container === "zip") return strings.FormatZip;
     if (next.single) return formatString(strings.FormatSingle, codec);
     if (next.codec) return formatString(strings.FormatCompressedTar, codec);

@@ -1,9 +1,9 @@
 ---
 /**
- * UUID Generator tool (pure JS, Web Crypto). v4/v7, format, case, batch ≤100,
- * per-row copy, copy-all, download .txt, clear. Workbench: options panel
- * (settings → Generate) | output panel with header actions and empty state.
- * Strings via JSON island.
+ * UUID Generator tool (pure JS, Web Crypto). UUID v4/v7, ULID and NanoID,
+ * format, case, batch ≤100, per-row copy, copy-all, download .txt, clear.
+ * Workbench: options panel (settings → Generate) | output panel with header
+ * actions and empty state. Strings via JSON island.
  */
 import { t } from "@/i18n/messages";
 import type { LocaleCode } from "@/registry/locales";
@@ -18,6 +18,10 @@ interface Props {
 const { lang } = Astro.props as Props;
 const ns = "tools/uuid-generator";
 const s = {
+  kindLabel: t(lang, ns, "KindLabel"),
+  kindUuid: t(lang, ns, "KindUuid"),
+  kindUlid: t(lang, ns, "KindUlid"),
+  kindNanoid: t(lang, ns, "KindNanoid"),
   versionLabel: t(lang, ns, "VersionLabel"),
   v4: t(lang, ns, "Version4"),
   v7: t(lang, ns, "Version7"),
@@ -30,6 +34,11 @@ const s = {
   cUpper: t(lang, ns, "CaseUpper"),
   cLower: t(lang, ns, "CaseLower"),
   countLabel: t(lang, ns, "CountLabel"),
+  countUlid: t(lang, ns, "CountUlid"),
+  countNanoid: t(lang, ns, "CountNanoid"),
+  lengthLabel: t(lang, ns, "LengthLabel"),
+  outputUlid: t(lang, ns, "OutputUlid"),
+  outputNanoid: t(lang, ns, "OutputNanoid"),
   generate: t(lang, ns, "Generate"),
   copyAll: t(lang, ns, "CopyAll"),
   download: t(lang, ns, "Download"),
@@ -47,12 +56,21 @@ const stringsJson = JSON.stringify(s);
 <div class="ds-workbench uuid-tool" data-uuid-tool>
   <ToolPanel title={s.settingsLabel}>
     <div class="ds-settings ds-settings-flat uuid-settings">
+      <fieldset class="ds-check-group">
+        <legend class="ds-label">{s.kindLabel}</legend>
+        {[["uuid", s.kindUuid], ["ulid", s.kindUlid], ["nanoid", s.kindNanoid]].map(([value, label], i) => (
+          <label class="ds-check-row">
+            <input type="radio" class="ds-radio" name="uuid-kind" value={value} checked={i === 0} />
+            <span>{label}</span>
+          </label>
+        ))}
+      </fieldset>
       {[
-        { name: "uuid-version", legend: s.versionLabel, opts: [["v4", s.v4], ["v7", s.v7]] },
-        { name: "uuid-format", legend: s.formatLabel, opts: [["hyphenated", s.fHyphenated], ["plain", s.fPlain], ["braces", s.fBraces], ["urn", s.fUrn]] },
-        { name: "uuid-case", legend: s.caseLabel, opts: [["lower", s.cLower], ["upper", s.cUpper]] },
+        { name: "uuid-version", legend: s.versionLabel, when: "uuid", opts: [["v4", s.v4], ["v7", s.v7]] },
+        { name: "uuid-format", legend: s.formatLabel, when: "uuid", opts: [["hyphenated", s.fHyphenated], ["plain", s.fPlain], ["braces", s.fBraces], ["urn", s.fUrn]] },
+        { name: "uuid-case", legend: s.caseLabel, when: "uuid ulid", opts: [["lower", s.cLower], ["upper", s.cUpper]] },
       ].map((g) => (
-        <fieldset class="ds-check-group">
+        <fieldset class="ds-check-group" data-uuid-when={g.when}>
           <legend class="ds-label">{g.legend}</legend>
           {g.opts.map(([value, label], i) => (
             <label class="ds-check-row">
@@ -62,8 +80,12 @@ const stringsJson = JSON.stringify(s);
           ))}
         </fieldset>
       ))}
+      <div class="ds-field-group ds-settings-wide" data-uuid-when="nanoid" hidden>
+        <label class="ds-label" for="uuid-nano-length">{s.lengthLabel}: <span class="uuid-count-val" data-uuid-nano-val>21</span></label>
+        <input id="uuid-nano-length" type="range" class="uuid-range" min="4" max="64" value="21" data-uuid-nano />
+      </div>
       <div class="ds-field-group ds-settings-wide">
-        <label class="ds-label" for="uuid-count">{s.countLabel}: <span class="uuid-count-val" data-uuid-count-val>1</span></label>
+        <label class="ds-label" for="uuid-count"><span data-uuid-count-label>{s.countLabel}</span>: <span class="uuid-count-val" data-uuid-count-val>1</span></label>
         <input id="uuid-count" type="range" class="uuid-range" min="1" max="100" value="1" data-uuid-count />
       </div>
     </div>

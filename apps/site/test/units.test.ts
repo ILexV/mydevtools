@@ -31,7 +31,8 @@ test("unit tables: every factor category has its base unit = 1 and positive fact
 test("unit ids are unique across categories (used as localization keys)", () => {
   const ids = allUnitIds();
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 31);
+  assert.equal(ids.length, 40);
+  assert.equal(categoryOrder.at(-1), "data");
 });
 
 test("length/weight/volume: exact reference vectors", () => {
@@ -53,6 +54,12 @@ test("length/weight/volume: exact reference vectors", () => {
     [1, "m3", "l", "volume", 1000],
     [1000, "ml", "l", "volume", 1],
     [1, "tbsp", "tsp", "volume", 3.0000081],
+    [1, "kib", "b", "data", 1024],
+    [1, "mib", "kib", "data", 1024],
+    [1, "kb", "b", "data", 1000],
+    [1, "gib", "mib", "data", 1024],
+    [1, "tib", "b", "data", 1099511627776],
+    [1, "tb", "b", "data", 1_000_000_000_000],
   ];
   for (const [v, from, to, cat, expected] of table) {
     close(convertValue(v, from, to, cat as never), expected, 1e-6);

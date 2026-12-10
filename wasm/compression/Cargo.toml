@@ -13,6 +13,8 @@ crc32fast = "1.5"
 # `disable-timer` keeps std::time::Instant out of the encoder; it panics on wasm32-unknown-unknown.
 brotli = { version = "9", default-features = false, features = ["std", "disable-timer"] }
 zstd = { version = "0.13", default-features = false }
+# Default features use the pure-Rust libbz2 backend, so wasm32 does not need a C toolchain.
+bzip2 = "0.6"
 
 [features]
 default = []

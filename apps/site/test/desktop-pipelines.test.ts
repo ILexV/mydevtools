@@ -121,7 +121,7 @@ test("files are routed to matching tools first, then to any-file tools", () => {
   assert.equal(mixedPair.includes("text-diff-viewer"), false);
   const zip = toolsForFiles([{ name: "a.zip", type: "application/zip" }], slugs);
   assert.equal(zip[0], "archive-explorer");
-  for (const name of ["a.7z", "a.xz", "a.bz2"]) {
+  for (const name of ["a.7z", "a.xz"]) {
     const opened = toolsForFiles([{ name, type: "" }], slugs);
     assert.equal(opened.includes("archive-explorer"), false, name);
     assert.equal(opened[0], "hash-calculator", name);
@@ -139,6 +139,12 @@ test("files are routed to matching tools first, then to any-file tools", () => {
   assert.equal(toolsForFiles([{ name: "doc.docx", type: "" }], slugs).includes("archive-explorer"), false);
   assert.deepEqual(manifestAccept()["application/zip"], [".zip", ".tar", ".gz", ".gzip", ".tgz", ".zst", ".zstd", ".tzst"]);
   assert.deepEqual(manifestAccept()["application/x-brotli"], [".br", ".tbr"]);
+  assert.equal(toolsForFiles([{ name: "data.bin.bz2", type: "" }], slugs)[0], "archive-explorer");
+  assert.equal(toolsForFiles([{ name: "pack.tbz2", type: "application/x-bzip2" }], slugs)[0], "archive-explorer");
+  assert.equal(toolsForFiles([{ name: "pack.tbz", type: "" }], slugs)[0], "archive-explorer");
+  assert.equal(toolsForFiles([{ name: "pack.tb2", type: "" }], slugs)[0], "archive-explorer");
+  assert.equal(toolsForFiles([{ name: "data.bin.bz2", type: "application/x-bzip2" }], slugs).includes("compression-benchmark"), false);
+  assert.deepEqual(manifestAccept()["application/x-bzip2"], [".bz2", ".tbz2", ".tbz", ".tb2"]);
   const csv = toolsForFiles([{ name: "export.csv", type: "text/csv" }], slugs);
   assert.equal(csv[0], "csv-explorer");
   assert.equal(toolsForFiles([{ name: "notes.yaml", type: "" }], slugs)[0], "yaml-beautifier-validator");

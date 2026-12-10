@@ -3,6 +3,17 @@ import assert from "node:assert/strict";
 import {
   generateUuid,
   generateBatch,
+  generateIds,
+  generateUlid,
+  generateNanoid,
+  encodeUlid,
+  ulidTimestamp,
+  clampNanoLength,
+  NANO_ALPHABET,
+  NANO_LENGTH_DEFAULT,
+  NANO_LENGTH_MIN,
+  NANO_LENGTH_MAX,
+  ULID_ALPHABET,
   randomUuidBytes,
   UUID_RE,
   v7Timestamp,
@@ -99,6 +110,47 @@ test("v4 randomness sanity: every hex digit appears in random positions", () => 
   for (let i = 0; i < 2000; i++) for (const ch of strip(generateUuid("v4", "plain", "lower")).slice(0, 12)) counts.set(ch, (counts.get(ch) ?? 0) + 1);
   assert.equal(counts.size, 16);
   for (const n of counts.values()) assert.ok(n > 1000 && n < 2000, String(n)); // expected 1500
+});
+
+test("ULID: 26 Crockford characters, timestamp, and monotonic within one millisecond", () => {
+  assert.equal(encodeUlid(384n, (1n << 80n) - 1n), `00000000C0${"Z".repeat(16)}`);
+  const now = Date.now() + 60_000_000;
+  const first = generateUlid("upper", now);
+  const second = generateUlid("upper", now);
+  assert.match(first, /^[0-9A-HJKMNP-TV-Z]{26}$/);
+  assert.equal(first.length, 26);
+  assert.equal(ulidTimestamp(first), now);
+  assert.ok(first < second, `${first} < ${second}`);
+  const lower = generateUlid("lower", now + 10_000);
+  assert.equal(lower, lower.toLowerCase());
+  assert.equal(ulidTimestamp(lower), now + 10_000);
+  assert.equal(ulidTimestamp("not-a-ulid"), null);
+  assert.ok(!ULID_ALPHABET.includes("I") && !ULID_ALPHABET.includes("L") && !ULID_ALPHABET.includes("O") && !ULID_ALPHABET.includes("U"));
+});
+
+test("NanoID: default 21, alphabet of 64, length clamped to 1..64", () => {
+  assert.equal(NANO_ALPHABET.length, 64);
+  assert.equal(NANO_LENGTH_DEFAULT, 21);
+  assert.equal(clampNanoLength(Number.NaN), 21);
+  assert.equal(clampNanoLength(0), NANO_LENGTH_MIN);
+  assert.equal(clampNanoLength(100), NANO_LENGTH_MAX);
+  const id = generateNanoid();
+  assert.equal(id.length, 21);
+  assert.match(id, /^[A-Za-z0-9_-]{21}$/);
+  assert.equal(generateNanoid(8).length, 8);
+  assert.equal(generateNanoid(1).length, 1);
+  assert.equal(generateNanoid(10_000).length, 64);
+});
+
+test("generateIds keeps UUID batches and switches kind", () => {
+  const uuids = generateIds({ kind: "uuid", version: "v4", format: "hyphenated", casing: "lower", count: 3 });
+  assert.equal(uuids.length, 3);
+  for (const id of uuids) assert.match(id, UUID_RE);
+  const ulids = generateIds({ kind: "ulid", casing: "upper", count: 2 });
+  assert.match(ulids[0] ?? "", /^[0-9A-HJKMNP-TV-Z]{26}$/);
+  const nanos = generateIds({ kind: "nanoid", count: 2, nanoLength: 12 });
+  assert.equal(nanos[0]?.length, 12);
+  assert.equal(generateIds({ kind: "uuid", count: 0 }).length, 1);
 });
 
 test("v7Timestamp rejects non-v7 / malformed", () => {

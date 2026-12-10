@@ -12,8 +12,11 @@
  * localStorage under `mydevtools_regex_saved` (legacy key + entry shape) —
  * only on explicit "Save pattern" (the sample text is stored with it).
  * Match positions from WASM are UTF-16 offsets (see wasm/regex_tool).
+ * A structure sentence and token diagram update with the pattern itself,
+ * outside the 150ms match debounce, and never replace the engine result.
  */
 import { regexTest } from "@/scripts/wasm/regex-client";
+import { diagramBoxes, explainPattern, formatExplain, type ExplainTexts } from "@/tools/regex-explain";
 import { announce, bindEmptyState, bindLoadExample, syncEmptyState, withPreparing } from "@/scripts/tool-ui";
 import { createAutomaticToolUse } from "@/scripts/analytics/automatic-use";
 import {
@@ -54,6 +57,9 @@ interface Strings {
   captureLimit: string;
   /** "Matches found: {count}" — polite announcement once typing settles. */
   announceMatches: string;
+  /** Shown when the pattern uses look-around, backreferences, verbose mode or atomic groups. */
+  explainUnsupported: string;
+  explain: ExplainTexts;
 }
 
 /** WASM `test_regex` result JSON (wasm/regex_tool/src/lib.rs); every group 1..n per match. */
@@ -158,6 +164,46 @@ function init(): void {
   const dialog: HTMLDialogElement = dialogEl;
   const saveName: HTMLInputElement = saveNameEl;
   const flags: HTMLInputElement[] = flagEls;
+
+  const explainRegion = root.querySelector<HTMLElement>("[data-rx-explain]");
+  const explainDiagram = root.querySelector<HTMLElement>("[data-rx-diagram]");
+  const explainText = root.querySelector<HTMLElement>("[data-rx-explain-text]");
+
+  /** Sentence plus token boxes for the Rust-regex subset. Syntax errors stay quiet. */
+  function renderExplain(): void {
+    if (!explainRegion || !explainDiagram || !explainText) return;
+    const source = pattern.value;
+    if (!source) {
+      explainRegion.hidden = true;
+      explainDiagram.replaceChildren();
+      explainText.textContent = "";
+      return;
+    }
+    const parsed = explainPattern(source);
+    if (!parsed.ok) {
+      explainDiagram.replaceChildren();
+      if (parsed.reason === "unsupported") {
+        explainRegion.hidden = false;
+        explainText.textContent = strings.explainUnsupported;
+      } else {
+        explainRegion.hidden = true;
+        explainText.textContent = "";
+      }
+      return;
+    }
+    explainRegion.hidden = false;
+    const boxes = diagramBoxes(parsed.tree);
+    explainDiagram.replaceChildren();
+    if (boxes) {
+      for (const box of boxes) {
+        const span = document.createElement("span");
+        span.className = box.op ? "rx-box rx-box-op" : "rx-box";
+        span.textContent = box.text;
+        explainDiagram.append(span);
+      }
+    }
+    explainText.textContent = formatExplain(parsed.tree, strings.explain);
+  }
 
   const syncText = textHost ? bindEmptyState(textHost, text) : () => {};
   /** Matches panel shows its empty state until there is a pattern to test. */
@@ -442,6 +488,7 @@ function init(): void {
     debounceTimer = 0;
     telemetry.discard();
     pattern.value = data.pattern;
+    renderExplain();
     text.value = data.sample || "";
     syncText();
     if (data.flags && Array.isArray(data.flags)) {
@@ -453,6 +500,7 @@ function init(): void {
   // ── Events ──
 
   pattern.addEventListener("input", (event) => {
+    renderExplain();
     if (!event.isTrusted) return scheduleTest();
     telemetry.changed();
     scheduleTest(true);

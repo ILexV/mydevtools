@@ -1,6 +1,7 @@
 //! Streaming compression for the archive explorer and the compression benchmark.
 //!
 //! `Encoder` compresses pushed chunks with gzip, raw deflate, zlib, Brotli or Zstandard.
+//! `Decoder` also inflates bzip2 (decode only — not a benchmark codec and not a create format).
 //! `Decoder` is pull-based: input is written, and every `read(max)` returns at most `max`
 //! output bytes, so a compression bomb can never inflate more than one window into memory.
 //! Errors are strings prefixed with a code: `invalid:`, `corrupt:`, `truncated:`, `checksum:`.
@@ -9,6 +10,8 @@ use std::io::Write;
 
 use brotli::enc::StandardAlloc;
 use brotli::{BrotliDecompressStream, BrotliResult, BrotliState};
+use bzip2::Decompress as BzDecompress;
+use bzip2::Status as BzStatus;
 use flate2::{Compression, Decompress, FlushDecompress, Status};
 use wasm_bindgen::prelude::*;
 use zstd::stream::raw::{InBuffer, Operation, OutBuffer};
@@ -240,6 +243,9 @@ enum Dec {
     Gzip(Box<Gzip>),
     Brotli(Box<BrotliState<StandardAlloc, StandardAlloc, StandardAlloc>>),
     Zstd { decoder: Box<zstd::stream::raw::Decoder<'static>>, frame_end: bool },
+    /// `done` is the bzip2 stream end. `finished` waits for `end()` so a later
+    /// non-zero byte can still be reported as trailing garbage.
+    Bzip2 { decoder: Box<BzDecompress>, done: bool },
 }
 
 /// Pull-based decompressor with bounded output per `read`. Write input, then call `read`
@@ -325,6 +331,8 @@ impl Decoder {
                     .map_err(|e| fail("invalid", e))?;
                 Dec::Zstd { decoder: Box::new(decoder), frame_end: true }
             }
+            // small=false keeps the normal ~4 MiB Huffman tables. Output is still capped per read.
+            "bzip2" => Dec::Bzip2 { decoder: Box::new(BzDecompress::new(false)), done: false },
             _ => return Err(fail("invalid", format!("unknown codec {codec}"))),
         };
         Ok(Decoder { dec, input: Vec::new(), pos: 0, ended: false, finished: false, crc: crc32fast::Hasher::new() })
@@ -482,6 +490,36 @@ impl Decoder {
                 *frame_end = hint == 0;
                 Ok(consumed > 0 || produced > 0)
             }
+            Dec::Bzip2 { decoder, done } => {
+                if *done {
+                    let rest = &self.input[self.pos..];
+                    if rest.iter().any(|&byte| byte != 0) {
+                        return Err(fail("corrupt", "unexpected data after the bzip2 stream"));
+                    }
+                    self.pos = self.input.len();
+                    if self.ended {
+                        self.finished = true;
+                        return Ok(true);
+                    }
+                    // Trailing zeros are padding. Wait for end() or a later non-zero byte.
+                    return Ok(false);
+                }
+                let before_in = decoder.total_in();
+                let before_out = decoder.total_out();
+                let status = decoder
+                    .decompress(&self.input[self.pos..], &mut out[*filled..])
+                    .map_err(|e| fail("corrupt", e))?;
+                let consumed = (decoder.total_in() - before_in) as usize;
+                let produced = (decoder.total_out() - before_out) as usize;
+                self.pos += consumed;
+                *filled += produced;
+                if status == BzStatus::StreamEnd {
+                    *done = true;
+                    // Do not mark finished yet: the worker may still write the rest of the file.
+                    return Ok(true);
+                }
+                Ok(consumed > 0 || produced > 0)
+            }
         }
     }
 }
@@ -560,6 +598,24 @@ mod tests {
                 assert_eq!(decompress(codec, &packed, 1, 7).unwrap(), data[..].to_vec(), "{codec} {level} byte by byte");
             }
         }
+    }
+
+    /// bzip2 is decode-only. A non-zero byte after the stream is corrupt; zero padding is ignored.
+    #[test]
+    fn bzip2_round_trip_rejects_trailing_garbage() {
+        let payload = b"hello bzip2 \xE2\x9C\x93";
+        let mut encoder = bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::fast());
+        encoder.write_all(payload).unwrap();
+        let compressed = encoder.finish().unwrap();
+        assert_eq!(decompress("bzip2", &compressed, 3, 8).unwrap(), payload);
+        assert!(decompress("bzip2", &compressed[..compressed.len() - 1], 64, 64).is_err());
+        let mut junk = compressed.clone();
+        junk.push(1);
+        let trailing = decompress("bzip2", &junk, 64, 64).unwrap_err();
+        assert!(trailing.contains("unexpected data"), "{trailing}");
+        let mut padded = compressed.clone();
+        padded.extend_from_slice(&[0, 0, 0]);
+        assert_eq!(decompress("bzip2", &padded, 64, 64).unwrap(), payload);
     }
 
     /// Compress a file that ends on a 1 MiB worker chunk, or one byte off it.

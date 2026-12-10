@@ -4,7 +4,8 @@
  * Each byte ceiling is 1.5× the release `_bg.wasm` measured on 2026-11-29,
  * rounded up to 64 KiB. Measured bytes that day: password 66690, ipcalc 82442,
  * text_tools 130577, encoding 208290, structured_data 216580, hash 218312,
- * pdf 829059, regex_tool 1362618, image_tools 1678342, compression 1795367,
+ * pdf 829059, regex_tool 1362618, image_tools 1678342, compression 1833095
+ * (remeasured 2026-12-10 after bzip2 decode; 1.5× still rounds to 2752512),
  * cryptography 2423379, qrcode 2556964. Hash matched the 2026-10-17 loopback
  * Content-Length of 218312. The time ceiling is wall-clock for the empty
  * SHA-256 operation in the processing-core harness on loopback, about ten

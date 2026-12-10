@@ -79,6 +79,41 @@ const stringsJson = JSON.stringify({
   groupsSummary: t(lang, ns, "GroupsSummary"),
   captureLimit: t(lang, ns, "CaptureLimitNotice"),
   announceMatches: t(lang, ns, "AnnounceMatches"),
+  explainUnsupported: t(lang, ns, "ExplainUnsupported"),
+  explain: {
+    literal: t(lang, ns, "Explain_literal"),
+    any: t(lang, ns, "Explain_any"),
+    digit: t(lang, ns, "Explain_digit"),
+    nonDigit: t(lang, ns, "Explain_nonDigit"),
+    word: t(lang, ns, "Explain_word"),
+    nonWord: t(lang, ns, "Explain_nonWord"),
+    space: t(lang, ns, "Explain_space"),
+    nonSpace: t(lang, ns, "Explain_nonSpace"),
+    class: t(lang, ns, "Explain_class"),
+    classNot: t(lang, ns, "Explain_classNot"),
+    start: t(lang, ns, "Explain_start"),
+    end: t(lang, ns, "Explain_end"),
+    absStart: t(lang, ns, "Explain_absStart"),
+    absEnd: t(lang, ns, "Explain_absEnd"),
+    boundary: t(lang, ns, "Explain_boundary"),
+    nonBoundary: t(lang, ns, "Explain_nonBoundary"),
+    property: t(lang, ns, "Explain_property"),
+    nonProperty: t(lang, ns, "Explain_nonProperty"),
+    empty: t(lang, ns, "Explain_empty"),
+    group: t(lang, ns, "Explain_group"),
+    named: t(lang, ns, "Explain_named"),
+    flagOn: t(lang, ns, "Explain_flagOn"),
+    flagOff: t(lang, ns, "Explain_flagOff"),
+    then: t(lang, ns, "Explain_then"),
+    or: t(lang, ns, "Explain_or"),
+    quantOptional: t(lang, ns, "Explain_quantOptional"),
+    quantMany: t(lang, ns, "Explain_quantMany"),
+    quantSome: t(lang, ns, "Explain_quantSome"),
+    quantExact: t(lang, ns, "Explain_quantExact"),
+    quantMin: t(lang, ns, "Explain_quantMin"),
+    quantRange: t(lang, ns, "Explain_quantRange"),
+    lazy: t(lang, ns, "Explain_lazy"),
+  },
 });
 ---
 
@@ -135,6 +170,12 @@ const stringsJson = JSON.stringify({
           ))}
         </div>
       </fieldset>
+
+      <div class="rx-explain" data-rx-explain hidden>
+        <p class="ds-label">{t(lang, ns, "ExplainTitle")}</p>
+        <div class="rx-diagram" data-rx-diagram role="img" aria-label={t(lang, ns, "ExplainDiagram")}></div>
+        <p class="rx-explain-text" data-rx-explain-text></p>
+      </div>
 
       <div class="ds-field-group">
         <label class="ds-label" for="rx-text-input">{textLabel}</label>
@@ -473,4 +514,16 @@ const stringsJson = JSON.stringify({
 
   .rx-dialog { max-width: 26rem; width: calc(100% - 2rem); color: var(--mdt-text); }
   .rx-dialog-title { margin: 0; font-size: 1rem; font-weight: 700; }
+
+  /* Structure row under the flags. Boxes are source tokens, not translated labels.
+     The client creates the boxes, so the rules must be :global or scoped CSS misses them. */
+  .rx-explain { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+  .rx-diagram { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+  .rx-diagram :global(.rx-box) {
+    font-family: var(--mdt-font-mono); font-size: var(--mdt-fs-label);
+    color: var(--mdt-text); border: 1px solid currentColor; border-radius: var(--mdt-radius-xs);
+    padding: 0.1rem 0.4rem; overflow-wrap: anywhere;
+  }
+  .rx-diagram :global(.rx-box-op) { border-color: transparent; color: var(--mdt-text-muted); padding-inline: 0.15rem; }
+  .rx-explain-text { margin: 0; color: var(--mdt-text-muted); overflow-wrap: anywhere; }
 </style>

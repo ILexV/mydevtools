@@ -86,7 +86,7 @@ export const FILE_ROUTES: readonly FileRoute[] = [
   // .gzip, .zstd and .tzst are names detectArchive and innerStreamName already open,
   // the same containers as .gz, .zst and a zstd tar. application/zip stays first:
   // manifestAccept keys the PWA file handler by mimeTypes[0]. .z, .taz, Office and
-  // Java packages, 7z, xz and bz2 stay off this route.
+  // Java packages, 7z and xz stay off this route. bzip2 has its own route below.
   {
     extensions: [".zip", ".tar", ".gz", ".gzip", ".tgz", ".zst", ".zstd", ".tzst"],
     mimeTypes: ["application/zip", "application/x-tar", "application/gzip", "application/zstd"],
@@ -95,6 +95,9 @@ export const FILE_ROUTES: readonly FileRoute[] = [
   // Brotli has no magic number; the archive explorer trusts the name. .tbr is the
   // short tar+brotli name, the same container as .br. application/x-brotli stays first.
   { extensions: [".br", ".tbr"], mimeTypes: ["application/x-brotli"], slugs: ["archive-explorer", "compression-benchmark"] },
+  // bzip2 is decode-only: archive explorer, not the compression benchmark.
+  // .tbz2, .tbz and .tb2 are short names for a bzip2 tar. application/x-bzip2 stays first.
+  { extensions: [".bz2", ".tbz2", ".tbz", ".tb2"], mimeTypes: ["application/x-bzip2"], slugs: ["archive-explorer"] },
   // .crt/.cer/.der are certificates. .csr is a PKCS#10 request with its own MIME: putting it on
   // pkix-cert would label the PWA file handler wrong. .pem stays on OpenSSH unless its first armor
   // line is a certificate or a request. A .csr is not sniffed.

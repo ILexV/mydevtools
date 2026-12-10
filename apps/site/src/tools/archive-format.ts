@@ -191,7 +191,8 @@ export class ArchiveError extends Error {
 }
 
 export type ReadRange = (offset: number, length: number) => Promise<Uint8Array>;
-export type StreamCodec = "gzip" | "zstd" | "brotli";
+/** Single-member streams the archive explorer can decode. bzip2 is decode-only. */
+export type StreamCodec = "gzip" | "zstd" | "brotli" | "bzip2";
 export type EntryKind = "file" | "dir" | "symlink" | "hardlink" | "other";
 /** Why an entry name is not extracted as is: unsafe names are skipped, renamed ones are adjusted. */
 export type PathIssue = "absolute" | "traversal" | "control" | "too-long" | "empty" | "renamed";
@@ -248,7 +249,9 @@ export function detectArchive(head: Uint8Array, name: string): ArchiveDetection 
   if (startsWith(head, [0x1f, 0x8b])) return { kind: "stream", codec: "gzip" };
   if (startsWith(head, [0x28, 0xb5, 0x2f, 0xfd])) return { kind: "stream", codec: "zstd" };
   if (head.length >= 512 && isTarHeader(head.subarray(0, 512))) return { kind: "tar" };
-  if (startsWith(head, [0x42, 0x5a, 0x68])) return { kind: "unsupported", format: "bzip2" };
+  // "BZh" is the bzip2 magic. Trust the bytes, not the extension. ZIP method 12
+  // (also called BZIP2) is a different container and stays unsupported.
+  if (startsWith(head, [0x42, 0x5a, 0x68])) return { kind: "stream", codec: "bzip2" };
   if (startsWith(head, [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00])) return { kind: "unsupported", format: "xz" };
   if (startsWith(head, [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c])) return { kind: "unsupported", format: "7z" };
   if (startsWith(head, [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07])) return { kind: "unsupported", format: "RAR" };
@@ -261,9 +264,10 @@ export function detectArchive(head: Uint8Array, name: string): ArchiveDetection 
 
 /** Name of the file inside a single compressed stream: `x.tar.gz` → `x.tar`, `x.tgz` → `x.tar`. */
 export function innerStreamName(name: string, codec: StreamCodec): string {
-  const short = { gzip: /\.t(gz|az)$/iu, zstd: /\.tzst$/iu, brotli: /\.tbr$/iu }[codec];
+  // Short names are a compressed tar: .tbz/.tbz2/.tb2 mirror .tgz/.tzst/.tbr.
+  const short = { gzip: /\.t(gz|az)$/iu, zstd: /\.tzst$/iu, brotli: /\.tbr$/iu, bzip2: /\.tbz2?$|\.tb2$/iu }[codec];
   if (short.test(name)) return name.replace(short, ".tar");
-  const long = { gzip: /\.(gz|gzip|z)$/iu, zstd: /\.(zst|zstd)$/iu, brotli: /\.br$/iu }[codec];
+  const long = { gzip: /\.(gz|gzip|z)$/iu, zstd: /\.(zst|zstd)$/iu, brotli: /\.br$/iu, bzip2: /\.bz2$/iu }[codec];
   const stripped = name.replace(long, "");
   return stripped && stripped !== name ? stripped : `${name}.out`;
 }

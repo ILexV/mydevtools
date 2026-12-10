@@ -157,7 +157,7 @@ test("archive detection: magic numbers, TAR checksum and extensions", () => {
   assert.deepEqual(detectArchive(new Uint8Array([0x1f, 0x8b, 8, 0]), "x"), { kind: "stream", codec: "gzip" });
   assert.deepEqual(detectArchive(new Uint8Array([0x28, 0xb5, 0x2f, 0xfd]), "x"), { kind: "stream", codec: "zstd" });
   assert.deepEqual(detectArchive(block, "x"), { kind: "tar" });
-  assert.deepEqual(detectArchive(encoder.encode("BZh91AY"), "x.bz2"), { kind: "unsupported", format: "bzip2" });
+  assert.deepEqual(detectArchive(encoder.encode("BZh91AY"), "x.bz2"), { kind: "stream", codec: "bzip2" });
   assert.deepEqual(detectArchive(encoder.encode("Rar!\u001a\u0007\u0000"), "x.rar"), { kind: "unsupported", format: "RAR" });
   assert.deepEqual(detectArchive(encoder.encode("brotli??"), "page.js.br"), { kind: "stream", codec: "brotli" });
   assert.deepEqual(detectArchive(encoder.encode("MZ stub"), "setup.exe"), { kind: "zip" });
@@ -166,6 +166,11 @@ test("archive detection: magic numbers, TAR checksum and extensions", () => {
   assert.equal(innerStreamName("data.json.gz", "gzip"), "data.json");
   assert.equal(innerStreamName("dump.sql.zst", "zstd"), "dump.sql");
   assert.equal(innerStreamName("app.js.br", "brotli"), "app.js");
+  assert.equal(innerStreamName("logs.tbz2", "bzip2"), "logs.tar");
+  assert.equal(innerStreamName("logs.tbz", "bzip2"), "logs.tar");
+  assert.equal(innerStreamName("logs.tb2", "bzip2"), "logs.tar");
+  assert.equal(innerStreamName("notes.txt.bz2", "bzip2"), "notes.txt");
+  assert.equal(innerStreamName("a.tar.bz2", "bzip2"), "a.tar");
   assert.equal(innerStreamName("weird", "gzip"), "weird.out");
 });
 

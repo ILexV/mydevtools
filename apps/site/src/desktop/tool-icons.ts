@@ -36,6 +36,7 @@ export const TOOL_ICONS: Record<string, string> = {
   "data-format-converter": `<path d="M3 5h10M10 2l3 3-3 3M17 15H7M10 12l-3 3 3 3"/><path d="M4 9.5h12" stroke-opacity=".45"/>`,
   "xml-beautifier": `<path d="M6.5 6 3 10l3.5 4M13.5 6 17 10l-3.5 4M11.4 4.5 8.6 15.5"/>`,
   "yaml-beautifier-validator": `<path d="M3.5 5h1.5M7.5 5h9M6 10h1.5M10 10h6.5M6 15h1.5M10 15h6.5"/>`,
+  "msgpack-cbor": `${label("MP", 12.2, 8)}<path d="M4 16h12"/>`,
   "cron-generator": `<circle cx="8.5" cy="9" r="5.5"/><path d="M8.5 6v3l2.1 1.4M15.5 13v4.5M13.25 15.25h4.5"/>`,
   "cron-parser": `<circle cx="7.5" cy="7.8" r="4.6"/><path d="M7.5 5.6v2.2l1.6 1M14 5.5h3M14 8.5h3M3.5 15.5h13.5"/>`,
 

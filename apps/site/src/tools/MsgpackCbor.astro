@@ -1,0 +1,78 @@
+---
+/**
+ * MessagePack and CBOR on one page. Encode JSON to bytes and decode bytes
+ * back to JSON, including integers past 2^53. A dropped file only fills hex.
+ * Parsing stays in the browser. Nothing is stored.
+ */
+import { t } from "@/i18n/messages";
+import type { LocaleCode } from "@/registry/locales";
+import CopyButton from "@/components/tool/CopyButton.astro";
+import Field from "@/components/tool/Field.astro";
+import FileDrop from "@/components/tool/FileDrop.astro";
+import OutputPanel from "@/components/tool/OutputPanel.astro";
+import StatusMessage from "@/components/tool/StatusMessage.astro";
+import ToolPanel from "@/components/tool/ToolPanel.astro";
+
+interface Props {
+  lang: LocaleCode;
+}
+const { lang } = Astro.props as Props;
+const ns = "tools/msgpack-cbor";
+const s = {
+  copied: t(lang, "common", "Common_Copied"),
+  copyFailed: t(lang, "common", "Common_CopyFailed"),
+  empty: t(lang, ns, "Error_Empty"),
+  tooLong: t(lang, ns, "Error_TooLong"),
+  invalid: t(lang, ns, "Error_Invalid"),
+  depth: t(lang, ns, "Error_Depth"),
+  range: t(lang, ns, "Error_Range"),
+  readError: t(lang, ns, "Error_Read"),
+};
+const stringsJson = JSON.stringify(s);
+---
+
+<div class="ds-stack" data-msgpack-tool>
+  <div class="ds-workbench">
+    <ToolPanel title={t(lang, ns, "InputTitle")}>
+      <div class="seg" role="group" aria-label={t(lang, ns, "ModeLabel")}>
+        <button type="button" aria-pressed="true" data-msgpack-mode="msgpack">{t(lang, ns, "ModeMsgpack")}</button>
+        <button type="button" aria-pressed="false" data-msgpack-mode="cbor">{t(lang, ns, "ModeCbor")}</button>
+      </div>
+      <FileDrop
+        compact
+        title={t(lang, ns, "DropTitle")}
+        buttonLabel={t(lang, ns, "DropButton")}
+        changeLabel={t(lang, ns, "DropChange")}
+        sub={t(lang, ns, "DropHint")}
+        data-msgpack-drop
+        inputProps={{ "data-msgpack-file": true }}
+      />
+      <Field label={t(lang, ns, "InputLabel")} for="msgpack-input" hint={t(lang, ns, "InputHint")}>
+        <textarea id="msgpack-input" class="ds-field-textarea mono" data-msgpack-input rows="12" spellcheck="false"></textarea>
+      </Field>
+      <div class="ds-action-row">
+        <button type="button" class="ds-btn ds-btn-primary" data-msgpack-decode-hex>{t(lang, ns, "DecodeHex")}</button>
+        <button type="button" class="ds-btn" data-msgpack-decode-base64>{t(lang, ns, "DecodeBase64")}</button>
+        <button type="button" class="ds-btn" data-msgpack-encode>{t(lang, ns, "Encode")}</button>
+      </div>
+      <StatusMessage kind="error" data-msgpack-error />
+    </ToolPanel>
+    <div class="ds-stack">
+      <OutputPanel panel label={t(lang, ns, "OutputLabel")} emptyHint={t(lang, ns, "OutputEmpty")} data-msgpack-panel>
+        <Fragment slot="actions">
+          <CopyButton ghost label={t(lang, ns, "Copy")} copiedLabel={s.copied} failedLabel={s.copyFailed} data-msgpack-copy />
+        </Fragment>
+        <textarea id="msgpack-output" class="ds-field-textarea mono ds-when-filled" data-msgpack-output rows="10" readonly></textarea>
+      </OutputPanel>
+      <OutputPanel panel label={t(lang, ns, "Base64Label")} data-msgpack-base64-panel hidden>
+        <Fragment slot="actions">
+          <CopyButton ghost label={t(lang, ns, "Copy")} copiedLabel={s.copied} failedLabel={s.copyFailed} data-msgpack-copy-base64 />
+        </Fragment>
+        <textarea id="msgpack-base64" class="ds-field-textarea mono ds-when-filled" data-msgpack-base64 rows="4" readonly></textarea>
+      </OutputPanel>
+    </div>
+  </div>
+</div>
+
+<script is:inline type="application/json" data-msgpack-strings set:html={stringsJson} />
+<script>import "@/tools/msgpack-cbor.client.ts";</script>

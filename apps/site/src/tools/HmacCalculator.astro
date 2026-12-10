@@ -1,12 +1,8 @@
 ---
 /**
- * HMAC Calculator tool. Live HMAC-SHA-256/512 over a text key + message
- * (legacy parity: text key, hex output, live recalc on input/change).
- * Behavior lives in `hmac-calculator.client.ts`, which calls the
- * main-thread `crypto-client` (one-shot WASM ops).
- *
- * Workbench: input panel (key, message, algorithm → Calculate) | HMAC hex
- * output with Copy in its header and an empty state.
+ * HMAC and TOTP. HMAC-SHA-256/512 stays on the cryptography WASM module.
+ * TOTP (RFC 6238) uses Web Crypto so SHA-1 is available. The Base32 secret
+ * stays in the tab; this page does not write localStorage.
  *
  * Locale strings for the tool namespace are embedded as a JSON island.
  */
@@ -43,6 +39,21 @@ const strings = {
   copyFailed: t(lang, "common", "Common_CopyFailed"),
   preparing: t(lang, "common", "Common_Preparing"),
   error: t(lang, "common", "Common_Error"),
+  modeLabel: t(lang, ns, "ModeLabel"),
+  modeHmac: t(lang, ns, "ModeHmac"),
+  modeTotp: t(lang, ns, "ModeTotp"),
+  totpSecretLabel: t(lang, ns, "TotpSecretLabel"),
+  totpSecretPlaceholder: t(lang, ns, "TotpSecretPlaceholder"),
+  totpHint: t(lang, ns, "TotpHint"),
+  totpAlgorithmLabel: t(lang, ns, "TotpAlgorithmLabel"),
+  totpDigitsLabel: t(lang, ns, "TotpDigitsLabel"),
+  totpPeriodLabel: t(lang, ns, "TotpPeriodLabel"),
+  totpCodeLabel: t(lang, ns, "TotpCodeLabel"),
+  totpRemaining: t(lang, ns, "TotpRemaining"),
+  totpCopy: t(lang, ns, "TotpCopy"),
+  totpEmpty: t(lang, ns, "TotpEmpty"),
+  totpInvalid: t(lang, ns, "TotpInvalid"),
+  totpOutputEmpty: t(lang, ns, "TotpOutputEmpty"),
 };
 const stringsJson = JSON.stringify(strings);
 ---
@@ -52,59 +63,114 @@ const stringsJson = JSON.stringify(strings);
     <Fragment slot="actions">
       <button type="button" class="ds-btn ds-btn-small ds-btn-ghost" data-hmac-clear>{strings.clear}</button>
     </Fragment>
-    <Field label={strings.keyLabel} for="hmac-key">
-      <textarea
-        id="hmac-key"
-        class="ds-field-textarea mono hmac-key"
-        data-hmac-key
-        placeholder={strings.keyPlaceholder}
-        spellcheck="false"
-        autocomplete="off"
-        rows="2"></textarea>
-    </Field>
-    <Field label={strings.messageLabel} for="hmac-message">
-      <div class="ds-editor is-empty" data-hmac-message-host>
+    <div class="seg" role="group" aria-label={strings.modeLabel}>
+      <button type="button" aria-pressed="true" data-hmac-mode="hmac">{strings.modeHmac}</button>
+      <button type="button" aria-pressed="false" data-hmac-mode="totp">{strings.modeTotp}</button>
+    </div>
+    <div data-hmac-panel>
+      <Field label={strings.keyLabel} for="hmac-key">
         <textarea
-          id="hmac-message"
-          class="ds-field-textarea mono hmac-message"
-          data-hmac-message
-          aria-describedby="hmac-message-empty"
+          id="hmac-key"
+          class="ds-field-textarea mono hmac-key"
+          data-hmac-key
+          placeholder={strings.keyPlaceholder}
           spellcheck="false"
-          rows="7"></textarea>
-        <EmptyState
-          hint={strings.emptyHint}
-          hintId="hmac-message-empty"
-          exampleLabel={strings.loadExample}
-          buttonProps={{ "data-hmac-example": true }}
-        />
-      </div>
-    </Field>
-    <div class="ds-settings ds-settings-flat">
-      <Field label={strings.algorithmLabel} for="hmac-algorithm">
-        <select id="hmac-algorithm" class="ds-field-select" data-hmac-algorithm>
-          <option value="sha256" selected>SHA-256</option>
-          <option value="sha512">SHA-512</option>
-        </select>
+          autocomplete="off"
+          rows="2"></textarea>
       </Field>
+      <Field label={strings.messageLabel} for="hmac-message">
+        <div class="ds-editor is-empty" data-hmac-message-host>
+          <textarea
+            id="hmac-message"
+            class="ds-field-textarea mono hmac-message"
+            data-hmac-message
+            aria-describedby="hmac-message-empty"
+            spellcheck="false"
+            rows="7"></textarea>
+          <EmptyState
+            hint={strings.emptyHint}
+            hintId="hmac-message-empty"
+            exampleLabel={strings.loadExample}
+            buttonProps={{ "data-hmac-example": true }}
+          />
+        </div>
+      </Field>
+      <div class="ds-settings ds-settings-flat">
+        <Field label={strings.algorithmLabel} for="hmac-algorithm">
+          <select id="hmac-algorithm" class="ds-field-select" data-hmac-algorithm>
+            <option value="sha256" selected>SHA-256</option>
+            <option value="sha512">SHA-512</option>
+          </select>
+        </Field>
+      </div>
+      <div class="ds-action-row">
+        <button type="button" class="ds-btn ds-btn-primary" data-hmac-calculate>{strings.calculate}</button>
+      </div>
+      <StatusMessage kind="error" data-hmac-error />
     </div>
-    <div class="ds-action-row">
-      <button type="button" class="ds-btn ds-btn-primary" data-hmac-calculate>{strings.calculate}</button>
+    <div data-totp-panel hidden>
+      <Field label={strings.totpSecretLabel} for="totp-secret" hint={strings.totpHint}>
+        <textarea
+          id="totp-secret"
+          class="ds-field-textarea mono hmac-key"
+          data-totp-secret
+          placeholder={strings.totpSecretPlaceholder}
+          spellcheck="false"
+          autocomplete="off"
+          rows="2"></textarea>
+      </Field>
+      <div class="ds-settings ds-settings-flat">
+        <Field label={strings.totpAlgorithmLabel} for="totp-algorithm">
+          <select id="totp-algorithm" class="ds-field-select" data-totp-algorithm>
+            <option value="SHA-1" selected>SHA-1</option>
+            <option value="SHA-256">SHA-256</option>
+            <option value="SHA-512">SHA-512</option>
+          </select>
+        </Field>
+        <Field label={strings.totpDigitsLabel} for="totp-digits">
+          <select id="totp-digits" class="ds-field-select" data-totp-digits>
+            <option value="6" selected>6</option>
+            <option value="8">8</option>
+          </select>
+        </Field>
+        <Field label={strings.totpPeriodLabel} for="totp-period">
+          <select id="totp-period" class="ds-field-select" data-totp-period>
+            <option value="30" selected>30</option>
+            <option value="60">60</option>
+          </select>
+        </Field>
+      </div>
+      <StatusMessage kind="error" data-totp-error />
     </div>
-    <StatusMessage kind="error" data-hmac-error />
   </ToolPanel>
 
-  <OutputPanel panel label={strings.outputLabel} for="hmac-output" emptyHint={strings.outputEmpty} data-hmac-output-panel>
-    <Fragment slot="actions">
-      <CopyButton ghost label={strings.copy} copiedLabel={strings.copied} data-hmac-copy hidden />
-    </Fragment>
-    <textarea
-      id="hmac-output"
-      class="ds-field-textarea mono hmac-output ds-when-filled"
-      data-hmac-output
-      readonly
-      spellcheck="false"
-      rows="3"></textarea>
-  </OutputPanel>
+  <div class="ds-stack">
+    <OutputPanel panel label={strings.outputLabel} for="hmac-output" emptyHint={strings.outputEmpty} data-hmac-output-panel>
+      <Fragment slot="actions">
+        <CopyButton ghost label={strings.copy} copiedLabel={strings.copied} data-hmac-copy hidden />
+      </Fragment>
+      <textarea
+        id="hmac-output"
+        class="ds-field-textarea mono hmac-output ds-when-filled"
+        data-hmac-output
+        readonly
+        spellcheck="false"
+        rows="3"></textarea>
+    </OutputPanel>
+    <OutputPanel panel label={strings.totpCodeLabel} for="totp-code" emptyHint={strings.totpOutputEmpty} data-totp-output-panel hidden>
+      <Fragment slot="actions">
+        <CopyButton ghost label={strings.totpCopy} copiedLabel={strings.copied} data-totp-copy hidden />
+      </Fragment>
+      <textarea
+        id="totp-code"
+        class="ds-field-textarea mono totp-code ds-when-filled"
+        data-totp-code
+        readonly
+        spellcheck="false"
+        rows="2"></textarea>
+      <p class="ds-hint mono" data-totp-remaining aria-live="off"></p>
+    </OutputPanel>
+  </div>
 </div>
 
 <script is:inline type="application/json" data-hmac-strings set:html={stringsJson} />
@@ -113,14 +179,18 @@ const stringsJson = JSON.stringify(strings);
 </script>
 
 <style>
-  /* Layout-only: shared visuals come from styles/tool-ui.css (ds-*). */
   .hmac-key {
     min-height: 3.5rem;
   }
   .ds-editor > .hmac-message {
     min-height: 11rem;
   }
-  .hmac-output {
+  .hmac-output,
+  .totp-code {
     min-height: 5.5rem;
+  }
+  .totp-code {
+    font-size: 1.6rem;
+    letter-spacing: 0.14em;
   }
 </style>

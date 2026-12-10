@@ -67,6 +67,24 @@ export async function hmacCompute(
   });
 }
 
+/** Argon2id v1.3. The tag is always 32 bytes. Salt shorter than 8 bytes is rejected. */
+export async function argon2id(
+  password: Uint8Array,
+  salt: Uint8Array,
+  memKib: number,
+  iterations: number,
+  parallelism: number,
+): Promise<Uint8Array> {
+  await ensureReady();
+  return wrap(() => crypto.kdf_argon2id(password, salt, memKib, iterations, parallelism));
+}
+
+/** First 32 bytes of PBKDF2-HMAC-SHA512. A longer tag is checked with Web Crypto instead. */
+export async function pbkdf2Sha512(password: Uint8Array, salt: Uint8Array, iterations: number): Promise<Uint8Array> {
+  await ensureReady();
+  return wrap(() => crypto.kdf_pbkdf2_sha512(password, salt, iterations));
+}
+
 /** Decoded JWT as pretty JSON { header, payload, signature, ... } (WASM-defined shape). */
 export async function jwtDecode(token: string): Promise<string> {
   await ensureReady();

@@ -77,5 +77,7 @@
   "Seo_DetailedDescription": "DuckDB와 Web Worker는 MyDevTools에서 제공되며 첫 가져오기 때만 로드됩니다. SharedArrayBuffer, 교차 출처 격리, 서버, 외부 CDN이 필요 없습니다. 외부 접근, 확장 설치, URL 리더, 데이터베이스 변경 SQL은 비활성화됩니다.\n\n편집기는 SELECT와 WITH, 필터, 그룹, 집계, 정렬, JOIN을 지원합니다. 미리보기는 명시적으로 100,000행으로 제한되고 가상 테이블은 한 번에 최대 500행만 요청합니다. 정수와 소수는 JavaScript Number로 변환하지 않습니다.\n\nCSV, JSON, JSONL은 백프레셔를 적용해 청크로 내보냅니다. Parquet은 단일 버퍼로 생성됩니다. 대체 다운로드와 Parquet은 512 MiB로 제한됩니다.",
   "Seo_Examples": "**SELECT:** `orders.csv`를 `orders`로 가져와 `SELECT * FROM \"orders\" LIMIT 100`을 실행합니다.\n\n**WHERE:** 상태로 로컬 필터링합니다.\n\n**GROUP BY:** 국가별로 그룹화해 금액을 합산합니다.\n\n**JOIN:** `customers.parquet`을 추가해 공통 키로 결합합니다.",
   "Seo_HowToSteps": "### 1단계: 파일 가져오기\n형식, 테이블 이름, CSV 옵션을 선택합니다. 이름에 글자도 숫자도 없는 파일은 테이블 `data`가 되고, 편집기는 `SELECT * FROM \"data\"`를 엽니다.\n\n### 2단계: 로컬 SQL 작성\nSELECT, WHERE, GROUP BY, JOIN 예제를 편집하고 Ctrl/Cmd + Enter를 누릅니다.\n\n### 3단계: 결과 탐색\n가상 테이블은 작은 페이지만 전송하고 렌더링합니다.\n\n### 4단계: 내보내기 또는 재시작\nquery-result.csv, query-result.json, query-result.jsonl, query-result.parquet으로 내보냅니다. 취소나 재시작은 worker와 데이터를 해제합니다.",
-  "Seo_Tips": "- 테이블과 열 이름을 큰따옴표로 인용하세요.\n- 큰 파일에는 LIMIT와 선택적인 WHERE를 사용하세요.\n- CSV 형식 추론은 앞자리 0이 있는 식별자를 숫자로 바꿀 수 있습니다. 텍스트 보존은 데이터 형식 변환기를 사용하세요.\n- BIGINT와 DECIMAL은 Number를 거쳐 반올림되지 않습니다.\n- 취소 후에는 파일을 다시 가져와야 합니다.\n- CSV/JSON/JSONL은 스트리밍 가능하며 Parquet은 최대 512 MiB를 버퍼링합니다."
+  "Seo_Tips": "- 테이블과 열 이름을 큰따옴표로 인용하세요.\n- 큰 파일에는 LIMIT와 선택적인 WHERE를 사용하세요.\n- CSV 형식 추론은 앞자리 0이 있는 식별자를 숫자로 바꿀 수 있습니다. 텍스트 보존은 데이터 형식 변환기를 사용하세요.\n- BIGINT와 DECIMAL은 Number를 거쳐 반올림되지 않습니다.\n- 취소 후에는 파일을 다시 가져와야 합니다.\n- CSV/JSON/JSONL은 스트리밍 가능하며 Parquet은 최대 512 MiB를 버퍼링합니다.",
+  "FormatButton": "서식",
+  "FormatInvalid": "SQL을 서식화하지 못했습니다. 따옴표나 주석이 닫히지 않았습니다."
 }

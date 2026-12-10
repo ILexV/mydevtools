@@ -1,13 +1,9 @@
 /**
- * HMAC Calculator client controller. Drives the `HmacCalculator.astro`
- * shell, calling the main-thread `crypto-client` (one-shot WASM ops).
- * Live recalculation on input/change: text key, hex output, SHA-256/SHA-512.
- * A key is required; an empty message is a valid HMAC input (RFC 2104) and
- * is computed (legacy showed nothing). Copy appears only with output.
- *
- * Loads only on the HMAC tool page (the component imports this script), so
- * the WASM module is fetched only there. SSR-safe: no-ops when the shell is
- * absent.
+ * HMAC and TOTP on one page. HMAC still uses the cryptography WASM module
+ * and reports an operation only for an explicit Calculate click. TOTP
+ * (RFC 6238) is Web Crypto: the Base32 secret, digits, period and algorithm
+ * stay in the DOM. The countdown is not an analytics event. Copying a code
+ * is the explicit TOTP action.
  */
 import { hmacCompute, type HmacAlgorithm } from "@/scripts/wasm/crypto-client";
 import { startToolOperation } from "@/scripts/analytics/instrumentation";
@@ -20,8 +16,8 @@ import {
   syncEmptyState,
   withPreparing,
 } from "@/scripts/tool-ui";
+import { decodeBase32, totpAt, totpRemaining, type TotpHash } from "@/tools/totp";
 
-/** Synthetic "Load example" pair: a throwaway demo key and a webhook-like JSON body. */
 const EXAMPLE_KEY = "demo-secret-key-not-for-production";
 const EXAMPLE_MESSAGE = '{"event":"order.created","id":1042,"amount":"19.99"}';
 
@@ -30,8 +26,11 @@ interface Strings {
   copied: string;
   copyFailed: string;
   error: string;
-  /** `Common_Preparing` — first-run WASM load feedback. */
   preparing?: string;
+  totpRemaining: string;
+  totpEmpty: string;
+  totpInvalid: string;
+  totpCopy: string;
 }
 
 function readStrings(): Strings | null {
@@ -62,11 +61,33 @@ function init() {
   const outputPanel = root.querySelector<HTMLElement>("[data-hmac-output-panel]");
   const messageHost = root.querySelector<HTMLElement>("[data-hmac-message-host]");
   const exampleBtn = root.querySelector<HTMLButtonElement>("[data-hmac-example]");
+  const hmacPanel = root.querySelector<HTMLElement>("[data-hmac-panel]");
+  const totpPanel = root.querySelector<HTMLElement>("[data-totp-panel]");
+  const totpOutput = root.querySelector<HTMLElement>("[data-totp-output-panel]");
+  const secret = root.querySelector<HTMLTextAreaElement>("[data-totp-secret]");
+  const totpAlgorithm = root.querySelector<HTMLSelectElement>("[data-totp-algorithm]");
+  const digits = root.querySelector<HTMLSelectElement>("[data-totp-digits]");
+  const period = root.querySelector<HTMLSelectElement>("[data-totp-period]");
+  const code = root.querySelector<HTMLTextAreaElement>("[data-totp-code]");
+  const remaining = root.querySelector<HTMLElement>("[data-totp-remaining]");
+  const totpCopy = root.querySelector<HTMLButtonElement>("[data-totp-copy]");
+  const totpError = root.querySelector<HTMLElement>("[data-totp-error]");
+  const modeButtons = [...root.querySelectorAll<HTMLButtonElement>("[data-hmac-mode]")];
 
-  if (!key || !message || !output) return;
+  if (!key || !message || !output || !secret || !code || !hmacPanel || !totpPanel || !totpOutput) return;
   const keyArea: HTMLTextAreaElement = key;
   const messageArea: HTMLTextAreaElement = message;
   const outputArea: HTMLTextAreaElement = output;
+  const secretArea: HTMLTextAreaElement = secret;
+  const codeArea: HTMLTextAreaElement = code;
+  const hmacFields: HTMLElement = hmacPanel;
+  const totpFields: HTMLElement = totpPanel;
+  const totpOutputPanel: HTMLElement = totpOutput;
+
+  let mode: "hmac" | "totp" = "hmac";
+  let runId = 0;
+  let totpRun = 0;
+  let timer = 0;
 
   function showError(msg: string) {
     if (errorBox) {
@@ -79,10 +100,29 @@ function init() {
     if (errorBox) errorBox.hidden = true;
   }
 
-  /** Copy shows only with a result; the output panel's empty state otherwise. */
+  function showTotpError(msg: string) {
+    if (totpError) {
+      totpError.textContent = msg;
+      totpError.hidden = false;
+    }
+  }
+
+  function clearTotpError() {
+    if (totpError) totpError.hidden = true;
+  }
+
   function setCopyVisible(visible: boolean) {
     if (copyBtn) copyBtn.hidden = !visible;
     if (outputPanel) syncEmptyState(outputPanel, !visible);
+  }
+
+  /** The code panel can be empty while Copy stays available. Copy is the explicit TOTP action, including an invalid secret. */
+  function setTotpCopy(hasCode: boolean) {
+    syncEmptyState(totpOutputPanel, !hasCode);
+    if (!totpCopy) return;
+    totpCopy.hidden = false;
+    totpCopy.disabled = false;
+    delete totpCopy.dataset.dsEmptyDisabled;
   }
 
   const syncMessage = messageHost ? bindEmptyState(messageHost, messageArea) : () => {};
@@ -93,16 +133,11 @@ function init() {
     });
   }
 
-  // Live recalc fires per keystroke; only the newest run may write output.
-  let runId = 0;
-
-  /** Returns true when a fresh result was written (for the explicit Calculate reveal). */
   async function calculate(explicit = false): Promise<boolean> {
+    if (mode !== "hmac") return false;
     const run = ++runId;
     const keyVal = keyArea.value;
     const msgVal = messageArea.value;
-
-    // No key yet → nothing to show. The message may be empty: HMAC(key, "") is valid.
     if (!keyVal) {
       clearError();
       outputArea.value = "";
@@ -110,7 +145,6 @@ function init() {
       return false;
     }
     const operation = explicit ? startToolOperation("hmac-calculator") : null;
-
     try {
       const alg = (algorithm?.value ?? "sha256") as HmacAlgorithm;
       const hex = await withPreparing("cryptography", hmacCompute(alg, keyVal, msgVal, "text", "hex"), {
@@ -133,14 +167,93 @@ function init() {
     }
   }
 
+  function stopTotp() {
+    if (timer) window.clearInterval(timer);
+    timer = 0;
+  }
+
+  async function refreshTotp(): Promise<boolean> {
+    const run = ++totpRun;
+    if (!secretArea.value.trim()) {
+      codeArea.value = "";
+      if (remaining) remaining.textContent = "";
+      setTotpCopy(false);
+      clearTotpError();
+      return false;
+    }
+    try {
+      const keyBytes = decodeBase32(secretArea.value);
+      const now = Math.floor(Date.now() / 1000);
+      const step = Number(period?.value ?? 30);
+      const size = Number(digits?.value ?? 6);
+      const hash = (totpAlgorithm?.value ?? "SHA-1") as TotpHash;
+      const next = await totpAt(keyBytes, now, step, size, hash);
+      if (run !== totpRun || mode !== "totp") return false;
+      codeArea.value = next;
+      if (remaining) remaining.textContent = strings.totpRemaining.replace("{seconds}", String(totpRemaining(now, step)));
+      clearTotpError();
+      setTotpCopy(true);
+      return true;
+    } catch {
+      if (run !== totpRun) return false;
+      codeArea.value = "";
+      if (remaining) remaining.textContent = "";
+      setTotpCopy(false);
+      return false;
+    }
+  }
+
+  function syncTotp() {
+    const active = mode === "totp" && secretArea.value.trim().length > 0;
+    if (!active) stopTotp();
+    void refreshTotp();
+    if (active && !timer) timer = window.setInterval(() => void refreshTotp(), 1000);
+  }
+
+  function setMode(next: "hmac" | "totp") {
+    mode = next;
+    for (const button of modeButtons) {
+      button.setAttribute("aria-pressed", button.dataset.hmacMode === next ? "true" : "false");
+    }
+    hmacFields.hidden = next !== "hmac";
+    totpFields.hidden = next !== "totp";
+    if (outputPanel) outputPanel.hidden = next !== "hmac";
+    totpOutputPanel.hidden = next !== "totp";
+    if (next === "hmac") {
+      stopTotp();
+      void calculate();
+    } else syncTotp();
+  }
+
   keyArea.addEventListener("input", () => void calculate());
   messageArea.addEventListener("input", () => void calculate());
   algorithm?.addEventListener("change", () => void calculate());
   calculateBtn?.addEventListener("click", async () => {
     if (await calculate(true)) revealOutput(outputPanel);
   });
+  secretArea.addEventListener("input", syncTotp);
+  totpAlgorithm?.addEventListener("change", syncTotp);
+  digits?.addEventListener("change", syncTotp);
+  period?.addEventListener("change", syncTotp);
+  for (const button of modeButtons) {
+    button.addEventListener("click", () => {
+      const next = button.dataset.hmacMode === "totp" ? "totp" : "hmac";
+      setMode(next);
+    });
+  }
 
   clearBtn?.addEventListener("click", () => {
+    if (mode === "totp") {
+      totpRun++;
+      secretArea.value = "";
+      codeArea.value = "";
+      if (remaining) remaining.textContent = "";
+      setTotpCopy(false);
+      clearTotpError();
+      stopTotp();
+      secretArea.focus();
+      return;
+    }
     runId++;
     keyArea.value = "";
     messageArea.value = "";
@@ -155,6 +268,27 @@ function init() {
     if (!copyBtn || !outputArea.value) return;
     void copyWithFeedback(copyBtn, outputArea.value, strings.copied, undefined, { failedLabel: strings.copyFailed });
   });
+
+  totpCopy?.addEventListener("click", () => {
+    if (!totpCopy) return;
+    if (!secretArea.value.trim()) {
+      showTotpError(strings.totpEmpty);
+      return;
+    }
+    if (!codeArea.value) {
+      const operation = startToolOperation("hmac-calculator");
+      operation.fail("invalid_input");
+      showTotpError(strings.totpInvalid);
+      return;
+    }
+    const operation = startToolOperation("hmac-calculator");
+    operation.complete();
+    void copyWithFeedback(totpCopy, codeArea.value, strings.copied, undefined, { failedLabel: strings.copyFailed });
+  });
+
+  const stop = () => stopTotp();
+  window.addEventListener("pagehide", stop, { once: true });
+  document.addEventListener("astro:before-swap", stop, { once: true });
 }
 
 if (document.readyState === "loading") {

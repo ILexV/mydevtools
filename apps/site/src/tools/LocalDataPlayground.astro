@@ -19,7 +19,7 @@ const clientKeys = [
   "EditorLabel", "StatusReady", "StatusLoadingEngine", "StatusImporting", "StatusImported", "StatusRunning",
   "StatusComplete", "StatusCanceled", "StatusRestarted", "StatusExporting", "StatusExported", "ProgressPattern",
   "TableSummary", "ResultSummary", "ResultTruncated", "TableEmpty", "TableLoading", "RowLabel", "NoTables", "RemoveTable",
-  "ErrorFile", "ErrorFormat", "ErrorTableName", "ErrorImport", "ErrorJson", "ErrorSql", "ErrorRestricted", "ErrorMemory",
+  "ErrorFile", "ErrorFormat", "ErrorTableName", "ErrorImport", "ErrorJson", "ErrorSql", "FormatInvalid", "ErrorRestricted", "ErrorMemory",
   "ErrorExport", "ErrorCanceled", "ErrorGeneric", "ExampleSelect", "ExampleWhere", "ExampleGroup", "ExampleJoin",
 ] as const;
 const strings = Object.fromEntries(clientKeys.map((key) => [key, t(lang, ns, key)]));
@@ -112,6 +112,7 @@ const stringsJson = JSON.stringify({
     <div class="mdt-cm ldp-editor" data-local-data-editor></div>
     <p class="ds-hint" id="ldp-editor-hint">{t(lang, ns, "EditorHint")}</p>
     <div class="ds-action-row">
+      <button type="button" class="ds-btn" data-local-data-sql-format>{t(lang, ns, "FormatButton")}</button>
       <button type="button" class="ds-btn ds-btn-primary" disabled data-local-data-run><Icon name="zap" size={16} />{t(lang, ns, "RunButton")}</button>
       <span class="ds-action-row-aside">{t(lang, ns, "RunHint")}</span>
     </div>

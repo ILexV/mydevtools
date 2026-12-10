@@ -98,6 +98,7 @@ const TOOL_CATALOG = [
   { slug: "yaml-beautifier-validator", monogram: "Y:", category: "structured-data", wasm: "structured_data", capabilities: { codeEditor: true, copy: true } },
   { slug: "toml-formatter", monogram: "T:", category: "structured-data", wasm: null, capabilities: { file: "optional", copy: true } },
   { slug: "jsonpath-query", monogram: "$.", category: "structured-data", wasm: null, capabilities: { file: "optional", copy: true } },
+  { slug: "msgpack-cbor", monogram: "MP", category: "structured-data", wasm: null, capabilities: { file: "optional", copy: true } },
   { slug: "cron-generator", monogram: "*/5", category: "structured-data", wasm: null, capabilities: { copy: true } },
   { slug: "cron-parser", monogram: "cron", category: "structured-data", wasm: null, capabilities: { copy: true } },
 

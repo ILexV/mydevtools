@@ -6,6 +6,8 @@ import { loadEditorKit, type MdtEditor } from "@/scripts/codemirror-loader";
 import { clearResultOpenWith, offerSavedFile } from "@/scripts/result-open-with";
 import { saveStreamedFile, StreamSaveError } from "@/scripts/stream-save";
 import { DATA_PARQUET_EXPORT_FALLBACK_BYTES, DATA_TEXT_EXPORT_FALLBACK_BYTES } from "@/tools/data-limits";
+import { LocalToolError } from "@/tools/local-tool-error";
+import { formatSql } from "@/tools/sql-format";
 import { bindDropzone, setDropzoneHasFile, syncEmptyState } from "@/scripts/tool-ui";
 import {
   createLocalDataEngine,
@@ -48,6 +50,7 @@ interface Strings {
   ErrorImport: string;
   ErrorJson: string;
   ErrorSql: string;
+  FormatInvalid: string;
   ErrorRestricted: string;
   ErrorMemory: string;
   JobProgress: string;
@@ -437,6 +440,18 @@ function init(): void {
   formatSelect.addEventListener("change", syncCsvOptions);
   importButton.addEventListener("click", () => { void importFile(); });
   runButton.addEventListener("click", () => { void runQuery(); });
+  // Format only rewrites the editor. It does not run the query and does not emit analytics.
+  root.querySelector<HTMLButtonElement>("[data-local-data-sql-format]")?.addEventListener("click", () => {
+    const current = editor?.getValue() ?? "";
+    if (!current.trim()) return;
+    try {
+      const formatted = formatSql(current);
+      if (formatted !== current) editor?.setValue(formatted);
+      clearError();
+    } catch (caught) {
+      if (caught instanceof LocalToolError) showError(strings.FormatInvalid);
+    }
+  });
   exportButton?.addEventListener("click", () => { void exportQuery(); });
   exportFormat?.addEventListener("change", syncExportOptions);
   restartButton?.addEventListener("click", () => { void restart(); });

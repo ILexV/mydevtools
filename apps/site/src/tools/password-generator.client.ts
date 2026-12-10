@@ -5,10 +5,16 @@
  * (newest first) with per-item copy. Legacy parity. Shows the entropy /
  * strength meter of each generated password; an explicit Generate click
  * scrolls the result into view on phones (revealOutput).
+ * Check verifies one password against a PHC string (Argon2id or PBKDF2).
+ * The password stays in the field until navigation and is not saved,
+ * added to history, or sent as analytics text. Match and mismatch both complete.
  */
 import { startToolOperation } from "@/scripts/analytics/instrumentation";
+import { argon2id, pbkdf2Sha512 } from "@/scripts/wasm/crypto-client";
 import { generatePassword } from "@/scripts/wasm/password-client";
-import { copyWithFeedback, prepareCopyButton, revealOutput, syncEmptyState, withPreparing } from "@/scripts/tool-ui";
+import { copyWithFeedback, prepareCopyButton, revealOutput, startPreparing, syncEmptyState, withPreparing } from "@/scripts/tool-ui";
+import { LocalToolError } from "@/tools/local-tool-error";
+import { inspectPhc, matchPhc, passwordBytes } from "@/tools/phc";
 import { formatPlural } from "@/lib/format";
 import {
   alphabetSize,
@@ -32,6 +38,18 @@ interface Strings {
   entropyBits: string;
   /** weak, fair, strong, very strong */
   strengthLevels: string[];
+  phcMatch: string;
+  phcMismatch: string;
+  phcEmpty: string;
+  phcSyntax: string;
+  phcTooLong: string;
+  phcPasswordTooLong: string;
+  phcCost: string;
+  phcArgon2Length: string;
+  phcUnsupported: string;
+  phcSalt: string;
+  phcVersion: string;
+  phcError: string;
   [key: string]: unknown;
 }
 
@@ -74,6 +92,16 @@ function init() {
   const entropyEl = root.querySelector<HTMLElement>("[data-pw-entropy]");
   const resultPanel = root.querySelector<HTMLElement>("[data-pw-result-panel]");
   const actionRow = generateBtn?.closest<HTMLElement>(".ds-action-row");
+  const modeButtons = [...root.querySelectorAll<HTMLButtonElement>("[data-pw-mode]")];
+  const generateFields = root.querySelector<HTMLElement>("[data-pw-generate-fields]");
+  const checkPanel = root.querySelector<HTMLElement>("[data-pw-check]");
+  const phcInput = root.querySelector<HTMLTextAreaElement>("[data-pw-phc]");
+  const phcPassword = root.querySelector<HTMLInputElement>("[data-pw-phc-password]");
+  const verifyButton = root.querySelector<HTMLButtonElement>("[data-pw-verify]");
+  const checkActions = root.querySelector<HTMLElement>("[data-pw-check-actions]");
+  const matchBox = root.querySelector<HTMLElement>("[data-pw-match]");
+  const mismatchBox = root.querySelector<HTMLElement>("[data-pw-mismatch]");
+  const checkError = root.querySelector<HTMLElement>("[data-pw-check-error]");
   const lang = document.documentElement.lang || "en";
 
   if (
@@ -89,7 +117,16 @@ function init() {
     !copyBtn ||
     !historyList ||
     !historyEmpty ||
-    !clearHistoryBtn
+    !clearHistoryBtn ||
+    modeButtons.length === 0 ||
+    !generateFields ||
+    !checkPanel ||
+    !phcInput ||
+    !phcPassword ||
+    !verifyButton ||
+    !matchBox ||
+    !mismatchBox ||
+    !checkError
   ) {
     return;
   }
@@ -270,6 +307,109 @@ function init() {
     historyListEl.replaceChildren();
     syncHistory();
     generateBtn.focus();
+  });
+
+  let checkBusy = false;
+
+  function hideCheckStatus() {
+    matchBox!.hidden = true;
+    mismatchBox!.hidden = true;
+    checkError!.hidden = true;
+  }
+
+  function showCheckError(message: string) {
+    matchBox!.hidden = true;
+    mismatchBox!.hidden = true;
+    checkError!.textContent = message;
+    checkError!.hidden = false;
+  }
+
+  /** Unsupported algorithms are never reported as a wrong password. */
+  function phcFailure(caught: unknown): { reason: "invalid_input" | "unsupported_format" | "processing_error"; text: string } {
+    if (!(caught instanceof LocalToolError)) return { reason: "processing_error", text: strings.phcError };
+    const text = {
+      "too-long": strings.phcTooLong,
+      "password-too-long": strings.phcPasswordTooLong,
+      cost: strings.phcCost,
+      "argon2-length": strings.phcArgon2Length,
+      unsupported: strings.phcUnsupported,
+      salt: strings.phcSalt,
+      version: strings.phcVersion,
+      syntax: strings.phcSyntax,
+    }[caught.code] ?? strings.phcError;
+    const unsupported = caught.code === "unsupported" || caught.code === "argon2-length";
+    return { reason: unsupported ? "unsupported_format" : "invalid_input", text };
+  }
+
+  function setMode(next: "generate" | "check") {
+    for (const button of modeButtons) {
+      button.setAttribute("aria-pressed", button.dataset.pwMode === next ? "true" : "false");
+    }
+    generateFields!.hidden = next !== "generate";
+    checkPanel!.hidden = next !== "check";
+  }
+
+  async function verify() {
+    if (checkBusy) return;
+    hideCheckStatus();
+    const phcText = phcInput!.value;
+    const password = phcPassword!.value;
+    if (!phcText.trim() || password.length === 0) {
+      showCheckError(strings.phcEmpty);
+      return;
+    }
+    let record;
+    try {
+      record = inspectPhc(phcText);
+      passwordBytes(password);
+    } catch (caught) {
+      const failure = phcFailure(caught);
+      startToolOperation("password-generator").fail(failure.reason);
+      showCheckError(failure.text);
+      return;
+    }
+    checkBusy = true;
+    verifyButton!.disabled = true;
+    const operation = startToolOperation("password-generator");
+    const stopPreparing = startPreparing("cryptography", {
+      host: checkActions ?? checkPanel,
+      label: strings.preparing,
+      delay: 0,
+      everyTime: true,
+    });
+    try {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const matched = await matchPhc(record, password, { argon2id, pbkdf2Sha51232: pbkdf2Sha512 });
+      hideCheckStatus();
+      if (matched) {
+        matchBox!.textContent = strings.phcMatch;
+        matchBox!.hidden = false;
+      } else {
+        mismatchBox!.textContent = strings.phcMismatch;
+        mismatchBox!.hidden = false;
+      }
+      operation.complete();
+    } catch (caught) {
+      const failure = phcFailure(caught);
+      operation.fail(failure.reason);
+      showCheckError(failure.text);
+    } finally {
+      stopPreparing();
+      checkBusy = false;
+      verifyButton!.disabled = false;
+    }
+  }
+
+  for (const button of modeButtons) {
+    button.addEventListener("click", () => setMode(button.dataset.pwMode === "check" ? "check" : "generate"));
+  }
+  verifyButton.addEventListener("click", () => { void verify(); });
+  phcPassword.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void verify();
+    }
   });
 
   loadSettings();

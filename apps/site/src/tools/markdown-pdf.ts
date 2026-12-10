@@ -92,12 +92,26 @@ export function numberCodeLines(highlightedHtml: string): string {
  * Stop a serialized fragment from closing the print document early
  * (`</style>`, `<script>`). Highlighted code is already escaped, so this only
  * catches a raw tag that should not have been in the body.
+ * A Mermaid SVG keeps its own `<style>`: the diagram colors live there, and
+ * the print document's style tag is already closed before the body.
  */
 export function neutralizeMarkupClosers(html: string): string {
+  const parts = html.split(/(<svg\b[^>]*>[\s\S]*?<\/svg>)/gi);
+  return parts.map((part) => (part.slice(0, 4).toLowerCase() === "<svg" ? neutralizeSvg(part) : neutralizeOutsideSvg(part))).join("");
+}
+
+function neutralizeOutsideSvg(html: string): string {
   return html
     .replace(/<!--/g, "&lt;!--")
     .replace(/<(script|style)\b/gi, "&lt;$1")
     .replace(/<\/(script|style|title|head|body|html)\b/gi, "&lt;/$1");
+}
+
+function neutralizeSvg(svg: string): string {
+  return svg
+    .replace(/<!--/g, "&lt;!--")
+    .replace(/<script\b/gi, "&lt;script")
+    .replace(/<\/(script|title|head|body|html)\b/gi, "&lt;/$1");
 }
 
 /**
@@ -141,6 +155,8 @@ export const MARKDOWN_PDF_CONTENT_CSS = `
 }
 .md-pdf hr { border: none; border-top: 1px solid #d0d7de; margin: 1.2em 0; }
 .md-pdf img { max-width: 100%; height: auto; break-inside: avoid; }
+.md-pdf .md-mermaid { margin: 0.8em 0; overflow: visible; break-inside: avoid; page-break-inside: avoid; }
+.md-pdf .md-mermaid svg { max-width: 100%; height: auto; }
 .md-pdf .md-img-omit:not(:empty) {
   font-style: italic;
   color: #57606a;

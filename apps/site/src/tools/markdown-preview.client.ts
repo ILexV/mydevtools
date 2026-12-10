@@ -13,10 +13,10 @@
  * Copy HTML / Download export the sanitized HTML with the original levels.
  * ```mermaid fences are drawn after sanitizing (the sanitizer drops svg) by a
  * vendored Mermaid 11.12.2 script loaded only when a fence is present.
- * Export keeps the code block. The PDF tool does not draw diagrams.
+ * Export keeps the code block. The PDF tool draws the same fences on the sheet.
  */
 import { demoteHeadings, sanitizeHtml } from "@/tools/markdown-sanitize";
-import { mermaidSvgHasActiveContent, scrubMermaidSvg } from "@/tools/mermaid-svg";
+import { drawMermaidFences } from "@/tools/mermaid-draw";
 import { readOpenText } from "@/scripts/read-open-text";
 import { forgetZoneFiles } from "@/scripts/page-files";
 import { bindDropzone, bindEmptyState, bindLoadExample, copyWithFeedback, setFieldValue, syncEmptyState } from "@/scripts/tool-ui";
@@ -27,15 +27,9 @@ interface MarkedGlobal {
   parse(src: string, options?: Record<string, unknown>): string;
 }
 
-interface MermaidApi {
-  initialize(config: Record<string, unknown>): void;
-  render(id: string, text: string): Promise<{ svg: string }>;
-}
-
 declare global {
   interface Window {
     marked?: MarkedGlobal;
-    mermaid?: MermaidApi;
   }
 }
 
@@ -92,51 +86,6 @@ function ensureMarked(): Promise<void> {
     });
   }
   return markedLoading;
-}
-
-let mermaidLoading: Promise<void> | null = null;
-
-/**
- * Vendored Mermaid 11.12.2 (`public/lib/mermaid.min.js`). Loaded only after a
- * `language-mermaid` fence exists, so the service worker does not precache it.
- */
-function ensureMermaid(): Promise<void> {
-  if (window.mermaid) return Promise.resolve();
-  if (!mermaidLoading) {
-    mermaidLoading = new Promise<void>((resolve, reject) => {
-      const src = `${BASE}/lib/mermaid.min.js`;
-      const existing = document.querySelector<HTMLScriptElement>(`script[src="${src}"]`);
-      const finish = () => {
-        if (window.mermaid) resolve();
-        else reject(new Error(`Failed to load ${src}`));
-      };
-      if (existing) {
-        if (existing.dataset.loaded === "true") {
-          finish();
-          return;
-        }
-        existing.addEventListener("load", finish, { once: true });
-        existing.addEventListener("error", () => reject(new Error(`Failed to load ${src}`)), { once: true });
-        return;
-      }
-      const script = document.createElement("script");
-      script.src = src;
-      script.async = false;
-      script.addEventListener("load", () => {
-        script.dataset.loaded = "true";
-        finish();
-      }, { once: true });
-      script.addEventListener("error", () => {
-        script.remove();
-        reject(new Error(`Failed to load ${src}`));
-      }, { once: true });
-      document.body.appendChild(script);
-    }).catch((err: unknown) => {
-      mermaidLoading = null;
-      throw err;
-    });
-  }
-  return mermaidLoading;
 }
 
 function readStrings(): Strings | null {
@@ -220,49 +169,17 @@ function init(): void {
    */
   async function paintMermaid(generation: number): Promise<void> {
     if (generation !== mermaidGeneration) return;
-    const codes = [...output.querySelectorAll<HTMLElement>("code.language-mermaid")];
-    if (codes.length === 0) return;
-    let api: MermaidApi;
-    try {
-      await ensureMermaid();
-      if (!window.mermaid) throw new Error("mermaid");
-      api = window.mermaid;
-    } catch {
-      if (generation !== mermaidGeneration) return;
-      for (const code of codes) {
-        const host = code.closest("pre") ?? code;
-        showMermaidNote(host, strings.mermaidLoadFailed);
-      }
-      return;
-    }
+    const result = await drawMermaidFences(
+      output,
+      mermaidTheme(),
+      `md-mermaid-${generation}`,
+      () => generation === mermaidGeneration,
+    );
     if (generation !== mermaidGeneration) return;
-    api.initialize({
-      startOnLoad: false,
-      securityLevel: "strict",
-      suppressErrorRendering: true,
-      theme: mermaidTheme(),
-    });
-    for (let index = 0; index < codes.length; index++) {
-      if (generation !== mermaidGeneration) return;
-      const code = codes[index];
-      if (!code) continue;
-      const host = code.closest("pre") ?? code;
-      try {
-        const rendered = await api.render(`md-mermaid-${generation}-${index}`, code.textContent ?? "");
-        if (generation !== mermaidGeneration) return;
-        const clean = scrubMermaidSvg(rendered.svg);
-        if (mermaidSvgHasActiveContent(clean)) throw new Error("svg");
-        const doc = new DOMParser().parseFromString(clean, "image/svg+xml");
-        const svg = doc.documentElement;
-        if (svg.tagName.toLowerCase() !== "svg" || svg.querySelector("parsererror")) throw new Error("svg");
-        const wrap = document.createElement("div");
-        wrap.className = "md-mermaid";
-        wrap.append(document.importNode(svg, true));
-        host.replaceWith(wrap);
-      } catch {
-        if (generation !== mermaidGeneration) return;
-        showMermaidNote(host, strings.mermaidFailed);
-      }
+    const message = result.loadFailed ? strings.mermaidLoadFailed : strings.mermaidFailed;
+    for (const host of result.failed) {
+      if (!host.isConnected) continue;
+      showMermaidNote(host, message);
     }
   }
 

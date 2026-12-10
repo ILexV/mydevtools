@@ -87,6 +87,18 @@ test("print document sets paper, wrapping, and a safe title", () => {
   assert.doesNotMatch(portrait, /margin: 16mm/);
 });
 
+test("a mermaid svg keeps its style and a script outside the svg is neutralized", () => {
+  const doc = markdownPdfDocument(
+    '<div class="md-mermaid"><svg><style>.n{fill:#111}</style><script>nope</script></svg></div><script>alert(1)</script>',
+    { paper: "a4", orientation: "portrait", wrapCode: false, title: "Markdown", lang: "en" },
+  );
+  assert.match(doc, /<svg><style>\.n\{fill:#111\}<\/style>&lt;script>nope&lt;\/script><\/svg>/);
+  assert.match(doc, /&lt;script>alert\(1\)&lt;\/script>/);
+  assert.doesNotMatch(doc, /<script>/i);
+  assert.match(doc, /margin: 6mm 12mm 7mm/);
+  assert.match(doc, /\.md-mermaid svg/);
+});
+
 test("a markdown file opens in markdown-preview", () => {
   const available = new Set(TOOLS.map((tool) => tool.slug));
   const tools = toolsForFiles([{ name: "README.md", type: "" }], available);

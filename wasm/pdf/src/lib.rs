@@ -516,6 +516,84 @@ fn push_line_break(text: &mut String) {
     }
 }
 
+/// How deep `Do` may follow Form XObjects. Same bound as the inheritable
+/// resource walk: a cycle or a malicious chain stops instead of overflowing.
+const FORM_TEXT_DEPTH: u32 = 32;
+
+/// How many Form XObjects one page may inline. Word and InDesign paint headers
+/// through a handful of forms; a tree of forms past this is ignored.
+const FORM_TEXT_PAINTS: u32 = 256;
+
+fn dictionary_owned(doc: &Document, object: &Object) -> Option<lopdf::Dictionary> {
+    match object {
+        Object::Dictionary(dict) => Some(dict.clone()),
+        Object::Reference(id) => doc.get_dictionary(*id).ok().cloned(),
+        _ => None,
+    }
+}
+
+fn is_form_xobject(stream: &lopdf::Stream) -> bool {
+    match stream.dict.get(b"Subtype").and_then(Object::as_name).ok() {
+        Some(b"Form") => true,
+        Some(_) => false,
+        // A missing subtype with a BBox is a form; Width+Height is an image.
+        None => stream.dict.get(b"BBox").is_ok() && stream.dict.get(b"Width").is_err(),
+    }
+}
+
+/// Decoded content of a Form XObject, plus its Resources object when it has one.
+/// Image XObjects return none so their bytes are never read as text.
+fn form_xobject_parts(doc: &Document, id: ObjectId) -> Option<(Vec<u8>, Option<Object>)> {
+    let object = doc.get_object(id).ok()?;
+    let stream = object.as_stream().ok()?;
+    if !is_form_xobject(stream) {
+        return None;
+    }
+    let bytes = stream_content(stream).ok()?;
+    let resources = stream.dict.get(b"Resources").ok().cloned();
+    Some((bytes, resources))
+}
+
+fn xobject_id(doc: &Document, resources: &lopdf::Dictionary, name: &[u8]) -> Option<ObjectId> {
+    let xobjects = dictionary_owned(doc, resources.get(b"XObject").ok()?)?;
+    xobjects.get(name).ok()?.as_reference().ok()
+}
+
+fn stream_bytes_from_id(doc: &Document, id: ObjectId) -> Option<Vec<u8>> {
+    let object = doc.get_object(id).ok()?;
+    stream_content(object.as_stream().ok()?).ok()
+}
+
+/// ToUnicode CMap bytes of a font, or of its first CID descendant.
+fn tounicode_bytes(doc: &Document, font: &lopdf::Dictionary) -> Option<Vec<u8>> {
+    if let Some(bytes) = direct_tounicode_bytes(doc, font) {
+        return Some(bytes);
+    }
+    let desc_id = descendant_font_id(doc, font)?;
+    let desc = doc.get_dictionary(desc_id).ok()?.clone();
+    direct_tounicode_bytes(doc, &desc)
+}
+
+fn direct_tounicode_bytes(doc: &Document, font: &lopdf::Dictionary) -> Option<Vec<u8>> {
+    if let Ok(Object::Stream(stream)) = font.get(b"ToUnicode") {
+        return stream_content(stream).ok();
+    }
+    let id = font.get(b"ToUnicode").and_then(Object::as_reference).ok()?;
+    stream_bytes_from_id(doc, id)
+}
+
+fn descendant_font_id(doc: &Document, font: &lopdf::Dictionary) -> Option<ObjectId> {
+    match font.get(b"DescendantFonts").ok()? {
+        Object::Array(items) => items.first()?.as_reference().ok(),
+        Object::Reference(array_id) => {
+            let array_id = *array_id;
+            let object = doc.get_object(array_id).ok()?;
+            object.as_array().ok()?.first()?.as_reference().ok()
+        }
+        _ => None,
+    }
+}
+
 fn extract_text_impl(doc: Document) -> Result<String, String> {
     console_log!("Starting text extraction from PDF (build: {})", BUILD_ID);
 
@@ -1138,6 +1216,139 @@ fn extract_text_impl(doc: Document) -> Result<String, String> {
         }
     }
 
+    /// Inline text from Form XObjects painted by `Do`. Word, InDesign and
+    /// running headers put the glyphs in a form, not in the page `/Contents`.
+    /// The form's own fonts are registered under a prefixed name so they do
+    /// not replace the page font that happens to share `/F1`. Image XObjects
+    /// are skipped. `q`/`Q` around the form keep its font from leaking, and
+    /// `mdt_break` keeps the form's text on its own lines.
+    fn expand_form_text(
+        doc: &Document,
+        resources: Option<&lopdf::Dictionary>,
+        ops: Vec<lopdf::content::Operation>,
+        depth: u32,
+        stack: &mut Vec<ObjectId>,
+        paints: &mut u32,
+        font_maps: &mut HashMap<String, HashMap<Vec<u8>, String>>,
+        font_encodings: &mut HashMap<String, String>,
+    ) -> Vec<lopdf::content::Operation> {
+        let mut out = Vec::with_capacity(ops.len());
+        for op in ops {
+            if op.operator != "Do" {
+                out.push(op);
+                continue;
+            }
+            let Some(resources) = resources else {
+                continue;
+            };
+            if depth >= FORM_TEXT_DEPTH || *paints >= FORM_TEXT_PAINTS {
+                continue;
+            }
+            let Some(name) = op.operands.first().and_then(|operand| operand.as_name().ok()) else {
+                continue;
+            };
+            let Some(id) = xobject_id(doc, resources, name) else {
+                continue;
+            };
+            if stack.contains(&id) {
+                continue;
+            }
+            let Some((bytes, resources_obj)) = form_xobject_parts(doc, id) else {
+                continue;
+            };
+            let Ok(inner) = Content::decode(&bytes) else {
+                continue;
+            };
+            let own = resources_obj
+                .as_ref()
+                .and_then(|object| dictionary_owned(doc, object));
+            let mut inner_ops = inner.operations;
+            if let Some(own_resources) = own.as_ref() {
+                let renames = register_form_fonts(doc, own_resources, id, font_maps, font_encodings);
+                rename_form_fonts(&mut inner_ops, &renames);
+            }
+            *paints += 1;
+            stack.push(id);
+            let nested_resources = own.as_ref().unwrap_or(resources);
+            let expanded = expand_form_text(
+                doc,
+                Some(nested_resources),
+                inner_ops,
+                depth + 1,
+                stack,
+                paints,
+                font_maps,
+                font_encodings,
+            );
+            stack.pop();
+            out.push(lopdf::content::Operation::new("mdt_break", vec![]));
+            out.push(lopdf::content::Operation::new("q", vec![]));
+            out.extend(expanded);
+            out.push(lopdf::content::Operation::new("Q", vec![]));
+            out.push(lopdf::content::Operation::new("mdt_break", vec![]));
+        }
+        out
+    }
+
+    /// Map each font name in a form's resource dict to a page-unique key and
+    /// load that font's ToUnicode CMap. Encoding is recorded for the same key.
+    fn register_form_fonts(
+        doc: &Document,
+        resources: &lopdf::Dictionary,
+        form_id: ObjectId,
+        font_maps: &mut HashMap<String, HashMap<Vec<u8>, String>>,
+        font_encodings: &mut HashMap<String, String>,
+    ) -> HashMap<Vec<u8>, String> {
+        let mut renames = HashMap::new();
+        let Some(fonts) = resources
+            .get(b"Font")
+            .ok()
+            .and_then(|object| dictionary_owned(doc, object))
+        else {
+            return renames;
+        };
+        for (name, value) in fonts.iter() {
+            let Some(font) = dictionary_owned(doc, value) else {
+                continue;
+            };
+            let key = format!(
+                "xo{}_{}_{}",
+                form_id.0,
+                form_id.1,
+                String::from_utf8_lossy(name)
+            );
+            if let Some(bytes) = tounicode_bytes(doc, &font) {
+                let map = parse_cmap(&bytes);
+                if !map.is_empty() {
+                    font_maps.insert(key.clone(), map);
+                }
+            }
+            if let Ok(enc) = font.get(b"Encoding").and_then(Object::as_name) {
+                font_encodings.insert(key.clone(), String::from_utf8_lossy(enc).into_owned());
+            }
+            renames.insert(name.clone(), key);
+        }
+        renames
+    }
+
+    fn rename_form_fonts(ops: &mut [lopdf::content::Operation], renames: &HashMap<Vec<u8>, String>) {
+        if renames.is_empty() {
+            return;
+        }
+        for op in ops.iter_mut() {
+            if op.operator != "Tf" {
+                continue;
+            }
+            let Some(name) = op.operands.first().and_then(|operand| operand.as_name().ok()) else {
+                continue;
+            };
+            let Some(key) = renames.get(name) else {
+                continue;
+            };
+            op.operands[0] = Object::Name(key.as_bytes().to_vec());
+        }
+    }
+
     for page_number in page_numbers {
         // resolve page id
         let pages = doc.get_pages();
@@ -1453,6 +1664,26 @@ fn extract_text_impl(doc: Document) -> Result<String, String> {
 
                         if !content_bytes.is_empty() {
                             if let Ok(content) = Content::decode(&content_bytes) {
+                                // Form XObjects (`Do`) carry header, footer and
+                                // framed text that is not in the page stream.
+                                let page_resources = doc
+                                    .get_object(page_id)
+                                    .ok()
+                                    .and_then(|object| object.as_dict().ok())
+                                    .and_then(|page_dict| get_resources_dict(&doc, page_dict))
+                                    .map(|resources| resources.into_owned());
+                                let mut form_stack = Vec::new();
+                                let mut form_paints = 0u32;
+                                let expanded = expand_form_text(
+                                    &doc,
+                                    page_resources.as_ref(),
+                                    content.operations,
+                                    0,
+                                    &mut form_stack,
+                                    &mut form_paints,
+                                    &mut font_maps,
+                                    &mut font_encodings,
+                                );
                                 let mut current_font: Option<String> = None;
                                 let mut page_text = String::new();
                                 let mut last_tm_y: Option<f32> = None;
@@ -1736,9 +1967,22 @@ fn extract_text_impl(doc: Document) -> Result<String, String> {
                                     }
                                     best_map
                                 }
-                                let ops = normalize_text_ops(&content.operations);
+                                let ops = normalize_text_ops(&expanded);
+                                // `q`/`Q` save the font so a form's Tf does not
+                                // decode the page text that follows the Do.
+                                let mut text_state: Vec<(Option<String>, Option<f32>)> = Vec::new();
                                 for op in ops.iter() {
                                     match op.operator.as_ref() {
+                                        "q" => {
+                                            text_state.push((current_font.clone(), last_tm_y));
+                                        }
+                                        "Q" => {
+                                            if let Some((font, y)) = text_state.pop() {
+                                                current_font = font;
+                                                last_tm_y = y;
+                                            }
+                                        }
+                                        "mdt_break" => push_line_break(&mut page_text),
                                         "Tf" => {
                                             // set font resource
                                             if !op.operands.is_empty() {
@@ -2788,5 +3032,186 @@ endcmap\nend\nend\n";
     #[test]
     fn extract_text_rejects_non_pdf() {
         assert!(extract_text_bytes(b"\x89PNG\r\n\x1a\n").unwrap_err().starts_with("Failed to load PDF"));
+    }
+
+    fn form_stream(resources: lopdf::Dictionary, ops: Vec<Operation>) -> Stream {
+        Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Form",
+                "BBox" => vec![0.into(), 0.into(), 200.into(), 40.into()],
+                "Resources" => resources,
+            },
+            Content { operations: ops }.encode().unwrap(),
+        )
+    }
+
+    #[test]
+    fn extract_text_reads_form_xobject_without_leaking_its_font() {
+        // The form's ToUnicode maps 'A' to 'Q'. The page font does not.
+        // Text after the Do must stay 'A', so the form font must not leak.
+        let mut doc = Document::with_version("1.4");
+        let pages_id = doc.new_object_id();
+        let page_font = doc.add_object(dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding",
+        });
+        let cmap = b"/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n\
+1 begincodespacerange\n<00> <FF>\nendcodespacerange\n\
+1 beginbfchar\n<41> <0051>\nendbfchar\n\
+endcmap\nend\nend\n";
+        let tu_id = doc.add_object(Stream::new(dictionary! {}, cmap.to_vec()));
+        let form_font = doc.add_object(dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Custom", "ToUnicode" => tu_id,
+        });
+        let form_ops = vec![
+            Operation::new("BT", vec![]),
+            Operation::new("Tf", vec!["F1".into(), 12.into()]),
+            Operation::new("Tj", vec![Object::string_literal("A")]),
+            Operation::new("ET", vec![]),
+        ];
+        let form_id = doc.add_object(form_stream(
+            dictionary! { "Font" => dictionary! { "F1" => form_font } },
+            form_ops,
+        ));
+        let page_ops = vec![
+            Operation::new("BT", vec![]),
+            Operation::new("Tf", vec!["F1".into(), 12.into()]),
+            Operation::new("Tj", vec![Object::string_literal("A")]),
+            Operation::new("ET", vec![]),
+            Operation::new("Do", vec!["Fm".into()]),
+            Operation::new("BT", vec![]),
+            Operation::new("Tj", vec![Object::string_literal("A")]),
+            Operation::new("ET", vec![]),
+        ];
+        let content_id = doc.add_object(Stream::new(dictionary! {}, Content { operations: page_ops }.encode().unwrap()));
+        let page_id = doc.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages_id, "Contents" => content_id,
+        });
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages", "Kids" => vec![page_id.into()], "Count" => 1,
+                "Resources" => dictionary! {
+                    "Font" => dictionary! { "F1" => page_font },
+                    "XObject" => dictionary! { "Fm" => form_id },
+                },
+                "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+            }),
+        );
+        let catalog_id = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", catalog_id);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        let text = extract_text_bytes(&out).unwrap();
+        assert!(text.contains("A\nQ\nA"), "{text:?}");
+    }
+
+    #[test]
+    fn extract_text_reads_a_nested_form_and_ignores_image_xobjects() {
+        let mut doc = Document::with_version("1.4");
+        let pages_id = doc.new_object_id();
+        let font_id = doc.add_object(dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding",
+        });
+        let inner_ops = vec![
+            Operation::new("BT", vec![]),
+            Operation::new("Tf", vec!["F1".into(), 12.into()]),
+            Operation::new("Tj", vec![Object::string_literal("Inner")]),
+            Operation::new("ET", vec![]),
+        ];
+        let inner_id = doc.add_object(form_stream(
+            dictionary! { "Font" => dictionary! { "F1" => font_id } },
+            inner_ops,
+        ));
+        let outer_ops = vec![Operation::new("Do", vec!["In".into()])];
+        let outer_id = doc.add_object(form_stream(
+            dictionary! { "XObject" => dictionary! { "In" => inner_id } },
+            outer_ops,
+        ));
+        let image_id = doc.add_object(Stream::new(
+            dictionary! {
+                "Type" => "XObject", "Subtype" => "Image", "Width" => 1, "Height" => 1,
+                "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8,
+            },
+            b"JFIF-not-text".to_vec(),
+        ));
+        let page_ops = vec![
+            Operation::new("BT", vec![]),
+            Operation::new("Tf", vec!["F1".into(), 12.into()]),
+            Operation::new("Tj", vec![Object::string_literal("Visible")]),
+            Operation::new("ET", vec![]),
+            Operation::new("Do", vec!["Im".into()]),
+            Operation::new("Do", vec!["Out".into()]),
+        ];
+        let content_id = doc.add_object(Stream::new(dictionary! {}, Content { operations: page_ops }.encode().unwrap()));
+        let page_id = doc.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages_id, "Contents" => content_id,
+        });
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages", "Kids" => vec![page_id.into()], "Count" => 1,
+                "Resources" => dictionary! {
+                    "Font" => dictionary! { "F1" => font_id },
+                    "XObject" => dictionary! { "Out" => outer_id, "Im" => image_id },
+                },
+                "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+            }),
+        );
+        let catalog_id = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", catalog_id);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        let text = extract_text_bytes(&out).unwrap();
+        assert!(text.contains("Visible"), "{text:?}");
+        assert!(text.contains("Inner"), "{text:?}");
+        assert!(text.find("Visible") < text.find("Inner"), "{text:?}");
+        assert!(!text.contains("JFIF"), "{text:?}");
+    }
+
+    #[test]
+    fn extract_text_stops_on_a_form_xobject_cycle() {
+        let mut doc = Document::with_version("1.4");
+        let pages_id = doc.new_object_id();
+        let font_id = doc.add_object(dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding",
+        });
+        let form_id = doc.new_object_id();
+        let form = form_stream(
+            dictionary! { "XObject" => dictionary! { "Self" => form_id } },
+            vec![Operation::new("Do", vec!["Self".into()])],
+        );
+        doc.objects.insert(form_id, Object::Stream(form));
+        let pdf = {
+            let page_ops = vec![
+                Operation::new("BT", vec![]),
+                Operation::new("Tf", vec!["F1".into(), 12.into()]),
+                Operation::new("Tj", vec![Object::string_literal("Safe")]),
+                Operation::new("ET", vec![]),
+                Operation::new("Do", vec!["Fm".into()]),
+            ];
+            let content_id = doc.add_object(Stream::new(dictionary! {}, Content { operations: page_ops }.encode().unwrap()));
+            let page_id = doc.add_object(dictionary! {
+                "Type" => "Page", "Parent" => pages_id, "Contents" => content_id,
+            });
+            doc.objects.insert(
+                pages_id,
+                Object::Dictionary(dictionary! {
+                    "Type" => "Pages", "Kids" => vec![page_id.into()], "Count" => 1,
+                    "Resources" => dictionary! {
+                        "Font" => dictionary! { "F1" => font_id },
+                        "XObject" => dictionary! { "Fm" => form_id },
+                    },
+                    "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+                }),
+            );
+            let catalog_id = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+            doc.trailer.set("Root", catalog_id);
+            let mut out = Vec::new();
+            doc.save_to(&mut out).unwrap();
+            out
+        };
+        let text = extract_text_bytes(&pdf).unwrap();
+        assert!(text.contains("Safe"), "{text:?}");
     }
 }

@@ -5,9 +5,11 @@
  * in the pdf WASM crate: lopdf does not lay out text, tables or code.
  * Headings in the on-page preview are demoted so the tool title stays the
  * only h1; the printed sheet keeps the original levels. Remote images are
- * dropped so printing does not fetch them.
+ * dropped so printing does not fetch them. A ```mermaid fence is drawn on the
+ * white sheet (light Mermaid theme) before print; math stays source text.
  */
 import { demoteHeadings, sanitizeHtml } from "@/tools/markdown-sanitize";
+import { drawMermaidFences } from "@/tools/mermaid-draw";
 import {
   MARKDOWN_PDF_MAX_BYTES,
   codeLanguage,
@@ -48,6 +50,7 @@ interface Strings {
   errorBinary: string;
   errorRead: string;
   printFailed: string;
+  mermaidKept: string;
   defaultTitle: string;
   printFrame: string;
 }
@@ -208,6 +211,13 @@ function init(): void {
   let exportHtml = "";
   let docTitle = strings.defaultTitle;
   let renderTimer = 0;
+  /** A failed diagram leaves the fence. The warning says the PDF keeps the source. */
+  let mermaidWarn = false;
+  /** Drops a diagram render that finished after a newer preview. */
+  let diagramGeneration = 0;
+  /** A second Save as PDF cancels the sheet that is still drawing. */
+  let printTicket = 0;
+  let printing = false;
   const telemetry = createAutomaticToolUse("markdown-to-pdf");
   const syncInput = inputHost ? bindEmptyState(inputHost, input) : () => {};
 
@@ -222,7 +232,19 @@ function init(): void {
   }
 
   function syncPrint(): void {
-    printBtn!.disabled = exportHtml.trim() === "";
+    printBtn!.disabled = printing || exportHtml.trim() === "";
+  }
+
+  function syncWarn(): void {
+    if (!warnEl) return;
+    if (mermaidWarn) {
+      warnEl.textContent = strings!.mermaidKept;
+      warnEl.hidden = false;
+      return;
+    }
+    const missingHighlight = !window.hljs;
+    warnEl.textContent = missingHighlight ? strings!.highlightLoadFailed : "";
+    warnEl.hidden = !missingHighlight;
   }
 
   function applyWrap(): void {
@@ -240,6 +262,8 @@ function init(): void {
   }
 
   async function render(track = false): Promise<void> {
+    const generation = ++diagramGeneration;
+    mermaidWarn = false;
     syncInput();
     if (outputPanel) syncEmptyState(outputPanel, input!.value.length === 0);
     applyWrap();
@@ -248,6 +272,7 @@ function init(): void {
       exportHtml = "";
       output!.replaceChildren();
       clearError();
+      syncWarn();
       syncPrint();
       return;
     }
@@ -255,6 +280,7 @@ function init(): void {
       exportHtml = "";
       output!.replaceChildren();
       showError(strings!.errorTooLarge);
+      syncWarn();
       syncPrint();
       if (track) telemetry.start()?.fail("invalid_input");
       return;
@@ -263,6 +289,7 @@ function init(): void {
       exportHtml = "";
       output!.replaceChildren();
       showError(strings!.errorBinary);
+      syncWarn();
       syncPrint();
       if (track) telemetry.start()?.fail("invalid_input");
       return;
@@ -286,10 +313,7 @@ function init(): void {
         /* Printing still works; code stays one color. */
       }
     }
-    if (warnEl) {
-      warnEl.textContent = window.hljs ? "" : strings!.highlightLoadFailed;
-      warnEl.hidden = Boolean(window.hljs);
-    }
+    syncWarn();
     if (!window.marked) {
       exportHtml = "";
       showError(strings!.markedLoadFailed);
@@ -309,6 +333,10 @@ function init(): void {
       clearError();
       syncPrint();
       operation?.complete();
+      if (generation !== diagramGeneration) return;
+      // The paper preview is white, so diagrams use the light theme even when
+      // the site is dark. Print redraws from exportHtml, which still has the fence.
+      void paintSheetDiagrams(generation);
     } catch (error) {
       exportHtml = "";
       const message = error instanceof Error ? error.message : String(error);
@@ -375,14 +403,71 @@ function init(): void {
     if (file) void loadFile(file);
   }, { clickToOpen: false });
 
-  printBtn.addEventListener("click", () => {
-    if (!exportHtml) return;
+  /**
+   * Draw ```mermaid fences into a copy of the sanitized HTML. The light theme
+   * matches the white sheet. A fence that fails stays as source text.
+   */
+  async function diagramsForPrint(html: string, ticket: number): Promise<string> {
+    if (!html.includes("language-mermaid")) {
+      mermaidWarn = false;
+      syncWarn();
+      return html;
+    }
+    const holder = document.createElement("div");
+    holder.hidden = true;
+    holder.innerHTML = html;
+    document.body.append(holder);
     try {
-      printHtml(markdownPdfDocument(exportHtml, sheetOptions()), strings.printFrame);
+      const result = await drawMermaidFences(
+        holder,
+        "default",
+        `md-pdf-print-${ticket}`,
+        () => ticket === printTicket,
+      );
+      if (ticket !== printTicket) return html;
+      mermaidWarn = result.loadFailed || result.failed.length > 0;
+      syncWarn();
+      return holder.innerHTML;
+    } finally {
+      holder.remove();
+    }
+  }
+
+  async function paintSheetDiagrams(generation: number): Promise<void> {
+    const result = await drawMermaidFences(
+      output!,
+      "default",
+      `md-pdf-preview-${generation}`,
+      () => generation === diagramGeneration,
+    );
+    if (generation !== diagramGeneration) return;
+    mermaidWarn = result.loadFailed || result.failed.length > 0;
+    syncWarn();
+  }
+
+  async function printSheet(): Promise<void> {
+    const html = exportHtml;
+    if (!html || printing) return;
+    const ticket = ++printTicket;
+    printing = true;
+    syncPrint();
+    try {
+      const body = await diagramsForPrint(html, ticket);
+      if (ticket !== printTicket) return;
+      printHtml(markdownPdfDocument(body, sheetOptions()), strings!.printFrame);
       clearError();
     } catch {
-      showError(strings.printFailed);
+      if (ticket === printTicket) showError(strings!.printFailed);
+    } finally {
+      if (ticket === printTicket) {
+        printing = false;
+        syncPrint();
+      }
     }
+  }
+
+  printBtn.addEventListener("click", () => {
+    void printSheet();
   });
 
   if (clearBtn) {

@@ -119,6 +119,10 @@
  * Python 3.14 has no JSONPath module. jsonpath, jsonpath_ng, and
  * jsonpath_rw do not import. json and tomllib do. Installed jmespath
  * and jsonpointer are different languages. queryJsonPath is not called.
+ * TOTP matches Python hmac and hashlib on RFC 6238 appendix B for
+ * SHA-1, SHA-256, and SHA-512. Steps 30 and 60 and digit counts 6, 7,
+ * and 8 agree. Base32 padding, spaces, a negative remainder, and a
+ * counter outside uint64 differ.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -147,6 +151,7 @@ import { computeStats, countGraphemes, readingMinutes } from "../src/tools/word-
 import { LocalToolError } from "../src/tools/local-tool-error.ts";
 import { convertRadix, type RadixWidth } from "../src/tools/radix.ts";
 import { parseUnixMode, unixModeFromBits } from "../src/tools/unix-mode.ts";
+import { counterBytes, decodeBase32, hotpCode, totpAt, totpCounter, totpRemaining, type TotpHash } from "../src/tools/totp.ts";
 import { inspectUnicode } from "../src/tools/unicode-inspect.ts";
 import { transformLines, type LineEnding, type LineSort } from "../src/tools/text-lines.ts";
 import { formatToml, validateToml } from "../src/tools/toml-format.ts";
@@ -8376,4 +8381,301 @@ print(json.dumps({
   }
   assert.equal(report.others.jmespath, "jmespath");
   assert.equal(report.others.jsonpointer, "jsonpointer");
+});
+
+interface TotpCode {
+  code?: string;
+  msg?: string;
+  error?: string;
+}
+
+interface TotpOracle {
+  python: string;
+  rows: Array<{ t: number; step: number; hash: "sha1" | "sha256" | "sha512"; digits: number; counter: string; code: string }>;
+  negative: Array<{ t: number; step: number; counter: string; code: string }>;
+  counters: Array<{ counter: string; unsigned: TotpCode; signed: TotpCode }>;
+  b32: Array<{
+    kind: string;
+    same: string;
+    text: string;
+    strict: { hex?: string; detail?: string };
+    casefold: { hex?: string; detail?: string };
+    map01: { hex?: string; detail?: string };
+  }>;
+  remain: Array<{ t: number; step: number; rest: number; left: number; floor: string }>;
+  wide: {
+    two53plus1: { div: string; mod: number };
+    boundary: { div: string; float: string; floatDiv: string };
+  };
+  emptyKey: string;
+  oddDigits: { five: string; nine: string };
+}
+
+const TOTP_HASH = { sha1: "SHA-1", sha256: "SHA-256", sha512: "SHA-512" } as const satisfies Record<string, TotpHash>;
+
+/** Published RFC 6238 appendix B codes, eight digits, step 30. */
+const RFC6238: Record<"sha1" | "sha256" | "sha512", Record<number, string>> = {
+  sha1: {
+    59: "94287082",
+    1111111109: "07081804",
+    1111111111: "14050471",
+    1234567890: "89005924",
+    2000000000: "69279037",
+    20000000000: "65353130",
+  },
+  sha256: {
+    59: "46119246",
+    1111111109: "68084774",
+    1111111111: "67062674",
+    1234567890: "91819424",
+    2000000000: "90698825",
+    20000000000: "77737706",
+  },
+  sha512: {
+    59: "90693936",
+    1111111109: "25091201",
+    1111111111: "99943326",
+    1234567890: "93441116",
+    2000000000: "38618901",
+    20000000000: "47863826",
+  },
+};
+
+/** TOTP and HOTP versus Python hmac and hashlib. Padding and a negative remainder stay different. */
+test("TOTP matches Python hmac except Base32 padding, negative remainder, and wide counters", async () => {
+  const raw = pythonBytes(`
+import hmac, hashlib, base64, json, sys
+seed = b"12345678901234567890"
+seeds = {"sha1": seed, "sha256": (seed * 2)[:32], "sha512": (seed * 4)[:64]}
+algs = {"sha1": hashlib.sha1, "sha256": hashlib.sha256, "sha512": hashlib.sha512}
+
+def pack(secret, counter, digits, name, signed=False):
+    try:
+        msg = counter.to_bytes(8, "big", signed=signed)
+    except OverflowError:
+        return {"error": "OverflowError"}
+    mac = hmac.new(secret, msg, algs[name]).digest()
+    offset = mac[-1] & 0x0F
+    binary = int.from_bytes(mac[offset:offset + 4], "big") & 0x7FFFFFFF
+    return {"code": f"{binary % 10 ** digits:0{digits}d}", "msg": msg.hex()}
+
+def b32(text, **kw):
+    try:
+        return {"hex": base64.b32decode(text, **kw).hex()}
+    except Exception as exc:
+        return {"detail": str(exc)}
+
+rows = []
+times = [0, 29, 30, 59, 60, 1111111109, 1111111111, 1234567890, 2000000000, 20000000000]
+for t in times:
+    for step in (30, 60):
+        for name in ("sha1", "sha256", "sha512"):
+            for digits in (6, 7, 8):
+                counter = t // step
+                rows.append({
+                    "t": t, "step": step, "hash": name, "digits": digits,
+                    "counter": str(counter),
+                    "code": pack(seeds[name], counter, digits, name)["code"],
+                })
+for t in (59, 1111111109, 1111111111):
+    for step in (1, 15, 45, 90):
+        counter = t // step
+        rows.append({
+            "t": t, "step": step, "hash": "sha1", "digits": 8,
+            "counter": str(counter),
+            "code": pack(seeds["sha1"], counter, 8, "sha1")["code"],
+        })
+
+negative = []
+for t, step in ((-1, 30), (-30, 30), (-31, 30)):
+    counter = t // step
+    negative.append({"t": t, "step": step, "counter": str(counter), "code": pack(seeds["sha1"], counter, 6, "sha1", True)["code"]})
+
+counters = []
+for counter in (0, 1, 2**31 - 1, 2**32, 2**63 - 1, 2**63, 2**64 - 1, 2**64, 2**64 + 1, -1, -2, -(2**63), -(2**63) - 1):
+    counters.append({
+        "counter": str(counter),
+        "unsigned": pack(seeds["sha1"], counter, 6, "sha1", False),
+        "signed": pack(seeds["sha1"], counter, 6, "sha1", True),
+    })
+
+def add(kind, same, text):
+    return {
+        "kind": kind, "same": same, "text": text,
+        "strict": b32(text),
+        "casefold": b32(text, casefold=True),
+        "map01": b32(text, casefold=True, map01=b"L"),
+    }
+
+sha1 = base64.b32encode(seeds["sha1"]).decode()
+sha256 = base64.b32encode(seeds["sha256"]).decode()
+sha512 = base64.b32encode(seeds["sha512"]).decode()
+b32_rows = [
+    add("match", "sha1", sha1),
+    add("match", "sha256", sha256),
+    add("match", "sha512", sha512),
+    add("match", "00", "AA======"),
+    add("match", "00", "AC======"),
+    add("match", "3132", "GEZD===="),
+    add("casefold", "3132", "gezd===="),
+    add("unpadded", "sha256", sha256.rstrip("=")),
+    add("unpadded", "sha512", sha512.rstrip("=")),
+    add("extra-pad", "sha1", sha1 + "======="),
+    add("spaces", "sha1", "gez dgnb vgy3 tqoj qgez dgnb vgy3 tqoj q===="),
+    add("spaces", "3132", "GEZD ===="),
+    add("nbsp", "3132", "GEZD" + chr(160) + "===="),
+    add("internal-eq", "3132", "GE=ZD===="),
+    add("short", "31", "GEZ"),
+    add("short", "31", "GEZ====="),
+    add("short", "", "A"),
+    add("empty", "throw-empty", ""),
+    add("blank", "throw-empty", "   "),
+    add("digit", "throw-base32", "GEZD0==="),
+    add("digit", "throw-base32", "GEZD1==="),
+]
+remain = []
+for t, step in ((0, 30), (29, 30), (30, 30), (59, 30), (60, 60), (-1, 30), (-30, 30), (-31, 30), (-1, 60), (-30, 60)):
+    rest = t % step
+    remain.append({"t": t, "step": step, "rest": rest, "left": step if rest == 0 else step - rest, "floor": str(t // step)})
+wide_time = 18014398509482010
+report = {
+    "python": sys.version.split()[0],
+    "rows": rows,
+    "negative": negative,
+    "counters": counters,
+    "b32": b32_rows,
+    "remain": remain,
+    "wide": {
+        "two53plus1": {"div": str((2**53 + 1) // 30), "mod": (2**53 + 1) % 30},
+        "boundary": {
+            "div": str(wide_time // 30),
+            "float": str(int(float(wide_time))),
+            "floatDiv": str(int(float(wide_time)) // 30),
+        },
+    },
+    "emptyKey": pack(b"", 1, 6, "sha1")["code"],
+    "oddDigits": {"five": pack(seeds["sha1"], 1, 5, "sha1")["code"], "nine": pack(seeds["sha1"], 1, 9, "sha1")["code"]},
+}
+print(json.dumps(report))
+`);
+  const oracle = JSON.parse(raw.toString("utf8")) as TotpOracle;
+  assert.equal(oracle.python, "3.14.4");
+  const seeds = {
+    sha1: new TextEncoder().encode("12345678901234567890"),
+    sha256: new TextEncoder().encode("12345678901234567890123456789012"),
+    sha512: new TextEncoder().encode("12345678901234567890".repeat(3) + "1234"),
+  };
+  const seedHex = {
+    sha1: Buffer.from(seeds.sha1).toString("hex"),
+    sha256: Buffer.from(seeds.sha256).toString("hex"),
+    sha512: Buffer.from(seeds.sha512).toString("hex"),
+    "00": "00",
+    "3132": "3132",
+    "31": "31",
+    "": "",
+  };
+
+  for (const row of oracle.rows) {
+    const secret = seeds[row.hash];
+    const code = await totpAt(secret, row.t, row.step, row.digits, TOTP_HASH[row.hash]);
+    assert.equal(code, row.code, `${row.hash} ${row.t} ${row.step} ${row.digits}`);
+    assert.equal(totpCounter(row.t, row.step).toString(), row.counter, `${row.t} ${row.step}`);
+    const published = RFC6238[row.hash][row.t];
+    if (row.step === 30 && published) {
+      assert.equal(row.code, published.slice(-row.digits), `${row.hash} ${row.t} ${row.digits}`);
+    }
+  }
+
+  const split = oracle.rows.filter((row) => row.hash === "sha1" && row.digits === 8 && (row.t === 1111111109 || row.t === 1111111111));
+  const at30 = split.filter((row) => row.step === 30);
+  const at60 = split.filter((row) => row.step === 60);
+  assert.equal(at30.length, 2);
+  assert.notEqual(at30[0].code, at30[1].code);
+  assert.equal(at60.length, 2);
+  assert.equal(at60[0].code, at60[1].code);
+  assert.equal(at60[0].counter, at60[1].counter);
+
+  for (const row of oracle.negative) {
+    assert.equal(totpCounter(row.t, row.step).toString(), row.counter, String(row.t));
+    assert.equal(await totpAt(seeds.sha1, row.t, row.step, 6, "SHA-1"), row.code, String(row.t));
+  }
+
+  for (const item of oracle.counters) {
+    const counter = BigInt(item.counter);
+    const ours = await hotpCode(seeds.sha1, counter, 6, "SHA-1");
+    const bytes = Buffer.from(counterBytes(counter)).toString("hex");
+    if (item.unsigned.code) {
+      assert.equal(ours, item.unsigned.code, item.counter);
+      assert.equal(bytes, item.unsigned.msg, item.counter);
+    } else if (item.signed.code) {
+      assert.equal(item.unsigned.error, "OverflowError", item.counter);
+      assert.equal(ours, item.signed.code, item.counter);
+      assert.equal(bytes, item.signed.msg, item.counter);
+    } else {
+      assert.equal(item.unsigned.error, "OverflowError", item.counter);
+      assert.equal(item.signed.error, "OverflowError", item.counter);
+      const wrapped = BigInt.asUintN(64, counter);
+      assert.equal(bytes, Buffer.from(counterBytes(wrapped)).toString("hex"), item.counter);
+      assert.equal(ours, await hotpCode(seeds.sha1, wrapped, 6, "SHA-1"), item.counter);
+    }
+  }
+  const zero = oracle.rows.find((row) => row.t === 0 && row.step === 30 && row.hash === "sha1" && row.digits === 6);
+  assert.equal(zero?.code, "755224");
+  assert.equal(await hotpCode(seeds.sha1, 2n ** 64n, 6, "SHA-1"), "755224");
+  assert.equal(await hotpCode(seeds.sha1, 2n ** 64n + 1n, 6, "SHA-1"), "287082");
+
+  for (const row of oracle.b32) {
+    let ours = "";
+    try {
+      ours = Buffer.from(decodeBase32(row.text)).toString("hex");
+    } catch (error) {
+      ours = "throw:" + (error instanceof Error ? error.message : "");
+    }
+    if (row.same === "throw-empty") assert.equal(ours, "throw:empty", JSON.stringify(row.text));
+    else if (row.same === "throw-base32") assert.equal(ours, "throw:base32", row.text);
+    else assert.equal(ours, seedHex[row.same as keyof typeof seedHex], JSON.stringify(row.text));
+    if (row.kind === "match") assert.equal(row.strict.hex, ours, row.text);
+    else if (row.kind === "casefold") {
+      assert.equal(row.strict.detail, "Non-base32 digit found");
+      assert.equal(row.casefold.hex, ours);
+    } else if (row.kind === "digit") {
+      assert.equal(row.strict.detail, "Non-base32 digit found");
+      assert.equal(row.map01.hex, row.text.includes("0") ? "313237" : "313235");
+    } else if (row.kind === "empty") assert.equal(row.strict.hex, "");
+    else if (row.kind === "nbsp") assert.match(row.strict.detail ?? "", /only ASCII characters/);
+    else assert.match(row.strict.detail ?? "", /Incorrect padding/, row.kind);
+  }
+
+  for (const row of oracle.remain) {
+    assert.equal(totpCounter(row.t, row.step).toString(), row.floor, `${row.t} ${row.step}`);
+    const left = totpRemaining(row.t, row.step);
+    if (row.t >= 0 || row.rest === 0) assert.equal(left, row.left, `${row.t} ${row.step}`);
+    else assert.notEqual(left, row.left, `${row.t} ${row.step}`);
+  }
+  assert.equal(totpRemaining(-1, 30), 31);
+  assert.equal(totpRemaining(-30, 30), 30);
+  assert.equal(totpRemaining(-31, 30), 31);
+  assert.equal(oracle.remain.find((row) => row.t === -1 && row.step === 30)?.left, 1);
+  assert.equal(oracle.remain.find((row) => row.t === -31 && row.step === 30)?.left, 1);
+
+  assert.equal(Number(9007199254740993), 9007199254740992);
+  assert.equal(totpCounter(9007199254740993, 30).toString(), oracle.wide.two53plus1.div);
+  assert.equal(oracle.wide.two53plus1.mod, 3);
+  assert.equal(totpRemaining(9007199254740993, 30), 28);
+  assert.equal(Number(18014398509482010), Number(oracle.wide.boundary.float));
+  assert.equal(totpCounter(18014398509482010, 30).toString(), oracle.wide.boundary.floatDiv);
+  assert.notEqual(oracle.wide.boundary.div, oracle.wide.boundary.floatDiv);
+  assert.equal(oracle.wide.boundary.div, "600479950316067");
+  assert.equal(oracle.wide.boundary.floatDiv, "600479950316066");
+
+  assert.equal(oracle.emptyKey, "812658");
+  await assert.rejects(() => hotpCode(new Uint8Array(), 1n, 6, "SHA-1"), /Zero-length key/);
+  assert.match(oracle.oddDigits.five, /^\d{5}$/);
+  assert.match(oracle.oddDigits.nine, /^\d{9}$/);
+  await assert.rejects(() => hotpCode(seeds.sha1, 1n, 5, "SHA-1"), /digits/);
+  await assert.rejects(() => hotpCode(seeds.sha1, 1n, 9, "SHA-1"), /digits/);
+  assert.throws(() => totpCounter(59, 0), /step/);
+  assert.throws(() => totpCounter(59, -30), /step/);
+  assert.throws(() => totpCounter(Number.NaN, 30), /step/);
+  assert.throws(() => totpCounter(59, Number.POSITIVE_INFINITY), /step/);
 });

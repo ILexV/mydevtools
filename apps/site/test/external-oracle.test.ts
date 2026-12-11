@@ -129,6 +129,8 @@
  * or SHA-384. An empty key field is left blank.
  * Python 3.14 has no SQL formatter. sqlparse and sqlglot do not import.
  * sqlite3 imports and is a database engine. formatSql is not called.
+ * Python 3.14 has no MessagePack module. msgpack and umsgpack do not
+ * import. json does and is a different format. encodeMsgpack is not called.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -8914,6 +8916,42 @@ print(json.dumps({
   assert.equal(report.sqlite3, "sqlite3");
   assert.equal(report.sqliteVersion, "3.46.1");
   assert.deepEqual(report.missing.map((row) => row.name), ["sqlparse", "sqlglot"]);
+  for (const row of report.missing) {
+    assert.equal(row.spec, false, row.name);
+    assert.equal(row.error, row.name, row.name);
+  }
+});
+
+interface StdlibMsgpackReport {
+  python: string;
+  missing: Array<{ name: string; spec: boolean; error: string | null }>;
+  json: string;
+}
+
+/** Python's standard library has no MessagePack. json is a different format. */
+test("Python stdlib has no MessagePack module", () => {
+  const raw = pythonBytes(`
+import importlib.util, json, sys
+names = ["msgpack", "umsgpack"]
+missing = []
+for name in names:
+    spec = importlib.util.find_spec(name)
+    error = None
+    try:
+        __import__(name)
+    except ModuleNotFoundError as caught:
+        error = caught.name
+    missing.append({"name": name, "spec": spec is not None, "error": error})
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "missing": missing,
+    "json": json.__name__,
+}))
+`);
+  const report = JSON.parse(raw.toString("utf8")) as StdlibMsgpackReport;
+  assert.equal(report.python, "3.14.4");
+  assert.equal(report.json, "json");
+  assert.deepEqual(report.missing.map((row) => row.name), ["msgpack", "umsgpack"]);
   for (const row of report.missing) {
     assert.equal(row.spec, false, row.name);
     assert.equal(row.error, row.name, row.name);

@@ -127,6 +127,8 @@
  * The page prints the full lowercase hex of a UTF-8 key and message.
  * It does not truncate to 128 bits and does not offer SHA-1, SHA-224,
  * or SHA-384. An empty key field is left blank.
+ * Python 3.14 has no SQL formatter. sqlparse and sqlglot do not import.
+ * sqlite3 imports and is a database engine. formatSql is not called.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -8878,3 +8880,42 @@ print(json.dumps({
   assert.equal(Buffer.from(sha256(encoder.encode("key"), replacement)).toString("hex"), oracle.replacement.sha256);
   assert.equal(Buffer.from(sha512(encoder.encode("key"), replacement)).toString("hex"), oracle.replacement.sha512);
 }));
+
+interface StdlibSqlReport {
+  python: string;
+  missing: Array<{ name: string; spec: boolean; error: string | null }>;
+  sqlite3: string;
+  sqliteVersion: string;
+}
+
+/** Python's standard library has no SQL formatter. sqlite3 is a database engine, not a printer. */
+test("Python stdlib has no SQL formatter", () => {
+  const raw = pythonBytes(`
+import importlib.util, json, sqlite3, sys
+names = ["sqlparse", "sqlglot"]
+missing = []
+for name in names:
+    spec = importlib.util.find_spec(name)
+    error = None
+    try:
+        __import__(name)
+    except ModuleNotFoundError as caught:
+        error = caught.name
+    missing.append({"name": name, "spec": spec is not None, "error": error})
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "missing": missing,
+    "sqlite3": sqlite3.__name__,
+    "sqliteVersion": sqlite3.sqlite_version,
+}))
+`);
+  const report = JSON.parse(raw.toString("utf8")) as StdlibSqlReport;
+  assert.equal(report.python, "3.14.4");
+  assert.equal(report.sqlite3, "sqlite3");
+  assert.equal(report.sqliteVersion, "3.46.1");
+  assert.deepEqual(report.missing.map((row) => row.name), ["sqlparse", "sqlglot"]);
+  for (const row of report.missing) {
+    assert.equal(row.spec, false, row.name);
+    assert.equal(row.error, row.name, row.name);
+  }
+});

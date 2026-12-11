@@ -108,6 +108,10 @@
  * Unicode line and paragraph separators are breaks in Python only.
  * Text sort uses localeCompare. Trim and casefold differ on a few
  * characters.
+ * TOML formatting matches tomllib on ordinary documents. Comments are
+ * dropped, integers are rewritten in decimal, and a space before a
+ * time becomes T. Signed hex, leading zeros, calendar checks, inline
+ * newlines, and multiline quotes differ.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -137,6 +141,7 @@ import { convertRadix, type RadixWidth } from "../src/tools/radix.ts";
 import { parseUnixMode, unixModeFromBits } from "../src/tools/unix-mode.ts";
 import { inspectUnicode } from "../src/tools/unicode-inspect.ts";
 import { transformLines, type LineEnding, type LineSort } from "../src/tools/text-lines.ts";
+import { formatToml, validateToml } from "../src/tools/toml-format.ts";
 
 const require = createRequire(import.meta.url);
 const GENERATED = fileURLToPath(new URL("../src/generated/wasm/", import.meta.url));
@@ -7184,4 +7189,509 @@ test("text lines match Python splitlines except Unicode breaks, trim, casefold, 
   assert.equal(exact.before, 1);
   assert.equal(exact.text.length, 1_000_001);
   assert.equal(exact.text.endsWith("\n"), true);
+});
+
+type TomlCanon =
+  | { t: "table"; keys: string[]; items: [string, TomlCanon][] }
+  | { t: "array"; items: TomlCanon[] }
+  | { t: "bool"; v: boolean }
+  | { t: "int"; v: string }
+  | { t: "float"; v: string }
+  | { t: "datetime"; v: string }
+  | { t: "date"; v: string }
+  | { t: "time"; v: string }
+  | { t: "str"; cps: number[] };
+
+interface TomlSide {
+  ok: boolean;
+  line: number | null;
+  column: number | null;
+  error: string | null;
+  canon: TomlCanon | null;
+}
+
+interface TomlRow {
+  src: TomlSide;
+  out: TomlSide | null;
+  same: boolean | null;
+  bag: boolean | null;
+}
+
+interface PyToml {
+  python: string;
+  rows: Record<string, TomlRow>;
+}
+
+/**
+ * Ask CPython tomllib to parse TOML documents and the page's reprint.
+ * tomllib is the TOML 1.0 oracle. same keeps key order. bag ignores it.
+ */
+function pythonToml(payload: { docs: Record<string, string>; formatted: Record<string, string | null> }): PyToml {
+  const result = spawnSync("python3", ["-c", `
+import json, platform, sys, tomllib
+from datetime import datetime, date, time
+payload = json.loads(sys.stdin.read())
+
+def canon(value):
+    if isinstance(value, dict):
+        items = [[key, canon(item)] for key, item in value.items()]
+        return {"t": "table", "keys": [key for key, _ in items], "items": items}
+    if isinstance(value, list):
+        return {"t": "array", "items": [canon(item) for item in value]}
+    if isinstance(value, bool):
+        return {"t": "bool", "v": value}
+    if isinstance(value, int):
+        return {"t": "int", "v": str(value)}
+    if isinstance(value, float):
+        if value != value:
+            return {"t": "float", "v": "nan"}
+        if value == float("inf"):
+            return {"t": "float", "v": "inf"}
+        if value == float("-inf"):
+            return {"t": "float", "v": "-inf"}
+        return {"t": "float", "v": format(value, ".17g")}
+    if isinstance(value, datetime):
+        return {"t": "datetime", "v": value.isoformat()}
+    if isinstance(value, date):
+        return {"t": "date", "v": value.isoformat()}
+    if isinstance(value, time):
+        return {"t": "time", "v": value.isoformat()}
+    if isinstance(value, str):
+        return {"t": "str", "cps": [ord(char) for char in value]}
+    raise TypeError(type(value).__name__)
+
+def bag(node):
+    if node["t"] == "table":
+        items = sorted(([key, bag(item)] for key, item in node["items"]), key=lambda item: item[0])
+        return {"t": "table", "keys": [key for key, _ in items], "items": items}
+    if node["t"] == "array":
+        return {"t": "array", "items": [bag(item) for item in node["items"]]}
+    return node
+
+def pack(text):
+    if text is None:
+        return None
+    try:
+        value = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        return {"ok": False, "line": exc.lineno, "column": exc.colno, "error": str(exc), "canon": None}
+    return {"ok": True, "line": None, "column": None, "error": None, "canon": canon(value)}
+
+rows = {}
+for name, text in payload["docs"].items():
+    formatted = payload["formatted"].get(name)
+    src = pack(text)
+    out = pack(formatted) if formatted is not None else None
+    same = None
+    folded = None
+    if src["ok"] and out is not None and out["ok"]:
+        same = src["canon"] == out["canon"]
+        folded = bag(src["canon"]) == bag(out["canon"])
+    rows[name] = {"src": src, "out": out, "same": same, "bag": folded}
+print(json.dumps({"python": platform.python_version(), "rows": rows}, ensure_ascii=False))
+`], {
+    input: JSON.stringify(payload),
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as PyToml;
+}
+
+interface TomlAttempt {
+  ok: boolean;
+  text: string | null;
+  code: string | null;
+  line: number | null;
+  column: number | null;
+}
+
+function readToml(input: string): TomlAttempt {
+  try {
+    return { ok: true, text: formatToml(input), code: null, line: null, column: null };
+  } catch (error) {
+    if (error instanceof LocalToolError) {
+      return { ok: false, text: null, code: error.code, line: error.line ?? null, column: error.column ?? null };
+    }
+    const thrown = error as Error;
+    return { ok: false, text: null, code: thrown.name, line: null, column: null };
+  }
+}
+
+/**
+ * Ordinary documents reload through tomllib after formatting.
+ * Comments disappear, integers become decimal, and a space before
+ * a time becomes T. Signed hex, calendar dates, inline newlines,
+ * and multiline quotes are not the same on both sides.
+ */
+test("toml format matches tomllib except signed bases, calendar dates, and multiline quotes", () => {
+  validateToml("port = 80 # http\n");
+  assert.equal(lineCode(catchLines(() => validateToml(" \n"))), "empty");
+  assert.equal(lineCode(catchLines(() => validateToml("a = 1\na = 2\n"))), "invalid");
+
+  const shared: Record<string, string> = {
+    comment: "port = 80 # http\n",
+    commentOnly: "# hi\n",
+    hex: "n = 0x10\n",
+    oct: "n = 0o10\n",
+    bin: "n = 0b10\n",
+    underHex: "n = 0x1_0\n",
+    plus: "a = +5\n",
+    neg: "a = -5\n",
+    negZero: "a = -0\n",
+    under: "n = 1_000\n",
+    underFloat: "n = 1_000.5\n",
+    exp: "n = 1e2\n",
+    expSign: "n = +1e+2\n",
+    expNeg: "n = 1e-7\n",
+    plusFloat: "n = +1.50\n",
+    inf: "n = inf\n",
+    pinf: "n = +inf\n",
+    ninf: "n = -inf\n",
+    nan: "n = nan\n",
+    pnan: "n = +nan\n",
+    bools: "a = true\nb = false\n",
+    trueKey: "true = 1\n",
+    strBasic: "a = \"hi\"\n",
+    strLit: "a = 'hi'\n",
+    strEsc: "a = \"a\\n\\t\\\"\\\\b\"\n",
+    strU: "a = \"\\u00e9\\U0001F389\"\n",
+    strNull: "a = \"\\u0000\"\n",
+    litBackslash: "a = 'a\\b'\n",
+    bigU: "a = \"\\U0010FFFF\"\n",
+    multi: "a = \"\"\"\nhello\n\"\"\"\n",
+    litMulti: "a = '''\nhello\n'''\n",
+    multiOne: "a = \"\"\"foo\"\"\"\n",
+    escCont: "a = \"\"\"\nhello \\\n  world\"\"\"\n",
+    date: "d = 2020-01-01\n",
+    timeFrac: "d = 00:00:00.5\n",
+    localDt: "d = 2020-01-01T00:00:00\n",
+    spaceDt: "d = 2020-01-01 12:00:00Z\n",
+    lowerT: "d = 2020-01-01t00:00:00Z\n",
+    lowerZ: "d = 2020-01-01T00:00:00z\n",
+    offset: "d = 2020-01-01T00:00:00+01:00\n",
+    negOffset: "d = 2020-01-01T00:00:00-05:30\n",
+    frac7: "d = 2020-01-01T00:00:00.1234567Z\n",
+    leap: "d = 2020-02-29\n",
+    localSpace: "d = 2020-01-01 00:00:00\n",
+    array: "a = [1, 2,]\n",
+    arrayNl: "a = [\n  1,\n  2,\n]\n",
+    mixed: "a = [1, \"a\", true]\n",
+    emptyArr: "a = []\n",
+    inline: "t = { a = 1, b = 2 }\n",
+    inlineEmpty: "t = {}\n",
+    nestedInline: "t = { a.b = 1 }\n",
+    dotted: "a.b = 1\na.c = 2\n",
+    dotSpace: "a . b = 1\n",
+    tables: "[a]\nx = 1\n\n[b]\ny = 2\n",
+    parentFirst: "[a]\ny = 2\n\n[a.b]\nx = 1\n",
+    headTail: "[a.b ]\nx = 1\n",
+    arrTable: "[[products]]\nname = \"Hammer\"\n\n[products.extra]\ncolor = \"red\"\n",
+    arrDotted: "[[products]]\nextra.color = \"red\"\n",
+    twoArr: "[[p]]\nn = 1\n\n[[p]]\nn = 2\n",
+    quotedDot: "\"a.b\" = 1\n",
+    emptyKey: "\"\" = 1\n",
+    qUnicode: "\"ключ\" = 1\n",
+    qSpace: "\"a b\" = 1\n",
+    commentTight: "a=1#c\n",
+    big: `n = ${"9".repeat(40)}\n`,
+    crlfPair: "a = 1\r\nb = 2\r\n",
+    tab: "a\t=\t1\n",
+    infKey: "inf = 1\n",
+  };
+  const reordered: Record<string, string> = {
+    order: "b.y = 2\na = 1\n",
+    childFirst: "[a.b]\nx = 1\n\n[a]\ny = 2\n",
+  };
+  const onlyUs: Record<string, string> = {
+    plusHex: "n = +0x10\n",
+    negHex: "n = -0x10\n",
+    negOct: "n = -0o10\n",
+    plusBin: "n = +0b10\n",
+    leadingZero: "n = 01\n",
+    leadingZeroFloat: "n = 01.5\n",
+    dotLead: "n = .5\n",
+    infUpper: "n = INF\n",
+    infMix: "n = Inf\n",
+    nanUpper: "n = NaN\n",
+    nanMix: "n = NAN\n",
+    inlineNl: "t = { a = 1,\n b = 2 }\n",
+    rawCtrl: "a = \"\u0001\"\n",
+    surrogate: "a = \"\\uD800\"\n",
+    badDay: "d = 2020-02-31\n",
+    notLeap: "d = 2019-02-29\n",
+    badHour: "d = 25:00:00\n",
+    hour24: "d = 24:00:00\n",
+    badOffset: "d = 2020-01-01T00:00:00+25:00\n",
+  };
+  const onlyPy: Record<string, string> = {
+    empty: "",
+    blank: "  \n",
+    headSpace: "[ a.b ]\nx = 1\n",
+    headBoth: "[ a . b ]\nx = 1\n",
+    multiEnd1: "a = \"\"\"foo\"\"\"\"\n",
+    multiEnd2: "a = \"\"\"foo\"\"\"\"\"\n",
+    litEnd: "a = '''foo''''\n",
+  };
+  const bothBad: Record<string, string> = {
+    dup: "a = 1\na = 2\n",
+    dupTable: "[a]\nx = 1\n\n[a]\ny = 2\n",
+    port: "port =\n",
+    inlineTrail: "t = { a = 1, }\n",
+    doubleUnder: "n = 1__0\n",
+    trailDot: "n = 1.\n",
+    bareUnicode: "ключ = 1\n",
+    offsetNoColon: "d = 2020-01-01T00:00:00+0100\n",
+    badEsc: "a = \"\\x41\"\n",
+    shortU: "a = \"\\u12\"\n",
+    overU: "a = \"\\U00110000\"\n",
+    infinity: "a = infinity\n",
+  };
+  const multiDiff: Record<string, string> = {
+    multiCrlf: "a = \"\"\"\r\nhello\r\n\"\"\"\n",
+    litMultiCrlf: "a = '''\r\nhello\r\n'''\n",
+  };
+  const stem = "a = 1\n#";
+  const atCap = stem + "x".repeat(1_000_000 - stem.length);
+  const overCap = `${atCap}x`;
+  const docs: Record<string, string> = {
+    ...shared,
+    ...reordered,
+    ...onlyUs,
+    ...onlyPy,
+    ...bothBad,
+    ...multiDiff,
+    atCap,
+    overCap,
+  };
+  const local: Record<string, TomlAttempt> = {};
+  const formatted: Record<string, string | null> = {};
+  for (const [name, text] of Object.entries(docs)) {
+    local[name] = readToml(text);
+    formatted[name] = local[name].text;
+  }
+  const py = pythonToml({ docs, formatted });
+  assert.equal(py.python, "3.14.4");
+
+  const spelling: Record<string, string> = {
+    comment: "port = 80\n",
+    commentOnly: "\n",
+    hex: "n = 16\n",
+    oct: "n = 8\n",
+    bin: "n = 2\n",
+    underHex: "n = 16\n",
+    plus: "a = 5\n",
+    negZero: "a = -0\n",
+    under: "n = 1000\n",
+    underFloat: "n = 1000.5\n",
+    exp: "n = 1e2\n",
+    expSign: "n = 1e+2\n",
+    plusFloat: "n = 1.50\n",
+    spaceDt: "d = 2020-01-01T12:00:00Z\n",
+    lowerT: "d = 2020-01-01t00:00:00Z\n",
+    array: "a = [1, 2]\n",
+    frac7: "d = 2020-01-01T00:00:00.1234567Z\n",
+  };
+  for (const name of Object.keys(shared)) {
+    assert.equal(local[name].ok, true, name);
+    assert.equal(py.rows[name].src.ok, true, name);
+    assert.equal(py.rows[name].same, true, name);
+    assert.equal(local[name].text?.endsWith("\n"), true, name);
+    assert.equal(local[name].text?.includes("#"), false, name);
+  }
+  for (const [name, text] of Object.entries(spelling)) {
+    assert.equal(local[name].text, text, name);
+  }
+  assert.deepEqual(py.rows.comment.src.canon, { t: "table", keys: ["port"], items: [["port", { t: "int", v: "80" }]] });
+  assert.deepEqual(py.rows.commentOnly.src.canon, { t: "table", keys: [], items: [] });
+  assert.deepEqual(py.rows.hex.src.canon, { t: "table", keys: ["n"], items: [["n", { t: "int", v: "16" }]] });
+  assert.deepEqual(py.rows.exp.src.canon, { t: "table", keys: ["n"], items: [["n", { t: "float", v: "100" }]] });
+  assert.deepEqual(py.rows.expNeg.src.canon, { t: "table", keys: ["n"], items: [["n", { t: "float", v: "9.9999999999999995e-08" }]] });
+  assert.deepEqual(py.rows.spaceDt.src.canon, {
+    t: "table",
+    keys: ["d"],
+    items: [["d", { t: "datetime", v: "2020-01-01T12:00:00+00:00" }]],
+  });
+  assert.deepEqual(py.rows.frac7.src.canon, {
+    t: "table",
+    keys: ["d"],
+    items: [["d", { t: "datetime", v: "2020-01-01T00:00:00.123456+00:00" }]],
+  });
+  assert.deepEqual(py.rows.timeFrac.src.canon, {
+    t: "table",
+    keys: ["d"],
+    items: [["d", { t: "time", v: "00:00:00.500000" }]],
+  });
+  assert.deepEqual(py.rows.date.src.canon, { t: "table", keys: ["d"], items: [["d", { t: "date", v: "2020-01-01" }]] });
+  assert.deepEqual(py.rows.offset.src.canon, {
+    t: "table",
+    keys: ["d"],
+    items: [["d", { t: "datetime", v: "2020-01-01T00:00:00+01:00" }]],
+  });
+  assert.deepEqual(py.rows.multi.src.canon, {
+    t: "table",
+    keys: ["a"],
+    items: [["a", { t: "str", cps: codePointsOf("hello\n") }]],
+  });
+  assert.deepEqual(py.rows.escCont.src.canon, {
+    t: "table",
+    keys: ["a"],
+    items: [["a", { t: "str", cps: codePointsOf("hello world") }]],
+  });
+  assert.deepEqual(py.rows.strU.src.canon, {
+    t: "table",
+    keys: ["a"],
+    items: [["a", { t: "str", cps: [0xE9, 0x1F389] }]],
+  });
+  assert.deepEqual(py.rows.big.src.canon, {
+    t: "table",
+    keys: ["n"],
+    items: [["n", { t: "int", v: "9".repeat(40) }]],
+  });
+  assert.deepEqual(py.rows.quotedDot.src.canon, { t: "table", keys: ["a.b"], items: [["a.b", { t: "int", v: "1" }]] });
+  assert.deepEqual(py.rows.qUnicode.src.canon, { t: "table", keys: ["ключ"], items: [["ключ", { t: "int", v: "1" }]] });
+  assert.deepEqual(py.rows.twoArr.src.canon, {
+    t: "table",
+    keys: ["p"],
+    items: [[
+      "p",
+      {
+        t: "array",
+        items: [
+          { t: "table", keys: ["n"], items: [["n", { t: "int", v: "1" }]] },
+          { t: "table", keys: ["n"], items: [["n", { t: "int", v: "2" }]] },
+        ],
+      },
+    ]],
+  });
+  assert.match(local.arrTable.text ?? "", /\[\[products\]\]/);
+  assert.match(local.arrDotted.text ?? "", /\[products\.extra\]/);
+
+  for (const name of Object.keys(reordered)) {
+    assert.equal(local[name].ok, true, name);
+    assert.equal(py.rows[name].same, false, name);
+    assert.equal(py.rows[name].bag, true, name);
+  }
+  assert.deepEqual(py.rows.order.src.canon?.t === "table" ? py.rows.order.src.canon.keys : [], ["b", "a"]);
+  assert.deepEqual(py.rows.order.out?.canon?.t === "table" ? py.rows.order.out.canon.keys : [], ["a", "b"]);
+  assert.equal(local.order.text, "a = 1\n\n[b]\ny = 2\n");
+  assert.equal(local.childFirst.text, "[a]\ny = 2\n\n[a.b]\nx = 1\n");
+
+  const kept: Record<string, string> = {
+    plusHex: "n = 16\n",
+    negHex: "n = -16\n",
+    negOct: "n = -8\n",
+    plusBin: "n = 2\n",
+    leadingZero: "n = 1\n",
+    leadingZeroFloat: "n = 01.5\n",
+    dotLead: "n = .5\n",
+    infUpper: "n = inf\n",
+    infMix: "n = inf\n",
+    nanUpper: "n = nan\n",
+    nanMix: "n = nan\n",
+    inlineNl: "t = { a = 1, b = 2 }\n",
+    rawCtrl: "a = \"\\u0001\"\n",
+    badDay: "d = 2020-02-31\n",
+    notLeap: "d = 2019-02-29\n",
+    badHour: "d = 25:00:00\n",
+    hour24: "d = 24:00:00\n",
+    badOffset: "d = 2020-01-01T00:00:00+25:00\n",
+  };
+  for (const [name, text] of Object.entries(kept)) {
+    assert.equal(local[name].ok, true, name);
+    assert.equal(local[name].text, text, name);
+    assert.equal(py.rows[name].src.ok, false, name);
+  }
+  for (const name of ["plusHex", "negHex", "negOct", "plusBin", "leadingZero", "infUpper", "nanUpper", "inlineNl", "rawCtrl"]) {
+    assert.equal(py.rows[name].out?.ok, true, name);
+  }
+  assert.deepEqual(py.rows.negHex.out?.canon, { t: "table", keys: ["n"], items: [["n", { t: "int", v: "-16" }]] });
+  assert.deepEqual(py.rows.rawCtrl.out?.canon, { t: "table", keys: ["a"], items: [["a", { t: "str", cps: [1] }]] });
+  for (const name of ["leadingZeroFloat", "dotLead", "badDay", "notLeap", "badHour", "hour24", "badOffset"]) {
+    assert.equal(py.rows[name].out?.ok, false, name);
+  }
+  assert.equal(local.surrogate.ok, true);
+  assert.equal(py.rows.surrogate.src.ok, false);
+  assert.match(py.rows.surrogate.src.error ?? "", /not a Unicode scalar/);
+  assert.equal(py.rows.surrogate.out?.ok, true);
+  assert.deepEqual(py.rows.surrogate.out?.canon, { t: "table", keys: ["a"], items: [["a", { t: "str", cps: [0xD800] }]] });
+
+  for (const name of Object.keys(onlyPy)) {
+    assert.equal(local[name].ok, false, name);
+    assert.equal(py.rows[name].src.ok, true, name);
+  }
+  assert.equal(local.empty.code, "empty");
+  assert.equal(local.blank.code, "empty");
+  assert.deepEqual(py.rows.empty.src.canon, { t: "table", keys: [], items: [] });
+  assert.equal(local.headSpace.line, 1);
+  assert.equal(local.headSpace.column, 2);
+  assert.deepEqual(py.rows.multiEnd1.src.canon, {
+    t: "table",
+    keys: ["a"],
+    items: [["a", { t: "str", cps: codePointsOf("foo\"") }]],
+  });
+  assert.deepEqual(py.rows.multiEnd2.src.canon, {
+    t: "table",
+    keys: ["a"],
+    items: [["a", { t: "str", cps: codePointsOf("foo\"\"") }]],
+  });
+  assert.deepEqual(py.rows.litEnd.src.canon, {
+    t: "table",
+    keys: ["a"],
+    items: [["a", { t: "str", cps: codePointsOf("foo'") }]],
+  });
+
+  for (const name of Object.keys(bothBad)) {
+    assert.equal(local[name].ok, false, name);
+    assert.equal(py.rows[name].src.ok, false, name);
+  }
+  assert.equal(local.dup.line, 2);
+  assert.equal(local.dup.column, 6);
+  assert.equal(py.rows.dup.src.line, 2);
+  assert.equal(py.rows.dup.src.column, 6);
+  assert.equal(local.dupTable.line, 5);
+  assert.equal(local.dupTable.column, 1);
+  assert.equal(py.rows.dupTable.src.line, 4);
+  assert.equal(py.rows.dupTable.src.column, 3);
+  assert.equal(local.port.line, 2);
+  assert.equal(local.port.column, 1);
+  assert.equal(py.rows.port.src.line, 1);
+  assert.equal(py.rows.port.src.column, 7);
+  assert.equal(local.overU.code, "RangeError");
+  assert.match(py.rows.overU.src.error ?? "", /not a Unicode scalar/);
+  assert.equal(local.bareUnicode.line, 1);
+  assert.equal(py.rows.bareUnicode.src.line, 1);
+
+  assert.equal(py.rows.multiCrlf.same, false);
+  assert.deepEqual(py.rows.multiCrlf.src.canon, {
+    t: "table",
+    keys: ["a"],
+    items: [["a", { t: "str", cps: codePointsOf("hello\n") }]],
+  });
+  assert.deepEqual(py.rows.multiCrlf.out?.canon, {
+    t: "table",
+    keys: ["a"],
+    items: [["a", { t: "str", cps: codePointsOf("hello\r\n") }]],
+  });
+  assert.deepEqual(py.rows.litMultiCrlf.src.canon, {
+    t: "table",
+    keys: ["a"],
+    items: [["a", { t: "str", cps: codePointsOf("hello\n") }]],
+  });
+  assert.deepEqual(py.rows.litMultiCrlf.out?.canon, {
+    t: "table",
+    keys: ["a"],
+    items: [["a", { t: "str", cps: codePointsOf("\r\nhello\r\n") }]],
+  });
+
+  assert.equal(atCap.length, 1_000_000);
+  assert.equal(overCap.length, 1_000_001);
+  assert.equal(local.atCap.text, "a = 1\n");
+  assert.equal(py.rows.atCap.same, true);
+  assert.equal(local.overCap.code, "too-long");
+  assert.equal(py.rows.overCap.src.ok, true);
+  assert.deepEqual(py.rows.overCap.src.canon, { t: "table", keys: ["a"], items: [["a", { t: "int", v: "1" }]] });
 });

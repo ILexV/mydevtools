@@ -116,6 +116,9 @@
  * PNG, and WebP. ICC stays and the coded pixels are not rewritten.
  * Comment text, PNG text bodies, IPTC captions, and the WebP XMP flag
  * differ. System python3 has no PIL module.
+ * Python 3.14 has no JSONPath module. jsonpath, jsonpath_ng, and
+ * jsonpath_rw do not import. json and tomllib do. Installed jmespath
+ * and jsonpointer are different languages. queryJsonPath is not called.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -8326,4 +8329,51 @@ test("image metadata matches Pillow except text, comments, and the WebP flag", (
   assert.equal(soi.width, null);
   assert.equal(soi.changed, false);
   assert.equal(soi.stripped.length, 2);
+});
+
+interface StdlibJsonPathReport {
+  python: string;
+  missing: Array<{ name: string; spec: boolean; error: string | null }>;
+  json: string;
+  tomllib: string;
+  others: { jmespath: string | null; jsonpointer: string | null };
+}
+
+/** Python's standard library has no JSONPath. Do not treat another query language as that oracle. */
+test("Python stdlib has no JSONPath module", () => {
+  const raw = pythonBytes(`
+import importlib.util, json, sys, tomllib
+names = ["jsonpath", "jsonpath_ng", "jsonpath_rw"]
+missing = []
+for name in names:
+    spec = importlib.util.find_spec(name)
+    error = None
+    try:
+        __import__(name)
+    except ModuleNotFoundError as caught:
+        error = caught.name
+    missing.append({"name": name, "spec": spec is not None, "error": error})
+others = {}
+for name in ("jmespath", "jsonpointer"):
+    spec = importlib.util.find_spec(name)
+    others[name] = None if spec is None else spec.name
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "missing": missing,
+    "json": json.__name__,
+    "tomllib": tomllib.__name__,
+    "others": others,
+}))
+`);
+  const report = JSON.parse(raw.toString("utf8")) as StdlibJsonPathReport;
+  assert.equal(report.python, "3.14.4");
+  assert.equal(report.json, "json");
+  assert.equal(report.tomllib, "tomllib");
+  assert.deepEqual(report.missing.map((row) => row.name), ["jsonpath", "jsonpath_ng", "jsonpath_rw"]);
+  for (const row of report.missing) {
+    assert.equal(row.spec, false, row.name);
+    assert.equal(row.error, row.name, row.name);
+  }
+  assert.equal(report.others.jmespath, "jmespath");
+  assert.equal(report.others.jsonpointer, "jsonpointer");
 });

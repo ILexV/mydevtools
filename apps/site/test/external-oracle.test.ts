@@ -133,6 +133,9 @@
  * import. json does and is a different format. encodeMsgpack is not called.
  * Python 3.14 has no CBOR module. cbor and cbor2 do not import.
  * json does and is a different format. encodeCbor is not called.
+ * Hash-page MD5 matches Python hashlib on non-empty UTF-8 and raw bytes.
+ * The page feeds Hasher in 1 MiB chunks and prints lowercase hex.
+ * A lone surrogate is EF BF BD here. Python strict encode rejects it.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -8995,3 +8998,146 @@ print(json.dumps({
     assert.equal(row.error, row.name, row.name);
   }
 });
+
+interface Md5Row {
+  name: string;
+  md5: string;
+}
+
+interface Md5Oracle {
+  python: string;
+  rows: Md5Row[];
+  lengths: Array<{ n: number; md5: string }>;
+  all256: string;
+  nul: string;
+  ff: string;
+  eighty: string;
+  surrogate: string;
+  replacement: string;
+}
+
+/** RFC 1321 MD5 vectors. The empty string is included beside the non-empty ones. */
+const RFC1321: Record<string, string> = {
+  empty: "d41d8cd98f00b204e9800998ecf8427e",
+  a: "0cc175b9c0f1b6a831c399e269772661",
+  abc: "900150983cd24fb0d6963f7d28e17f72",
+  message: "f96b697d7cb7938d525a2f31aaf161d0",
+  alphabet: "c3fcd3d76192e4007dfb496cca67e13b",
+  alnum: "d174ab98d277d9f5a5611c2c9f419d9f",
+  digits80: "57edf4a22be3c955ac49da2e2107b67a",
+  fox: "9e107d9d372bb6826bd81d3542a419d6",
+};
+
+const MD5_TEXT: Record<string, string> = {
+  empty: "",
+  a: "a",
+  abc: "abc",
+  ABC: "ABC",
+  message: "message digest",
+  alphabet: "abcdefghijklmnopqrstuvwxyz",
+  alnum: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
+  digits80: "12345678901234567890123456789012345678901234567890123456789012345678901234567890",
+  fox: "The quick brown fox jumps over the lazy dog",
+  space: " ",
+  cyr: "ёжик",
+  emoji: "🔑",
+  nl: "a\nb",
+};
+
+/** Hash-page MD5 versus Python hashlib. Text is UTF-8 and the hex is lowercase. */
+test("hash page MD5 matches Python hashlib on a non-empty input", (t) => afterWasm(async () => {
+  const hash = await loadDomain("hash", "hash.js");
+  if (!hash) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const hashBytes = hash.mod.hash_bytes as (algorithm: string, bytes: Uint8Array) => string;
+  const hashText = hash.mod.hash_text_utf8 as (algorithm: string, text: string) => string;
+  const Hasher = hash.mod.Hasher as new (algorithm: string) => {
+    update(chunk: Uint8Array): void;
+    finalize(): string;
+  };
+  const raw = pythonBytes(`
+import hashlib, json, sys
+
+def md5(data):
+    return hashlib.md5(data).hexdigest()
+
+texts = [
+    ("empty", ""),
+    ("a", "a"),
+    ("abc", "abc"),
+    ("ABC", "ABC"),
+    ("message", "message digest"),
+    ("alphabet", "abcdefghijklmnopqrstuvwxyz"),
+    ("alnum", "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"),
+    ("digits80", "12345678901234567890123456789012345678901234567890123456789012345678901234567890"),
+    ("fox", "The quick brown fox jumps over the lazy dog"),
+    ("space", " "),
+    ("cyr", "ёжик"),
+    ("emoji", "🔑"),
+    ("nl", "a\\nb"),
+]
+rows = [{"name": name, "md5": md5(text.encode())} for name, text in texts]
+lengths = [{"n": n, "md5": md5(b"a" * n)} for n in (1, 55, 56, 63, 64, 65, 128)]
+try:
+    "\\ud800".encode()
+    surrogate = "encoded"
+except UnicodeEncodeError:
+    surrogate = "UnicodeEncodeError"
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "rows": rows,
+    "lengths": lengths,
+    "all256": md5(bytes(range(256))),
+    "nul": md5(b"\\x00"),
+    "ff": md5(b"\\xff"),
+    "eighty": md5(b"a" * 80),
+    "surrogate": surrogate,
+    "replacement": md5(bytes.fromhex("efbfbd")),
+}))
+`);
+  const oracle = JSON.parse(raw.toString("utf8")) as Md5Oracle;
+  assert.equal(oracle.python, "3.14.4");
+  assert.equal(oracle.surrogate, "UnicodeEncodeError");
+  const encoder = new TextEncoder();
+
+  for (const row of oracle.rows) {
+    const text = MD5_TEXT[row.name];
+    assert.equal(text !== undefined, true, row.name);
+    const bytes = encoder.encode(text);
+    assert.equal(hashText("md5", text), row.md5, row.name);
+    assert.equal(hashBytes("md5", bytes), row.md5, row.name);
+    assert.match(row.md5, /^[0-9a-f]{32}$/, row.name);
+    const published = RFC1321[row.name];
+    if (published) assert.equal(row.md5, published, row.name);
+  }
+  assert.notEqual(oracle.rows.find((row) => row.name === "ABC")?.md5, RFC1321.abc);
+
+  for (const row of oracle.lengths) {
+    assert.equal(hashBytes("md5", new Uint8Array(row.n).fill(0x61)), row.md5, String(row.n));
+  }
+  assert.equal(hashBytes("md5", Uint8Array.from({ length: 256 }, (_byte, index) => index)), oracle.all256);
+  assert.equal(hashBytes("md5", Uint8Array.of(0x00)), oracle.nul);
+  assert.equal(hashBytes("md5", Uint8Array.of(0xff)), oracle.ff);
+
+  const eighty = new Uint8Array(80).fill(0x61);
+  const acrossBlock = new Hasher("md5");
+  acrossBlock.update(eighty.subarray(0, 64));
+  acrossBlock.update(eighty.subarray(64));
+  assert.equal(acrossBlock.finalize(), oracle.eighty);
+
+  const fox = encoder.encode(MD5_TEXT.fox);
+  const parts = new Hasher("md5");
+  parts.update(fox.subarray(0, 10));
+  parts.update(fox.subarray(10, 25));
+  parts.update(fox.subarray(25));
+  assert.equal(parts.finalize(), oracle.rows.find((row) => row.name === "fox")?.md5);
+
+  const replacement = encoder.encode("\uD800");
+  assert.equal(Buffer.from(replacement).toString("hex"), "efbfbd");
+  assert.equal(hashBytes("md5", replacement), oracle.replacement);
+  const blobBytes = new Uint8Array(await new Blob(["\uD800"]).arrayBuffer());
+  assert.equal(Buffer.from(blobBytes).toString("hex"), "efbfbd");
+  assert.equal(hashBytes("md5", blobBytes), oracle.replacement);
+}));

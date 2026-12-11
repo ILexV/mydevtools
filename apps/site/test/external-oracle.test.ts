@@ -136,6 +136,8 @@
  * Hash-page MD5 matches Python hashlib on non-empty UTF-8 and raw bytes.
  * The page feeds Hasher in 1 MiB chunks and prints lowercase hex.
  * A lone surrogate is EF BF BD here. Python strict encode rejects it.
+ * Hash-page SHA-1 matches Python hashlib on non-empty UTF-8 and raw bytes,
+ * including the FIPS 180-1 million-a vector. The same surrogate bytes differ.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -9140,4 +9142,146 @@ print(json.dumps({
   const blobBytes = new Uint8Array(await new Blob(["\uD800"]).arrayBuffer());
   assert.equal(Buffer.from(blobBytes).toString("hex"), "efbfbd");
   assert.equal(hashBytes("md5", blobBytes), oracle.replacement);
+}));
+
+interface Sha1Row {
+  name: string;
+  sha1: string;
+}
+
+interface Sha1Oracle {
+  python: string;
+  rows: Sha1Row[];
+  lengths: Array<{ n: number; sha1: string }>;
+  million: string;
+  all256: string;
+  nul: string;
+  ff: string;
+  eighty: string;
+  surrogate: string;
+  replacement: string;
+}
+
+/** FIPS 180-1 SHA-1 vectors. The empty string sits beside the non-empty ones. */
+const FIPS180_SHA1: Record<string, string> = {
+  empty: "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+  abc: "a9993e364706816aba3e25717850c26c9cd0d89d",
+  long: "84983e441c3bd26ebaae4aa1f95129e5e54670f1",
+  million: "34aa973cd4c4daa4f61eeb2bdbad27316534016f",
+  fox: "2fd4e1c67a2d28fced849ee1bb76e7391b93eb12",
+};
+
+const SHA1_TEXT: Record<string, string> = {
+  empty: "",
+  abc: "abc",
+  ABC: "ABC",
+  long: "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+  fox: "The quick brown fox jumps over the lazy dog",
+  space: " ",
+  cyr: "ёжик",
+  emoji: "🔑",
+  nl: "a\nb",
+};
+
+/** Hash-page SHA-1 versus Python hashlib. Text is UTF-8 and the hex is lowercase. */
+test("hash page SHA-1 matches Python hashlib on a non-empty input", (t) => afterWasm(async () => {
+  const hash = await loadDomain("hash", "hash.js");
+  if (!hash) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const hashBytes = hash.mod.hash_bytes as (algorithm: string, bytes: Uint8Array) => string;
+  const hashText = hash.mod.hash_text_utf8 as (algorithm: string, text: string) => string;
+  const Hasher = hash.mod.Hasher as new (algorithm: string) => {
+    update(chunk: Uint8Array): void;
+    finalize(): string;
+  };
+  const raw = pythonBytes(`
+import hashlib, json, sys
+
+def sha1(data):
+    return hashlib.sha1(data).hexdigest()
+
+texts = [
+    ("empty", ""),
+    ("abc", "abc"),
+    ("ABC", "ABC"),
+    ("long", "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+    ("fox", "The quick brown fox jumps over the lazy dog"),
+    ("space", " "),
+    ("cyr", "ёжик"),
+    ("emoji", "🔑"),
+    ("nl", "a\\nb"),
+]
+rows = [{"name": name, "sha1": sha1(text.encode())} for name, text in texts]
+lengths = [{"n": n, "sha1": sha1(b"a" * n)} for n in (1, 55, 56, 63, 64, 65, 128)]
+try:
+    "\\ud800".encode()
+    surrogate = "encoded"
+except UnicodeEncodeError:
+    surrogate = "UnicodeEncodeError"
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "rows": rows,
+    "lengths": lengths,
+    "million": sha1(b"a" * 1000000),
+    "all256": sha1(bytes(range(256))),
+    "nul": sha1(b"\\x00"),
+    "ff": sha1(b"\\xff"),
+    "eighty": sha1(b"a" * 80),
+    "surrogate": surrogate,
+    "replacement": sha1(bytes.fromhex("efbfbd")),
+}))
+`);
+  const oracle = JSON.parse(raw.toString("utf8")) as Sha1Oracle;
+  assert.equal(oracle.python, "3.14.4");
+  assert.equal(oracle.surrogate, "UnicodeEncodeError");
+  assert.equal(oracle.million, FIPS180_SHA1.million);
+  const encoder = new TextEncoder();
+
+  for (const row of oracle.rows) {
+    const text = SHA1_TEXT[row.name];
+    assert.equal(text !== undefined, true, row.name);
+    const bytes = encoder.encode(text);
+    assert.equal(hashText("sha1", text), row.sha1, row.name);
+    assert.equal(hashBytes("sha1", bytes), row.sha1, row.name);
+    assert.match(row.sha1, /^[0-9a-f]{40}$/, row.name);
+    const published = FIPS180_SHA1[row.name];
+    if (published) assert.equal(row.sha1, published, row.name);
+  }
+  assert.notEqual(oracle.rows.find((row) => row.name === "ABC")?.sha1, FIPS180_SHA1.abc);
+
+  for (const row of oracle.lengths) {
+    assert.equal(hashBytes("sha1", new Uint8Array(row.n).fill(0x61)), row.sha1, String(row.n));
+  }
+  const million = new Uint8Array(1_000_000).fill(0x61);
+  assert.equal(hashBytes("sha1", million), oracle.million);
+  const streamed = new Hasher("sha1");
+  streamed.update(million.subarray(0, 500_000));
+  streamed.update(million.subarray(500_000));
+  assert.equal(streamed.finalize(), oracle.million);
+
+  assert.equal(hashBytes("sha1", Uint8Array.from({ length: 256 }, (_byte, index) => index)), oracle.all256);
+  assert.equal(hashBytes("sha1", Uint8Array.of(0x00)), oracle.nul);
+  assert.equal(hashBytes("sha1", Uint8Array.of(0xff)), oracle.ff);
+
+  const eighty = new Uint8Array(80).fill(0x61);
+  const acrossBlock = new Hasher("sha1");
+  acrossBlock.update(eighty.subarray(0, 64));
+  acrossBlock.update(eighty.subarray(64));
+  assert.equal(acrossBlock.finalize(), oracle.eighty);
+
+  const fox = encoder.encode(SHA1_TEXT.fox);
+  const parts = new Hasher("sha1");
+  parts.update(fox.subarray(0, 10));
+  parts.update(fox.subarray(10, 25));
+  parts.update(fox.subarray(25));
+  assert.equal(parts.finalize(), oracle.rows.find((row) => row.name === "fox")?.sha1);
+
+  const replacement = encoder.encode("\uD800");
+  assert.equal(Buffer.from(replacement).toString("hex"), "efbfbd");
+  assert.equal(hashBytes("sha1", replacement), oracle.replacement);
+  const blobBytes = new Uint8Array(await new Blob(["\uD800"]).arrayBuffer());
+  assert.equal(Buffer.from(blobBytes).toString("hex"), "efbfbd");
+  assert.equal(hashBytes("sha1", blobBytes), oracle.replacement);
 }));

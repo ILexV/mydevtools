@@ -102,6 +102,12 @@
  * UTF-8 and UTF-16 of a well-formed character match encode.
  * A lone surrogate is U+FFFD in UTF-8 here. Names, categories,
  * and grapheme breaks are not what this page stores.
+ * Line splits on LF, CR, and CRLF match str.splitlines, including a
+ * trailing break. The page rewrites every break as LF or CRLF.
+ * Vertical tab, form feed, U+001C through U+001E, NEL, and the
+ * Unicode line and paragraph separators are breaks in Python only.
+ * Text sort uses localeCompare. Trim and casefold differ on a few
+ * characters.
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -130,6 +136,7 @@ import { LocalToolError } from "../src/tools/local-tool-error.ts";
 import { convertRadix, type RadixWidth } from "../src/tools/radix.ts";
 import { parseUnixMode, unixModeFromBits } from "../src/tools/unix-mode.ts";
 import { inspectUnicode } from "../src/tools/unicode-inspect.ts";
+import { transformLines, type LineEnding, type LineSort } from "../src/tools/text-lines.ts";
 
 const require = createRequire(import.meta.url);
 const GENERATED = fileURLToPath(new URL("../src/generated/wasm/", import.meta.url));
@@ -6724,4 +6731,457 @@ test("unicode inspector matches Python unicodedata except one Unicode 17 fold", 
   assert.equal(inspectUnicode("x".repeat(100_000)).total, 100_000);
   assert.equal(inspectUnicode("\u{1F389}".repeat(50_000)).total, 50_000);
   assert.equal(unicodeCode(catchUnicode(() => inspectUnicode("\u{1F389}".repeat(50_001)))), "too-long");
+});
+
+interface PyLinePack {
+  lines: string[];
+  keep: string[];
+  lf: string;
+  crlf: string;
+  strip: string;
+  lineStrip: string[];
+}
+
+interface PyLineFold {
+  cp: number;
+  lower: number[];
+  fold: number[];
+}
+
+interface PyLineFloat {
+  kind: string;
+  sign?: number;
+  value?: number;
+}
+
+interface PyLines {
+  python: string;
+  breaks: number[];
+  strips: number[];
+  folds: PyLineFold[];
+  dotted: { lower: number[]; fold: number[] };
+  texts: PyLinePack[];
+  extras: PyLinePack[];
+  sorts: { asc: string[]; desc: string[] }[];
+  unique: { lines: string[]; fold: string[] }[];
+  numbers: PyLineFloat[];
+  numeric: { asc: string[]; desc: string[] }[];
+  longLines: number;
+  exactLines: number;
+}
+
+/**
+ * Ask CPython how it splits lines, strips, and casefolds.
+ * str.splitlines is the oracle for LF, CR, and CRLF. Vertical tab,
+ * form feed, the file separators, NEL, and the Unicode line breaks
+ * are recorded from a full scalar sweep, as are str.strip, str.casefold,
+ * and float.
+ */
+function pythonLines(payload: {
+  texts: string[];
+  extras: string[];
+  sorts: string[][];
+  unique: string[][];
+  numbers: string[];
+  numeric: string[][];
+}): PyLines {
+  const result = spawnSync("python3", ["-c", `
+import json, platform, sys
+payload = json.loads(sys.stdin.read())
+lf_end = chr(10)
+crlf_end = chr(13) + chr(10)
+
+def pack(text):
+    lines = text.splitlines()
+    lf = lf_end.join(lines) + lf_end if lines else ""
+    crlf = crlf_end.join(lines) + crlf_end if lines else ""
+    return {
+        "lines": lines,
+        "keep": text.splitlines(True),
+        "lf": lf,
+        "crlf": crlf,
+        "strip": text.strip(),
+        "lineStrip": [line.strip() for line in lines],
+    }
+
+def classify(token):
+    if token == "":
+        return {"kind": "empty"}
+    try:
+        value = float(token)
+    except ValueError:
+        return {"kind": "reject"}
+    if value != value:
+        return {"kind": "nan"}
+    if value == float("inf"):
+        return {"kind": "inf", "sign": 1}
+    if value == float("-inf"):
+        return {"kind": "inf", "sign": -1}
+    return {"kind": "finite", "value": value}
+
+def num_key(line):
+    text = line.strip()
+    if text == "":
+        return (1, line)
+    try:
+        value = float(text)
+    except ValueError:
+        return (1, line)
+    if value != value or value == float("inf") or value == float("-inf"):
+        return (1, line)
+    return (0, value)
+
+def fold_unique(lines):
+    seen = set()
+    out = []
+    for line in lines:
+        key = line.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(line)
+    return out
+
+breaks = []
+strips = []
+folds = []
+for cp in range(0x110000):
+    if 0xD800 <= cp <= 0xDFFF:
+        continue
+    ch = chr(cp)
+    if ("a" + ch + "b").splitlines() != ["a" + ch + "b"]:
+        breaks.append(cp)
+    if (ch + "a" + ch).strip() == "a":
+        strips.append(cp)
+    low = ch.lower()
+    folded = ch.casefold()
+    if low != folded:
+        folds.append({
+            "cp": cp,
+            "lower": [ord(item) for item in low],
+            "fold": [ord(item) for item in folded],
+        })
+
+dotted = chr(0x130)
+print(json.dumps({
+    "python": platform.python_version(),
+    "breaks": breaks,
+    "strips": strips,
+    "folds": folds,
+    "dotted": {
+        "lower": [ord(item) for item in dotted.lower()],
+        "fold": [ord(item) for item in dotted.casefold()],
+    },
+    "texts": [pack(text) for text in payload["texts"]],
+    "extras": [pack(text) for text in payload["extras"]],
+    "sorts": [{"asc": sorted(lines), "desc": sorted(lines, reverse=True)} for lines in payload["sorts"]],
+    "unique": [{"lines": list(dict.fromkeys(lines)), "fold": fold_unique(lines)} for lines in payload["unique"]],
+    "numbers": [classify(token) for token in payload["numbers"]],
+    "numeric": [{"asc": sorted(lines, key=num_key), "desc": sorted(lines, key=num_key, reverse=True)} for lines in payload["numeric"]],
+    "longLines": len((("x" * 1000001).splitlines())),
+    "exactLines": len((("x" * 1000000).splitlines())),
+}, ensure_ascii=False))
+`], {
+    input: JSON.stringify(payload),
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `python3 exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout) as PyLines;
+}
+
+function lineRun(input: string, patch: {
+  sort?: LineSort;
+  ending?: LineEnding;
+  trim?: boolean;
+  unique?: boolean;
+  caseSensitive?: boolean;
+  dropEmpty?: boolean;
+} = {}) {
+  const sort: LineSort = patch.sort ?? "none";
+  const ending: LineEnding = patch.ending ?? "lf";
+  return transformLines(input, {
+    trim: patch.trim ?? false,
+    unique: patch.unique ?? false,
+    sort,
+    caseSensitive: patch.caseSensitive ?? true,
+    dropEmpty: patch.dropEmpty ?? false,
+    ending,
+  });
+}
+
+function lfLines(text: string): string[] {
+  if (text === "") return [];
+  assert.equal(text.endsWith("\n"), true);
+  return text.slice(0, -1).split("\n");
+}
+
+function codePointsOf(text: string): number[] {
+  return [...text].map((char) => char.codePointAt(0) ?? 0);
+}
+
+function lineCode(error: unknown): string {
+  assert.ok(error instanceof LocalToolError);
+  return error.code;
+}
+
+function catchLines(run: () => unknown): unknown {
+  try {
+    run();
+    return undefined;
+  } catch (error) {
+    return error;
+  }
+}
+
+/**
+ * LF, CR, and CRLF match str.splitlines, then the page joins with one
+ * chosen break. Python also breaks on VT, FF, U+001C through U+001E,
+ * NEL, U+2028, and U+2029. Trim, casefold, and localeCompare are not
+ * strip, casefold, or code-point order.
+ */
+test("text lines match Python splitlines except Unicode breaks, trim, casefold, and sort", { timeout: 180_000 }, () => {
+  assert.equal(new Intl.Collator().resolvedOptions().locale, "ru-RU");
+  assert.equal("a".localeCompare("A"), -1);
+  assert.equal("A".localeCompare("a", undefined, { sensitivity: "accent" }), 0);
+  assert.equal("e".localeCompare("é"), -1);
+  assert.equal("а".localeCompare("А"), -1);
+
+  const texts = [
+    "",
+    "\n",
+    "\n\n",
+    "\n\n\n",
+    "a",
+    "a\n",
+    "a\n\n",
+    "a\n\nb",
+    "a\nb",
+    "a\r\nb",
+    "a\rb",
+    "a\r\n",
+    "\r\n",
+    "\r",
+    "\r\n\r\n",
+    "a\r\nb\nc\r",
+    "\n a \n",
+    "a\r\nb\r\n",
+    " \n\na\n",
+    " \n",
+  ];
+  const nel = "\u0085";
+  const lineSep = "\u2028";
+  const vt = "\u000b";
+  const bom = "\uFEFFa\uFEFF";
+  const fileSep = "\u001ca\u001c";
+  const zwsp = "\u200ba\u200b";
+  const extras = [`a\r${nel}b`, lineSep, vt, bom, `${bom}\n`, fileSep, `${fileSep}\n`, zwsp];
+  const sorts = [
+    ["b", "a", "A", "10", "2"],
+    ["é", "e", "f", "E"],
+    ["a", "A"],
+    ["а", "А"],
+    ["b", "A", "a"],
+  ];
+  const caseLines = ["A", "a", "A"];
+  const foldLines = ["A", "a", "A", "İ", "i", "ß", "ss", "Σ", "ς", "σ", "ﬁ", "fi"];
+  const numbers = ["0x10", "0o10", "0b10", "1_0", "Infinity", "1e309", "inf", "NaN", "1e2", "+5", "1.", ".5", "08", "  2 ", "no", ""];
+  const numericLines = [
+    ["-0", "0", ".5", "1.", "0b10", "2", "+5", "08", "0o10", "10", "0x10", "1e2", "1_0", "inf", "Infinity", "NaN", "no"],
+    ["b", "10", "2"],
+    ["10", "2", "no", "b"],
+  ];
+  const py = pythonLines({
+    texts,
+    extras,
+    sorts,
+    unique: [caseLines, foldLines],
+    numbers,
+    numeric: numericLines,
+  });
+  assert.equal(py.python, "3.14.4");
+
+  for (let index = 0; index < texts.length; index += 1) {
+    const text = texts[index];
+    const row = py.texts[index];
+    const lf = lineRun(text);
+    const crlf = lineRun(text, { ending: "crlf" });
+    assert.equal(lf.before, row.lines.length, JSON.stringify(text));
+    assert.equal(lf.text, row.lf, JSON.stringify(text));
+    assert.equal(crlf.text, row.crlf, JSON.stringify(text));
+    assert.equal(lf.after, row.lines.length, JSON.stringify(text));
+    const trimmed = lineRun(text, { trim: true });
+    const trimmedJoin = row.lineStrip.length === 0 ? "" : `${row.lineStrip.join("\n")}\n`;
+    assert.equal(trimmed.text, trimmedJoin, JSON.stringify(text));
+  }
+
+  const mixed = py.texts[texts.indexOf("a\r\nb")];
+  assert.deepEqual(mixed.lines, ["a", "b"]);
+  assert.deepEqual(mixed.keep, ["a\r\n", "b"]);
+  assert.equal(lineRun("a\r\nb").text, "a\nb\n");
+  assert.equal(lineRun("a\n\nb").text, "a\n\nb\n");
+  assert.deepEqual(py.texts[texts.indexOf("a\n\nb")].lines, ["a", "", "b"]);
+  assert.equal(lineRun("").text, "");
+  assert.equal(lineRun("").before, 0);
+  assert.equal(py.texts[0].lines.length, 0);
+
+  const spaced = py.texts[texts.indexOf(" \n\na\n")];
+  assert.deepEqual(spaced.lines, [" ", "", "a"]);
+  assert.deepEqual(spaced.lineStrip, ["", "", "a"]);
+  assert.equal(lineRun(" \n\na\n", { trim: true, dropEmpty: true }).text, "a\n");
+  assert.equal(lineRun(" \n", { dropEmpty: true }).text, " \n");
+  assert.equal(lineRun(" \n", { trim: true, dropEmpty: true }).text, "");
+  assert.deepEqual(py.texts[texts.indexOf(" \n")].lineStrip, [""]);
+
+  assert.deepEqual(py.breaks, [0x0A, 0x0B, 0x0C, 0x0D, 0x1C, 0x1D, 0x1E, 0x85, 0x2028, 0x2029]);
+  for (const cp of py.breaks) {
+    if (cp === 0x0A || cp === 0x0D) continue;
+    const sample = `a${String.fromCodePoint(cp)}b`;
+    const got = lineRun(sample);
+    assert.equal(got.before, 1, cp.toString(16));
+    assert.equal(got.text, `${sample}\n`, cp.toString(16));
+  }
+
+  const crNel = py.extras[extras.indexOf(`a\r${nel}b`)];
+  assert.deepEqual(crNel.lines, ["a", "", "b"]);
+  assert.deepEqual(codePointsOf(crNel.keep[1]), [0x85]);
+  const crNelPage = lineRun(`a\r${nel}b`);
+  assert.equal(crNelPage.before, 2);
+  assert.equal(crNelPage.text, `a\n${nel}b\n`);
+
+  const loneSep = py.extras[extras.indexOf(lineSep)];
+  assert.deepEqual(loneSep.lines, [""]);
+  assert.equal(lineRun(lineSep).text, `${lineSep}\n`);
+  assert.equal(lineRun(lineSep).before, 1);
+  const loneVt = py.extras[extras.indexOf(vt)];
+  assert.deepEqual(loneVt.lines, [""]);
+  assert.equal(lineRun(vt).text, `${vt}\n`);
+
+  const jsStrips: number[] = [];
+  for (let cp = 0; cp <= 0x10FFFF; cp += 1) {
+    if (cp >= 0xD800 && cp <= 0xDFFF) continue;
+    const ch = String.fromCodePoint(cp);
+    if (`${ch}a${ch}`.trim() === "a") jsStrips.push(cp);
+  }
+  assert.equal(py.strips.length, 29);
+  assert.equal(jsStrips.length, 25);
+  const onlyPy = py.strips.filter((cp) => !jsStrips.includes(cp));
+  const onlyJs = jsStrips.filter((cp) => !py.strips.includes(cp));
+  assert.deepEqual(onlyPy, [0x1C, 0x1D, 0x1E, 0x1F, 0x85]);
+  assert.deepEqual(onlyJs, [0xFEFF]);
+  for (const cp of [0x09, 0x20, 0xA0, 0x1680, 0x2000, 0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000]) {
+    assert.equal(py.strips.includes(cp), true, cp.toString(16));
+    assert.equal(jsStrips.includes(cp), true, cp.toString(16));
+  }
+  assert.equal(py.strips.includes(0x200B), false);
+  assert.equal(jsStrips.includes(0x200B), false);
+  assert.equal(py.extras[extras.indexOf(bom)].strip, bom);
+  assert.equal(lineRun(bom, { trim: true }).text, "a\n");
+  assert.equal(lineRun(`${bom}\n`, { trim: true }).text, "a\n");
+  assert.equal(py.extras[extras.indexOf(fileSep)].strip, "a");
+  assert.deepEqual(py.extras[extras.indexOf(fileSep)].lines, ["", "a"]);
+  assert.equal(lineRun(fileSep, { trim: true }).text, `${fileSep}\n`);
+  assert.deepEqual(py.extras[extras.indexOf(`${fileSep}\n`)].lines, ["", "a", ""]);
+  assert.equal(py.extras[extras.indexOf(zwsp)].strip, zwsp);
+  assert.equal(lineRun(zwsp, { trim: true }).text, `${zwsp}\n`);
+
+  assert.equal(py.folds.length, 297);
+  const lowerMismatches: { cp: number; got: number[]; lower: number[] }[] = [];
+  for (const row of py.folds) {
+    const got = codePointsOf(String.fromCodePoint(row.cp).toLocaleLowerCase());
+    const same = got.length === row.lower.length && got.every((code, at) => code === row.lower[at]);
+    if (!same) lowerMismatches.push({ cp: row.cp, got, lower: row.lower });
+    const folded = got.length === row.fold.length && got.every((code, at) => code === row.fold[at]);
+    assert.equal(folded, false, row.cp.toString(16));
+  }
+  assert.deepEqual(lowerMismatches, []);
+  const eszett = py.folds.find((row) => row.cp === 0xDF);
+  const finalSigma = py.folds.find((row) => row.cp === 0x3C2);
+  const ligature = py.folds.find((row) => row.cp === 0xFB01);
+  const micro = py.folds.find((row) => row.cp === 0xB5);
+  assert.deepEqual(eszett?.lower, [0xDF]);
+  assert.deepEqual(eszett?.fold, [0x73, 0x73]);
+  assert.deepEqual(finalSigma?.lower, [0x3C2]);
+  assert.deepEqual(finalSigma?.fold, [0x3C3]);
+  assert.deepEqual(ligature?.lower, [0xFB01]);
+  assert.deepEqual(ligature?.fold, [0x66, 0x69]);
+  assert.deepEqual(micro?.lower, [0xB5]);
+  assert.deepEqual(micro?.fold, [0x3BC]);
+  assert.equal(py.folds.some((row) => row.cp === 0x130), false);
+  assert.equal(py.folds.some((row) => row.cp === 0x131), false);
+  assert.deepEqual(py.dotted.lower, [0x69, 0x307]);
+  assert.deepEqual(py.dotted.fold, [0x69, 0x307]);
+  assert.deepEqual(codePointsOf("İ".toLocaleLowerCase()), [0x69, 0x307]);
+  assert.deepEqual(codePointsOf("I".toLocaleLowerCase()), [0x69]);
+  assert.deepEqual(codePointsOf("i".toLocaleLowerCase()), [0x69]);
+
+  assert.deepEqual(py.unique[0].lines, ["A", "a"]);
+  assert.equal(lineRun(caseLines.join("\n"), { unique: true }).text, "A\na\n");
+  assert.deepEqual(py.unique[1].lines, ["A", "a", "İ", "i", "ß", "ss", "Σ", "ς", "σ", "ﬁ", "fi"]);
+  assert.equal(lineRun(foldLines.join("\n"), { unique: true }).text, `${py.unique[1].lines.join("\n")}\n`);
+  assert.deepEqual(py.unique[1].fold, ["A", "İ", "i", "ß", "Σ", "ﬁ"]);
+  const foldedPage = lineRun(foldLines.join("\n"), { unique: true, caseSensitive: false });
+  assert.equal(foldedPage.text, "A\nİ\ni\nß\nss\nΣ\nς\nﬁ\nfi\n");
+  assert.notDeepEqual(lfLines(foldedPage.text), py.unique[1].fold);
+
+  assert.deepEqual(py.sorts[0].asc, ["10", "2", "A", "a", "b"]);
+  assert.equal(lineRun(sorts[0].join("\n"), { sort: "asc" }).text, "10\n2\na\nA\nb\n");
+  assert.deepEqual(py.sorts[1].asc, ["E", "e", "f", "é"]);
+  assert.equal(lineRun(sorts[1].join("\n"), { sort: "asc" }).text, "e\nE\né\nf\n");
+  assert.deepEqual(py.sorts[2].asc, ["A", "a"]);
+  assert.equal(lineRun(sorts[2].join("\n"), { sort: "asc" }).text, "a\nA\n");
+  assert.equal(lineRun(sorts[2].join("\n"), { sort: "asc", caseSensitive: false }).text, "a\nA\n");
+  assert.deepEqual(py.sorts[3].asc, ["А", "а"]);
+  assert.equal(lineRun(sorts[3].join("\n"), { sort: "asc" }).text, "а\nА\n");
+  assert.deepEqual(py.sorts[4].asc, ["A", "a", "b"]);
+  assert.equal(lineRun(sorts[4].join("\n"), { sort: "asc", caseSensitive: false }).text, "A\na\nb\n");
+
+  const kindByToken = new Map(numbers.map((token, index) => [token, py.numbers[index]]));
+  for (const token of ["0x10", "0o10", "0b10", "no"]) assert.equal(kindByToken.get(token)?.kind, "reject", token);
+  assert.equal(kindByToken.get("1_0")?.kind, "finite");
+  assert.equal(kindByToken.get("1_0")?.value, 10);
+  assert.equal(kindByToken.get("Infinity")?.kind, "inf");
+  assert.equal(kindByToken.get("1e309")?.kind, "inf");
+  assert.equal(kindByToken.get("inf")?.kind, "inf");
+  assert.equal(kindByToken.get("NaN")?.kind, "nan");
+  assert.equal(kindByToken.get("")?.kind, "empty");
+  for (const [token, value] of [["1e2", 100], ["+5", 5], ["1.", 1], [".5", 0.5], ["08", 8], ["  2 ", 2]] as [string, number][]) {
+    assert.equal(kindByToken.get(token)?.kind, "finite", token);
+    assert.equal(kindByToken.get(token)?.value, value, token);
+  }
+  assert.equal(Number("0x10"), 16);
+  assert.equal(Number("0o10"), 8);
+  assert.equal(Number("0b10"), 2);
+  assert.equal(Number.isNaN(Number("1_0")), true);
+  assert.equal(Number.isFinite(Number("Infinity")), false);
+  assert.equal(Number.isFinite(Number("1e309")), false);
+  assert.equal(Number.isNaN(Number("inf")), true);
+  assert.equal(Number.isNaN(Number("NaN")), true);
+  assert.equal(Number("1e2"), 100);
+  assert.equal(Number("+5"), 5);
+  assert.equal(Number("1."), 1);
+  assert.equal(Number(".5"), 0.5);
+  assert.equal(Number("08"), 8);
+  assert.equal(Number("  2 "), 2);
+
+  const numericText = numericLines[0].join("\n");
+  const numericPage = lineRun(numericText, { sort: "numeric" });
+  assert.equal(numericPage.text, "-0\n0\n.5\n1.\n0b10\n2\n+5\n08\n0o10\n10\n0x10\n1e2\n1_0\ninf\nInfinity\nNaN\nno\n");
+  assert.notDeepEqual(lfLines(numericPage.text), py.numeric[0].asc);
+  assert.ok(py.numeric[0].asc.indexOf("1_0") < py.numeric[0].asc.indexOf("0x10"));
+  assert.equal(lineRun(["b", "10", "2"].join("\n"), { sort: "numeric-desc" }).text, "10\n2\nb\n");
+  assert.deepEqual(py.numeric[1].desc, ["b", "10", "2"]);
+  assert.equal(lineRun(["10", "2", "no", "b"].join("\n"), { sort: "numeric-desc" }).text, "10\n2\nno\nb\n");
+  assert.deepEqual(py.numeric[2].desc, ["no", "b", "10", "2"]);
+
+  assert.equal(py.longLines, 1);
+  assert.equal(py.exactLines, 1);
+  assert.equal(lineCode(catchLines(() => lineRun("x".repeat(1_000_001)))), "too-long");
+  const exact = lineRun("x".repeat(1_000_000));
+  assert.equal(exact.before, 1);
+  assert.equal(exact.text.length, 1_000_001);
+  assert.equal(exact.text.endsWith("\n"), true);
 });

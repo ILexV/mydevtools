@@ -112,8 +112,13 @@
  * dropped, integers are rewritten in decimal, and a space before a
  * time becomes T. Signed hex, leading zeros, calendar checks, inline
  * newlines, and multiline quotes differ.
+ * Image metadata matches Pillow on EXIF, GPS, and pixel size for JPEG,
+ * PNG, and WebP. ICC stays and the coded pixels are not rewritten.
+ * Comment text, PNG text bodies, IPTC captions, and the WebP XMP flag
+ * differ. System python3 has no PIL module.
  */
 import { createRequire } from "node:module";
+import { homedir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { createCipheriv } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
@@ -142,6 +147,7 @@ import { parseUnixMode, unixModeFromBits } from "../src/tools/unix-mode.ts";
 import { inspectUnicode } from "../src/tools/unicode-inspect.ts";
 import { transformLines, type LineEnding, type LineSort } from "../src/tools/text-lines.ts";
 import { formatToml, validateToml } from "../src/tools/toml-format.ts";
+import { inspectImage } from "../src/tools/image-metadata.ts";
 
 const require = createRequire(import.meta.url);
 const GENERATED = fileURLToPath(new URL("../src/generated/wasm/", import.meta.url));
@@ -7694,4 +7700,630 @@ test("toml format matches tomllib except signed bases, calendar dates, and multi
   assert.equal(local.overCap.code, "too-long");
   assert.equal(py.rows.overCap.src.ok, true);
   assert.deepEqual(py.rows.overCap.src.canon, { t: "table", keys: ["a"], items: [["a", { t: "int", v: "1" }]] });
+});
+
+interface PillowField {
+  id: string;
+  value: string;
+}
+
+interface PillowGps {
+  latitude: string;
+  longitude: string;
+}
+
+interface PillowShot {
+  b64: string;
+  format: string | null;
+  size: number[] | null;
+  fields: PillowField[];
+  gps: PillowGps | null;
+  comment: string | null;
+  xmp: string | null;
+  xmp_len: number | null;
+  icc_len: number;
+  text: Record<string, string>;
+  iptc: string | null;
+  iptc_len: number | null;
+  comment_len: number | null;
+  vp8x: number | null;
+  extra: PillowField[];
+  gps_extra: PillowField[];
+  open_error: string | null;
+}
+
+interface PillowMake {
+  python: string;
+  pillow: string;
+  images: Record<string, PillowShot>;
+}
+
+interface PillowCheck {
+  python: string;
+  pillow: string;
+  rows: Record<string, {
+    opened: boolean;
+    pixels: boolean;
+    exif: number;
+    xmp: boolean;
+    icc_len: number;
+    text: string[];
+    comment: boolean;
+    iptc: boolean;
+    error: string | null;
+  }>;
+}
+
+let pillowBin = "";
+
+/** Use python3 when it can import PIL, otherwise an interpreter that already has Pillow. */
+function pillowPython(): string {
+  if (pillowBin) return pillowBin;
+  const candidates = ["python3"];
+  const root = path.join(homedir(), ".local", "share", "uv", "tools");
+  if (existsSync(root)) {
+    for (const name of readdirSync(root)) {
+      const bin = path.join(root, name, "bin", "python");
+      if (existsSync(bin)) candidates.push(bin);
+    }
+  }
+  for (const cmd of candidates) {
+    const result = spawnSync(cmd, ["-c", "import PIL"], { encoding: "utf8" });
+    if (result.status === 0) {
+      pillowBin = cmd;
+      return cmd;
+    }
+  }
+  throw new Error("Pillow is not importable");
+}
+
+/**
+ * Build small JPEG, PNG, and WebP files in Pillow and read them back.
+ * make prints Pillow's EXIF, GPS, and chunk sizes. check reopens a stripped copy.
+ */
+function runPillow(mode: string, input: string): PillowMake | PillowCheck {
+  const result = spawnSync(pillowPython(), ["-c", `
+import base64, io, json, struct, sys
+from PIL import Image, ImageCms
+from PIL.ExifTags import Base, GPS
+from PIL.IptcImagePlugin import getiptcinfo
+from PIL.PngImagePlugin import PngInfo
+from PIL.TiffImagePlugin import IFDRational
+import PIL
+
+FIELD = [
+    (0x010E, "description"),
+    (0x010F, "make"),
+    (0x0110, "model"),
+    (0x0112, "orientation"),
+    (0x0131, "software"),
+    (0x0132, "datetime"),
+    (0x013B, "artist"),
+    (0x8298, "copyright"),
+    (0x829A, "exposure"),
+    (0x829D, "fnumber"),
+    (0x8827, "iso"),
+    (0x9003, "datetime-original"),
+    (0x920A, "focal"),
+    (0xA002, "pixel-width"),
+    (0xA003, "pixel-height"),
+]
+KNOWN = {tag for tag, _name in FIELD} | {0x8769, 0x8825}
+
+def text_of(value):
+    if isinstance(value, IFDRational):
+        num = int(value.numerator)
+        den = int(value.denominator)
+        return str(num) if den == 1 else f"{num}/{den}"
+    if isinstance(value, bytes):
+        return value.decode("latin-1")
+    if isinstance(value, tuple):
+        return " ".join(text_of(part) for part in value)
+    return str(value)
+
+def dms(parts, ref, negative):
+    value = float(parts[0]) + float(parts[1]) / 60 + float(parts[2]) / 3600
+    if str(ref).startswith(negative):
+        value = -value
+    return format(value, ".6f")
+
+def icc_bytes():
+    return ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+
+def fill_exif(south):
+    exif = Image.Exif()
+    exif[Base.Make] = "Canon"
+    exif[Base.Model] = "R5"
+    exif[Base.DateTime] = "2020:01:02 03:04:05"
+    exif[Base.Orientation] = 6
+    exif[Base.ImageDescription] = "a photo"
+    exif[Base.Software] = "Pillow"
+    exif[Base.Artist] = "Ada"
+    exif[Base.Copyright] = "Ada 2020"
+    sub = exif.get_ifd(0x8769)
+    sub[Base.ExposureTime] = IFDRational(1, 200)
+    sub[Base.FNumber] = IFDRational(28, 10)
+    sub[Base.ISOSpeedRatings] = 100
+    sub[Base.DateTimeOriginal] = "2020:01:02 03:04:06"
+    sub[Base.FocalLength] = IFDRational(50, 1)
+    sub[Base.ExifImageWidth] = 4
+    sub[Base.ExifImageHeight] = 2
+    sub[Base.UserComment] = "note"
+    sub[Base.LensModel] = "RF 50"
+    gps = exif.get_ifd(0x8825)
+    gps[GPS.GPSLatitudeRef] = "S" if south else "N"
+    gps[GPS.GPSLatitude] = (IFDRational(55, 1), IFDRational(45, 1), IFDRational(30123, 1000))
+    gps[GPS.GPSLongitudeRef] = "W" if south else "E"
+    gps[GPS.GPSLongitude] = (IFDRational(37, 1), IFDRational(36, 1), IFDRational(0, 1))
+    gps[GPS.GPSAltitudeRef] = bytes([0])
+    gps[GPS.GPSAltitude] = IFDRational(12, 1)
+    return exif
+
+def marker_payload(raw, marker, prefix):
+    i = 2
+    while i + 3 < len(raw):
+        if raw[i] != 0xFF:
+            return None
+        at = i + 1
+        while at < len(raw) and raw[at] == 0xFF:
+            at += 1
+        kind = raw[at]
+        if kind in (0xDA, 0xD9):
+            return None
+        if kind in (0x00, 0x01) or 0xD0 <= kind <= 0xD7:
+            i = at + 1
+            continue
+        length = int.from_bytes(raw[at + 1:at + 3], "big")
+        payload = raw[at + 3:at + 1 + length]
+        if kind == marker and (prefix is None or payload.startswith(prefix)):
+            return payload
+        i = at + 1 + length
+    return None
+
+def vp8x_flag(raw):
+    if len(raw) < 21 or raw[12:16] != b"VP8X":
+        return None
+    return raw[20]
+
+def shot(raw):
+    item = {
+        "b64": base64.b64encode(raw).decode(),
+        "format": None,
+        "size": None,
+        "fields": [],
+        "gps": None,
+        "comment": None,
+        "xmp": None,
+        "xmp_len": None,
+        "icc_len": 0,
+        "text": {},
+        "iptc": None,
+        "iptc_len": None,
+        "comment_len": None,
+        "vp8x": vp8x_flag(raw),
+        "extra": [],
+        "gps_extra": [],
+        "open_error": None,
+    }
+    xmp_payload = marker_payload(raw, 0xE1, b"http://ns.adobe.com/xap/1.0/")
+    if xmp_payload is not None:
+        item["xmp_len"] = len(xmp_payload)
+    iptc_payload = marker_payload(raw, 0xED, None)
+    if iptc_payload is not None:
+        item["iptc_len"] = len(iptc_payload)
+    comment_payload = marker_payload(raw, 0xFE, None)
+    if comment_payload is not None:
+        item["comment_len"] = len(comment_payload)
+    try:
+        im = Image.open(io.BytesIO(raw))
+        im.load()
+    except Exception as error:
+        item["open_error"] = type(error).__name__ + ": " + str(error)
+        return item
+    item["format"] = im.format
+    item["size"] = list(im.size)
+    exif = im.getexif()
+    merged = exif._get_merged_dict()
+    for tag, name in FIELD:
+        if tag in merged:
+            item["fields"].append({"id": name, "value": text_of(merged[tag])})
+    for tag, value in merged.items():
+        if tag not in KNOWN:
+            item["extra"].append({"id": format(int(tag), "04x"), "value": text_of(value)})
+    gps_ifd = exif.get_ifd(0x8825)
+    if 2 in gps_ifd and 4 in gps_ifd:
+        item["gps"] = {
+            "latitude": dms(gps_ifd[2], gps_ifd.get(1, "N"), "S"),
+            "longitude": dms(gps_ifd[4], gps_ifd.get(3, "E"), "W"),
+        }
+    for tag, value in gps_ifd.items():
+        if tag not in (1, 2, 3, 4):
+            item["gps_extra"].append({"id": format(int(tag), "04x"), "value": text_of(value)})
+    comment = im.info.get("comment")
+    if isinstance(comment, bytes):
+        item["comment"] = comment.decode("latin-1")
+    xmp = im.info.get("xmp")
+    if isinstance(xmp, bytes):
+        item["xmp"] = xmp.decode("utf-8")
+    icc = im.info.get("icc_profile")
+    if isinstance(icc, bytes):
+        item["icc_len"] = len(icc)
+    if hasattr(im, "text"):
+        for key, value in im.text.items():
+            item["text"][str(key)] = str(value)
+    try:
+        found = getiptcinfo(im)
+    except Exception:
+        found = None
+    if found and (2, 120) in found:
+        caption = found[(2, 120)]
+        item["iptc"] = caption.decode("latin-1") if isinstance(caption, bytes) else str(caption)
+    return item
+
+def app1(payload):
+    return bytes([0xFF, 0xE1]) + struct.pack(">H", len(payload) + 2) + payload
+
+def tiff_app1(little):
+    order = "<" if little else ">"
+    def pack(fmt, *values):
+        return struct.pack(order + fmt, *values)
+    make = b"Canon" + bytes([0])
+    make_at = 8 + 2 + 24 + 4
+    orient = 1 if little else (1 << 16)
+    entries = pack("HHII", 0x010F, 2, len(make), make_at)
+    entries += pack("HHII", 0x0112, 3, 1, orient)
+    body = (b"II" if little else b"MM") + pack("HI", 42, 8) + pack("H", 2) + entries + pack("I", 0) + make
+    return app1(b"Exif" + bytes([0, 0]) + body)
+
+def iptc_app13():
+    caption = b"hello"
+    field = bytes([0x1C, 0x02, 0x78]) + struct.pack(">H", len(caption)) + caption
+    body = b"Photoshop 3.0" + bytes([0]) + b"8BIM" + struct.pack(">H", 0x0404) + bytes([0, 0]) + struct.pack(">I", len(field)) + field
+    if len(body) % 2:
+        body += bytes([0])
+    return bytes([0xFF, 0xED]) + struct.pack(">H", len(body) + 2) + body
+
+def splice(jpeg, extra):
+    return jpeg[:2] + extra + jpeg[2:]
+
+def make():
+    icc = icc_bytes()
+    north = fill_exif(False)
+    south = fill_exif(True)
+    xmp = b'<x:xmpmeta xmlns:x="adobe:ns:meta/">oracle</x:xmpmeta>'
+    picture = Image.new("RGB", (4, 2), (10, 20, 30))
+    images = {}
+    buf = io.BytesIO()
+    picture.save(buf, format="JPEG", quality=90, exif=north, icc_profile=icc, comment=b"hello", xmp=xmp)
+    images["jpeg"] = buf.getvalue()
+    buf = io.BytesIO()
+    picture.save(buf, format="JPEG", quality=90, exif=south)
+    images["jpeg-south"] = buf.getvalue()
+    buf = io.BytesIO()
+    picture.save(buf, format="JPEG", quality=90)
+    plain = buf.getvalue()
+    images["jpeg-plain"] = plain
+    buf = io.BytesIO()
+    picture.save(buf, format="JPEG", quality=90, comment=bytes([99, 97, 102, 233]))
+    images["jpeg-latin"] = buf.getvalue()
+    buf = io.BytesIO()
+    picture.save(buf, format="JPEG", quality=90, comment=b"A" * 181)
+    images["jpeg-long"] = buf.getvalue()
+    images["jpeg-iptc"] = splice(plain, iptc_app13())
+    images["jpeg-be"] = splice(plain, tiff_app1(False))
+    images["jpeg-le"] = splice(plain, tiff_app1(True))
+    cafe = Image.Exif()
+    cafe[Base.ImageDescription] = "Café"
+    buf = io.BytesIO()
+    picture.save(buf, format="JPEG", quality=90, exif=cafe)
+    images["jpeg-cafe"] = buf.getvalue()
+    info = PngInfo()
+    info.add_text("Comment", "hello")
+    info.add_text("Author", "Ada", zip=True)
+    info.add_itxt("Title", "привет")
+    info.add(b"tIME", struct.pack(">HBBBBB", 2020, 1, 2, 3, 4, 5))
+    buf = io.BytesIO()
+    picture.save(buf, format="PNG", pnginfo=info, exif=north, icc_profile=icc)
+    images["png"] = buf.getvalue()
+    long_text = PngInfo()
+    long_text.add_text("Comment", "Z" * 501)
+    buf = io.BytesIO()
+    picture.save(buf, format="PNG", pnginfo=long_text)
+    images["png-long"] = buf.getvalue()
+    buf = io.BytesIO()
+    picture.save(buf, format="PNG")
+    images["png-plain"] = buf.getvalue()
+    buf = io.BytesIO()
+    picture.save(buf, format="WEBP", lossless=True, quality=100, exif=north, xmp=xmp, icc_profile=icc)
+    images["webp"] = buf.getvalue()
+    buf = io.BytesIO()
+    picture.save(buf, format="WEBP", lossless=True, quality=100)
+    images["webp-plain"] = buf.getvalue()
+    buf = io.BytesIO()
+    picture.save(buf, format="GIF")
+    images["gif"] = buf.getvalue()
+    buf = io.BytesIO()
+    picture.save(buf, format="BMP")
+    images["bmp"] = buf.getvalue()
+    tiny = Image.Exif()
+    tiny[Base.Make] = "Canon"
+    buf = io.BytesIO()
+    picture.save(buf, format="TIFF", exif=tiny)
+    images["tiff"] = buf.getvalue()
+    images["soi-eoi"] = bytes([0xFF, 0xD8, 0xFF, 0xD9])
+    images["soi"] = bytes([0xFF, 0xD8])
+    images["empty"] = b""
+    images["truncated"] = bytes.fromhex("ffd8ffe10010")
+    return {"images": {name: shot(raw) for name, raw in images.items()}}
+
+def pixels(im):
+    data = list(im.get_flattened_data())
+    return [list(pixel) if isinstance(pixel, tuple) else pixel for pixel in data]
+
+def check(payload):
+    rows = {}
+    for name, item in payload.items():
+        raw = base64.b64decode(item["raw"])
+        stripped = base64.b64decode(item["stripped"])
+        try:
+            before = Image.open(io.BytesIO(raw))
+            before.load()
+            after = Image.open(io.BytesIO(stripped))
+            after.load()
+        except Exception as error:
+            rows[name] = {
+                "opened": False,
+                "pixels": False,
+                "exif": -1,
+                "xmp": False,
+                "icc_len": 0,
+                "text": [],
+                "comment": False,
+                "iptc": False,
+                "error": type(error).__name__ + ": " + str(error),
+            }
+            continue
+        icc = after.info.get("icc_profile")
+        try:
+            iptc = bool(getiptcinfo(after))
+        except Exception:
+            iptc = False
+        rows[name] = {
+            "opened": True,
+            "pixels": pixels(before) == pixels(after),
+            "exif": len(after.getexif()),
+            "xmp": "xmp" in after.info,
+            "icc_len": len(icc) if isinstance(icc, bytes) else 0,
+            "text": sorted(str(key) for key in getattr(after, "text", {})),
+            "comment": after.info.get("comment") is not None,
+            "iptc": iptc,
+            "error": None,
+        }
+    return {"rows": rows}
+
+mode = sys.argv[1]
+if mode == "make":
+    body = make()
+elif mode == "check":
+    body = check(json.loads(sys.stdin.read()))
+else:
+    raise SystemExit("unknown mode")
+body["python"] = sys.version.split()[0]
+body["pillow"] = PIL.__version__
+json.dump(body, sys.stdout)
+`, mode], {
+    input,
+    encoding: "utf8",
+    maxBuffer: 8 * 1024 * 1024,
+  });
+  if (result.status !== 0) {
+    throw new Error(result.stderr || `pillow python exited ${result.status}`);
+  }
+  return JSON.parse(result.stdout);
+}
+
+function shotBytes(shot: PillowShot): Uint8Array {
+  return new Uint8Array(Buffer.from(shot.b64, "base64"));
+}
+
+function imageCode(bytes: Uint8Array): string {
+  try {
+    inspectImage(bytes);
+    return "";
+  } catch (error) {
+    return error instanceof LocalToolError ? error.code : error instanceof Error ? error.name : "error";
+  }
+}
+
+function jpegTail(bytes: Uint8Array): Uint8Array | null {
+  let i = 2;
+  while (i + 1 < bytes.length) {
+    if (bytes[i] !== 0xff) return null;
+    let at = i + 1;
+    while (at < bytes.length && bytes[at] === 0xff) at += 1;
+    const marker = bytes[at] ?? 0;
+    if (marker === 0xda) return bytes.subarray(at - 1);
+    if (marker === 0x00 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      i = at + 1;
+      continue;
+    }
+    if (at + 3 > bytes.length) return null;
+    const length = ((bytes[at + 1] ?? 0) << 8) | (bytes[at + 2] ?? 0);
+    i = at + 1 + length;
+  }
+  return null;
+}
+
+function pngIdat(bytes: Uint8Array): Buffer {
+  const parts: Buffer[] = [];
+  let i = 8;
+  while (i + 12 <= bytes.length) {
+    const length = ((bytes[i] ?? 0) << 24) | ((bytes[i + 1] ?? 0) << 16) | ((bytes[i + 2] ?? 0) << 8) | (bytes[i + 3] ?? 0);
+    const type = Buffer.from(bytes.subarray(i + 4, i + 8)).toString("latin1");
+    if (type === "IDAT") parts.push(Buffer.from(bytes.subarray(i + 8, i + 8 + length)));
+    i += 12 + length;
+    if (type === "IEND") break;
+  }
+  return Buffer.concat(parts);
+}
+
+function webpChunk(bytes: Uint8Array, id: string): Uint8Array | null {
+  let i = 12;
+  while (i + 8 <= bytes.length) {
+    const name = Buffer.from(bytes.subarray(i, i + 4)).toString("latin1");
+    const size = (bytes[i + 4] ?? 0) | ((bytes[i + 5] ?? 0) << 8) | ((bytes[i + 6] ?? 0) << 16) | ((bytes[i + 7] ?? 0) << 24);
+    if (name === id) return bytes.subarray(i + 8, i + 8 + size);
+    i += 8 + size + (size & 1);
+  }
+  return null;
+}
+
+test("image metadata matches Pillow except text, comments, and the WebP flag", () => {
+  const made = runPillow("make", "") as PillowMake;
+  assert.equal(made.python, "3.12.13");
+  assert.equal(made.pillow, "12.2.0");
+  const images = made.images;
+
+  for (const name of ["jpeg", "jpeg-south", "png", "webp"]) {
+    const shot = images[name];
+    const report = inspectImage(shotBytes(shot));
+    assert.equal(report.width, 4, name);
+    assert.equal(report.height, 2, name);
+    assert.deepEqual(report.fields, shot.fields, name);
+    assert.deepEqual(report.gps, shot.gps, name);
+    assert.equal(report.changed, true, name);
+    assert.equal(shot.fields.find((field) => field.id === "make")?.value, "Canon", name);
+    assert.equal(shot.fields.find((field) => field.id === "exposure")?.value, "1/200", name);
+    assert.equal(shot.fields.find((field) => field.id === "fnumber")?.value, "14/5", name);
+    assert.equal(shot.fields.find((field) => field.id === "iso")?.value, "100", name);
+    assert.equal(shot.fields.find((field) => field.id === "focal")?.value, "50", name);
+  }
+  assert.deepEqual(images.jpeg.gps, { latitude: "55.758367", longitude: "37.600000" });
+  assert.deepEqual(images["jpeg-south"].gps, { latitude: "-55.758367", longitude: "-37.600000" });
+  assert.equal(images.jpeg.extra.find((field) => field.id === "9286")?.value, "note");
+  assert.equal(images.jpeg.extra.find((field) => field.id === "a434")?.value, "RF 50");
+  assert.equal(images.jpeg.gps_extra.find((field) => field.id === "0006")?.value, "12");
+  assert.equal(inspectImage(shotBytes(images.jpeg)).fields.some((field) => field.id === "lens"), false);
+  assert.equal(Object.keys(inspectImage(shotBytes(images.jpeg)).gps ?? {}).join(","), "latitude,longitude");
+
+  const jpeg = inspectImage(shotBytes(images.jpeg));
+  assert.equal(jpeg.notes.find((note) => note.id === "comment")?.detail, "hello");
+  assert.equal(images.jpeg.comment, "hello");
+  assert.equal(images.jpeg.xmp, '<x:xmpmeta xmlns:x="adobe:ns:meta/">oracle</x:xmpmeta>');
+  assert.equal(images.jpeg.xmp_len, 83);
+  assert.equal(jpeg.notes.find((note) => note.id === "xmp")?.detail, "83");
+  assert.equal(images.jpeg.icc_len, 588);
+
+  const latin = inspectImage(shotBytes(images["jpeg-latin"]));
+  assert.equal(latin.notes.find((note) => note.id === "comment")?.detail, "4");
+  assert.equal(images["jpeg-latin"].comment, "café");
+  assert.equal(images["jpeg-latin"].comment_len, 4);
+  const longComment = inspectImage(shotBytes(images["jpeg-long"]));
+  assert.equal(longComment.notes.find((note) => note.id === "comment")?.detail, "181");
+  assert.equal(images["jpeg-long"].comment?.length, 181);
+
+  const iptc = inspectImage(shotBytes(images["jpeg-iptc"]));
+  assert.equal(images["jpeg-iptc"].iptc, "hello");
+  assert.equal(images["jpeg-iptc"].iptc_len, 36);
+  assert.equal(iptc.notes.find((note) => note.id === "iptc")?.detail, "36");
+
+  for (const name of ["jpeg-be", "jpeg-le"]) {
+    const report = inspectImage(shotBytes(images[name]));
+    assert.deepEqual(report.fields, images[name].fields, name);
+    assert.equal(report.fields.find((field) => field.id === "make")?.value, "Canon", name);
+    assert.equal(report.fields.find((field) => field.id === "orientation")?.value, "1", name);
+    assert.equal(report.gps, null, name);
+  }
+
+  const cafe = inspectImage(shotBytes(images["jpeg-cafe"]));
+  assert.equal(cafe.fields.find((field) => field.id === "description")?.value, "Caf?");
+  assert.equal(images["jpeg-cafe"].fields.find((field) => field.id === "description")?.value, "Caf?");
+
+  const png = inspectImage(shotBytes(images.png));
+  assert.deepEqual(png.notes, [
+    { id: "png-text", detail: "Comment: hello" },
+    { id: "png-compressed", detail: "Author" },
+    { id: "png-compressed", detail: "Title" },
+    { id: "time", detail: "2020-01-02 03:04:05" },
+  ]);
+  assert.equal(images.png.text.Comment, "hello");
+  assert.equal(images.png.text.Author, "Ada");
+  assert.equal(images.png.text.Title, "привет");
+  assert.equal(images.png.icc_len, 588);
+  const pngLong = inspectImage(shotBytes(images["png-long"]));
+  assert.deepEqual(pngLong.notes, [{ id: "png-text", detail: "Comment" }]);
+  assert.equal(images["png-long"].text.Comment?.length, 501);
+
+  const webp = inspectImage(shotBytes(images.webp));
+  assert.equal(webp.notes.find((note) => note.id === "xmp")?.detail, "54");
+  assert.equal(images.webp.xmp?.length, 54);
+  assert.equal(images.webp.vp8x, 0x2c);
+  assert.equal(webpChunk(webp.stripped, "VP8X")?.[0], 0x24);
+  assert.equal(webpChunk(webp.stripped, "EXIF"), null);
+  assert.equal(webpChunk(webp.stripped, "XMP "), null);
+  assert.equal(webpChunk(webp.stripped, "ICCP")?.length, 588);
+  assert.deepEqual(webpChunk(webp.stripped, "VP8L"), webpChunk(shotBytes(images.webp), "VP8L"));
+
+  for (const name of ["jpeg-plain", "png-plain", "webp-plain"]) {
+    const report = inspectImage(shotBytes(images[name]));
+    assert.equal(report.changed, false, name);
+    assert.equal(report.fields.length, 0, name);
+    assert.equal(report.gps, null, name);
+    assert.deepEqual(Buffer.from(report.stripped), Buffer.from(shotBytes(images[name])), name);
+    assert.equal(images[name].icc_len, 0, name);
+  }
+
+  const jpegRaw = shotBytes(images.jpeg);
+  assert.deepEqual(jpegTail(jpeg.stripped), jpegTail(jpegRaw));
+  assert.deepEqual(pngIdat(png.stripped), pngIdat(shotBytes(images.png)));
+
+  const strippedNames = [
+    "jpeg", "jpeg-south", "jpeg-plain", "jpeg-latin", "jpeg-long", "jpeg-iptc",
+    "jpeg-be", "jpeg-le", "jpeg-cafe", "png", "png-long", "png-plain", "webp", "webp-plain",
+  ];
+  const payload: Record<string, { raw: string; stripped: string }> = {};
+  for (const name of strippedNames) {
+    const report = inspectImage(shotBytes(images[name]));
+    payload[name] = {
+      raw: images[name].b64,
+      stripped: Buffer.from(report.stripped).toString("base64"),
+    };
+  }
+  const checked = runPillow("check", JSON.stringify(payload)) as PillowCheck;
+  for (const name of strippedNames) {
+    const row = checked.rows[name];
+    assert.equal(row.opened, true, name);
+    assert.equal(row.pixels, true, name);
+    assert.equal(row.exif, 0, name);
+    assert.equal(row.xmp, false, name);
+    assert.equal(row.comment, false, name);
+    assert.equal(row.iptc, false, name);
+    assert.deepEqual(row.text, [], name);
+    assert.equal(row.icc_len, images[name].icc_len, name);
+    assert.equal(row.error, null, name);
+  }
+
+  for (const name of ["gif", "bmp", "tiff", "empty", "truncated"]) {
+    assert.equal(imageCode(shotBytes(images[name])), "unsupported", name);
+  }
+  assert.equal(images.gif.format, "GIF");
+  assert.deepEqual(images.gif.size, [4, 2]);
+  assert.equal(images.bmp.format, "BMP");
+  assert.equal(images.tiff.format, "TIFF");
+  assert.equal(images.tiff.fields.find((field) => field.id === "make")?.value, "Canon");
+  assert.match(images.empty.open_error ?? "", /cannot identify/);
+  assert.match(images.truncated.open_error ?? "", /Truncated File Read/);
+  assert.match(images["soi-eoi"].open_error ?? "", /cannot identify/);
+  assert.match(images.soi.open_error ?? "", /cannot identify/);
+
+  const markerOnly = inspectImage(shotBytes(images["soi-eoi"]));
+  assert.equal(markerOnly.format, "jpeg");
+  assert.equal(markerOnly.width, null);
+  assert.equal(markerOnly.changed, false);
+  assert.equal(markerOnly.stripped.length, 4);
+  const soi = inspectImage(shotBytes(images.soi));
+  assert.equal(soi.format, "jpeg");
+  assert.equal(soi.width, null);
+  assert.equal(soi.changed, false);
+  assert.equal(soi.stripped.length, 2);
 });

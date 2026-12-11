@@ -131,6 +131,8 @@
  * sqlite3 imports and is a database engine. formatSql is not called.
  * Python 3.14 has no MessagePack module. msgpack and umsgpack do not
  * import. json does and is a different format. encodeMsgpack is not called.
+ * Python 3.14 has no CBOR module. cbor and cbor2 do not import.
+ * json does and is a different format. encodeCbor is not called.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -8952,6 +8954,42 @@ print(json.dumps({
   assert.equal(report.python, "3.14.4");
   assert.equal(report.json, "json");
   assert.deepEqual(report.missing.map((row) => row.name), ["msgpack", "umsgpack"]);
+  for (const row of report.missing) {
+    assert.equal(row.spec, false, row.name);
+    assert.equal(row.error, row.name, row.name);
+  }
+});
+
+interface StdlibCborReport {
+  python: string;
+  missing: Array<{ name: string; spec: boolean; error: string | null }>;
+  json: string;
+}
+
+/** Python's standard library has no CBOR. json is a different format. */
+test("Python stdlib has no CBOR module", () => {
+  const raw = pythonBytes(`
+import importlib.util, json, sys
+names = ["cbor", "cbor2"]
+missing = []
+for name in names:
+    spec = importlib.util.find_spec(name)
+    error = None
+    try:
+        __import__(name)
+    except ModuleNotFoundError as caught:
+        error = caught.name
+    missing.append({"name": name, "spec": spec is not None, "error": error})
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "missing": missing,
+    "json": json.__name__,
+}))
+`);
+  const report = JSON.parse(raw.toString("utf8")) as StdlibCborReport;
+  assert.equal(report.python, "3.14.4");
+  assert.equal(report.json, "json");
+  assert.deepEqual(report.missing.map((row) => row.name), ["cbor", "cbor2"]);
   for (const row of report.missing) {
     assert.equal(row.spec, false, row.name);
     assert.equal(row.error, row.name, row.name);

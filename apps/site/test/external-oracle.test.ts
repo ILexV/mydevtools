@@ -142,6 +142,8 @@
  * including the FIPS 180-4 million-a vector. The same surrogate bytes differ.
  * Hash-page SHA-384 matches Python hashlib on non-empty UTF-8 and raw bytes.
  * Its block is 128 bytes. A lone surrogate is EF BF BD here.
+ * Hash-page SHA-512 matches Python hashlib on non-empty UTF-8 and raw bytes.
+ * Its block is 128 bytes. A lone surrogate is EF BF BD here.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -9572,4 +9574,146 @@ print(json.dumps({
   const blobBytes = new Uint8Array(await new Blob(["\uD800"]).arrayBuffer());
   assert.equal(Buffer.from(blobBytes).toString("hex"), "efbfbd");
   assert.equal(hashBytes("sha384", blobBytes), oracle.replacement);
+}));
+
+interface Sha512Row {
+  name: string;
+  sha512: string;
+}
+
+interface Sha512Oracle {
+  python: string;
+  rows: Sha512Row[];
+  lengths: Array<{ n: number; sha512: string }>;
+  million: string;
+  all256: string;
+  nul: string;
+  ff: string;
+  block: string;
+  surrogate: string;
+  replacement: string;
+}
+
+/** FIPS 180-4 SHA-512 vectors. The empty string sits beside the non-empty ones. */
+const FIPS180_SHA512: Record<string, string> = {
+  empty: "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e",
+  abc: "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f",
+  long: "204a8fc6dda82f0a0ced7beb8e08a41657c16ef468b228a8279be331a703c33596fd15c13b1b07f9aa1d3bea57789ca031ad85c7a71dd70354ec631238ca3445",
+  million: "e718483d0ce769644e2e42c7bc15b4638e1f98b13b2044285632a803afa973ebde0ff244877ea60a4cb0432ce577c31beb009c5c2c49aa2e4eadb217ad8cc09b",
+  fox: "07e547d9586f6a73f73fbac0435ed76951218fb7d0c8d788a309d785436bbb642e93a252a954f23912547d1e8a3b5ed6e1bfd7097821233fa0538f3db854fee6",
+};
+
+const SHA512_TEXT: Record<string, string> = {
+  empty: "",
+  abc: "abc",
+  ABC: "ABC",
+  long: "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+  fox: "The quick brown fox jumps over the lazy dog",
+  space: " ",
+  cyr: "ёжик",
+  emoji: "🔑",
+  nl: "a\nb",
+};
+
+/** Hash-page SHA-512 versus Python hashlib. Text is UTF-8 and the hex is lowercase. */
+test("hash page SHA-512 matches Python hashlib on a non-empty input", (t) => afterWasm(async () => {
+  const hash = await loadDomain("hash", "hash.js");
+  if (!hash) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const hashBytes = hash.mod.hash_bytes as (algorithm: string, bytes: Uint8Array) => string;
+  const hashText = hash.mod.hash_text_utf8 as (algorithm: string, text: string) => string;
+  const Hasher = hash.mod.Hasher as new (algorithm: string) => {
+    update(chunk: Uint8Array): void;
+    finalize(): string;
+  };
+  const raw = pythonBytes(`
+import hashlib, json, sys
+
+def sha512(data):
+    return hashlib.sha512(data).hexdigest()
+
+texts = [
+    ("empty", ""),
+    ("abc", "abc"),
+    ("ABC", "ABC"),
+    ("long", "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+    ("fox", "The quick brown fox jumps over the lazy dog"),
+    ("space", " "),
+    ("cyr", "ёжик"),
+    ("emoji", "🔑"),
+    ("nl", "a\\nb"),
+]
+rows = [{"name": name, "sha512": sha512(text.encode())} for name, text in texts]
+lengths = [{"n": n, "sha512": sha512(b"a" * n)} for n in (1, 111, 112, 127, 128, 129, 256)]
+try:
+    "\\ud800".encode()
+    surrogate = "encoded"
+except UnicodeEncodeError:
+    surrogate = "UnicodeEncodeError"
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "rows": rows,
+    "lengths": lengths,
+    "million": sha512(b"a" * 1000000),
+    "all256": sha512(bytes(range(256))),
+    "nul": sha512(b"\\x00"),
+    "ff": sha512(b"\\xff"),
+    "block": sha512(b"a" * 160),
+    "surrogate": surrogate,
+    "replacement": sha512(bytes.fromhex("efbfbd")),
+}))
+`);
+  const oracle = JSON.parse(raw.toString("utf8")) as Sha512Oracle;
+  assert.equal(oracle.python, "3.14.4");
+  assert.equal(oracle.surrogate, "UnicodeEncodeError");
+  assert.equal(oracle.million, FIPS180_SHA512.million);
+  const encoder = new TextEncoder();
+
+  for (const row of oracle.rows) {
+    const text = SHA512_TEXT[row.name];
+    assert.equal(text !== undefined, true, row.name);
+    const bytes = encoder.encode(text);
+    assert.equal(hashText("sha512", text), row.sha512, row.name);
+    assert.equal(hashBytes("sha512", bytes), row.sha512, row.name);
+    assert.match(row.sha512, /^[0-9a-f]{128}$/, row.name);
+    const published = FIPS180_SHA512[row.name];
+    if (published) assert.equal(row.sha512, published, row.name);
+  }
+  assert.notEqual(oracle.rows.find((row) => row.name === "ABC")?.sha512, FIPS180_SHA512.abc);
+
+  for (const row of oracle.lengths) {
+    assert.equal(hashBytes("sha512", new Uint8Array(row.n).fill(0x61)), row.sha512, String(row.n));
+  }
+  const million = new Uint8Array(1_000_000).fill(0x61);
+  assert.equal(hashBytes("sha512", million), oracle.million);
+  const streamed = new Hasher("sha512");
+  streamed.update(million.subarray(0, 500_000));
+  streamed.update(million.subarray(500_000));
+  assert.equal(streamed.finalize(), oracle.million);
+
+  assert.equal(hashBytes("sha512", Uint8Array.from({ length: 256 }, (_byte, index) => index)), oracle.all256);
+  assert.equal(hashBytes("sha512", Uint8Array.of(0x00)), oracle.nul);
+  assert.equal(hashBytes("sha512", Uint8Array.of(0xff)), oracle.ff);
+
+  const across = new Uint8Array(160).fill(0x61);
+  const acrossBlock = new Hasher("sha512");
+  acrossBlock.update(across.subarray(0, 128));
+  acrossBlock.update(across.subarray(128));
+  assert.equal(acrossBlock.finalize(), oracle.block);
+
+  const fox = encoder.encode(SHA512_TEXT.fox);
+  const parts = new Hasher("sha512");
+  parts.update(fox.subarray(0, 10));
+  parts.update(fox.subarray(10, 25));
+  parts.update(fox.subarray(25));
+  assert.equal(parts.finalize(), oracle.rows.find((row) => row.name === "fox")?.sha512);
+
+  const replacement = encoder.encode("\uD800");
+  assert.equal(Buffer.from(replacement).toString("hex"), "efbfbd");
+  assert.equal(hashBytes("sha512", replacement), oracle.replacement);
+  const blobBytes = new Uint8Array(await new Blob(["\uD800"]).arrayBuffer());
+  assert.equal(Buffer.from(blobBytes).toString("hex"), "efbfbd");
+  assert.equal(hashBytes("sha512", blobBytes), oracle.replacement);
 }));

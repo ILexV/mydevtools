@@ -154,6 +154,8 @@
  * This is FIPS 202 SHA-3, not the page's separate Keccak ids.
  * Hash-page SHA3-256 matches hashlib.sha3_256. The rate is 136 bytes.
  * Keccak ids are still not called.
+ * Hash-page SHA3-384 matches hashlib.sha3_384. The rate is 104 bytes.
+ * Keccak ids are still not called.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -10336,4 +10338,143 @@ print(json.dumps({
   const blobBytes = new Uint8Array(await new Blob(["\uD800"]).arrayBuffer());
   assert.equal(Buffer.from(blobBytes).toString("hex"), "efbfbd");
   assert.equal(hashBytes("sha3-256", blobBytes), oracle.replacement);
+}));
+
+interface Sha3384Row {
+  name: string;
+  sha3_384: string;
+}
+
+interface Sha3384Oracle {
+  python: string;
+  rows: Sha3384Row[];
+  lengths: Array<{ n: number; sha3_384: string }>;
+  million: string;
+  all256: string;
+  nul: string;
+  ff: string;
+  block: string;
+  surrogate: string;
+  replacement: string;
+}
+
+/** FIPS 202 SHA3-384 vectors. The empty string sits beside the non-empty ones. */
+const FIPS202_SHA3_384: Record<string, string> = {
+  empty: "0c63a75b845e4f7d01107d852e4c2485c51a50aaaa94fc61995e71bbee983a2ac3713831264adb47fb6bd1e058d5f004",
+  abc: "ec01498288516fc926459f58e2c6ad8df9b473cb0fc08c2596da7cf0e49be4b298d88cea927ac7f539f1edf228376d25",
+  fox: "7063465e08a93bce31cd89d2e3ca8f602498696e253592ed26f07bf7e703cf328581e1471a7ba7ab119b1a9ebdf8be41",
+  million: "eee9e24d78c1855337983451df97c8ad9eedf256c6334f8e948d252d5e0e76847aa0774ddb90a842190d2c558b4b8340",
+};
+
+const SHA3_384_TEXT: Record<string, string> = {
+  empty: "",
+  abc: "abc",
+  ABC: "ABC",
+  fox: "The quick brown fox jumps over the lazy dog",
+  space: " ",
+  cyr: "ёжик",
+  emoji: "🔑",
+  nl: "a\nb",
+};
+
+/** Hash-page SHA3-384 versus hashlib.sha3_384. The rate is 104 bytes. */
+test("hash page SHA3-384 matches Python hashlib on a non-empty input", (t) => afterWasm(async () => {
+  const hash = await loadDomain("hash", "hash.js");
+  if (!hash) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const hashBytes = hash.mod.hash_bytes as (algorithm: string, bytes: Uint8Array) => string;
+  const hashText = hash.mod.hash_text_utf8 as (algorithm: string, text: string) => string;
+  const Hasher = hash.mod.Hasher as new (algorithm: string) => {
+    update(chunk: Uint8Array): void;
+    finalize(): string;
+  };
+  const raw = pythonBytes(`
+import hashlib, json, sys
+
+def dig(data):
+    return hashlib.sha3_384(data).hexdigest()
+
+texts = [
+    ("empty", ""),
+    ("abc", "abc"),
+    ("ABC", "ABC"),
+    ("fox", "The quick brown fox jumps over the lazy dog"),
+    ("space", " "),
+    ("cyr", "ёжик"),
+    ("emoji", "🔑"),
+    ("nl", "a\\nb"),
+]
+rows = [{"name": name, "sha3_384": dig(text.encode())} for name, text in texts]
+lengths = [{"n": n, "sha3_384": dig(b"a" * n)} for n in (1, 103, 104, 105, 208)]
+try:
+    "\\ud800".encode()
+    surrogate = "encoded"
+except UnicodeEncodeError:
+    surrogate = "UnicodeEncodeError"
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "rows": rows,
+    "lengths": lengths,
+    "million": dig(b"a" * 1000000),
+    "all256": dig(bytes(range(256))),
+    "nul": dig(b"\\x00"),
+    "ff": dig(b"\\xff"),
+    "block": dig(b"a" * 160),
+    "surrogate": surrogate,
+    "replacement": dig(bytes.fromhex("efbfbd")),
+}))
+`);
+  const oracle = JSON.parse(raw.toString("utf8")) as Sha3384Oracle;
+  assert.equal(oracle.python, "3.14.4");
+  assert.equal(oracle.surrogate, "UnicodeEncodeError");
+  assert.equal(oracle.million, FIPS202_SHA3_384.million);
+  const encoder = new TextEncoder();
+
+  for (const row of oracle.rows) {
+    const text = SHA3_384_TEXT[row.name];
+    assert.equal(text !== undefined, true, row.name);
+    const bytes = encoder.encode(text);
+    assert.equal(hashText("sha3-384", text), row.sha3_384, row.name);
+    assert.equal(hashBytes("sha3-384", bytes), row.sha3_384, row.name);
+    assert.match(row.sha3_384, /^[0-9a-f]{96}$/, row.name);
+    const published = FIPS202_SHA3_384[row.name];
+    if (published) assert.equal(row.sha3_384, published, row.name);
+  }
+  assert.notEqual(oracle.rows.find((row) => row.name === "ABC")?.sha3_384, FIPS202_SHA3_384.abc);
+
+  for (const row of oracle.lengths) {
+    assert.equal(hashBytes("sha3-384", new Uint8Array(row.n).fill(0x61)), row.sha3_384, String(row.n));
+  }
+  const million = new Uint8Array(1_000_000).fill(0x61);
+  assert.equal(hashBytes("sha3-384", million), oracle.million);
+  const streamed = new Hasher("sha3-384");
+  streamed.update(million.subarray(0, 500_000));
+  streamed.update(million.subarray(500_000));
+  assert.equal(streamed.finalize(), oracle.million);
+
+  assert.equal(hashBytes("sha3-384", Uint8Array.from({ length: 256 }, (_byte, index) => index)), oracle.all256);
+  assert.equal(hashBytes("sha3-384", Uint8Array.of(0x00)), oracle.nul);
+  assert.equal(hashBytes("sha3-384", Uint8Array.of(0xff)), oracle.ff);
+
+  const across = new Uint8Array(160).fill(0x61);
+  const acrossBlock = new Hasher("sha3-384");
+  acrossBlock.update(across.subarray(0, 104));
+  acrossBlock.update(across.subarray(104));
+  assert.equal(acrossBlock.finalize(), oracle.block);
+
+  const fox = encoder.encode(SHA3_384_TEXT.fox);
+  const parts = new Hasher("sha3-384");
+  parts.update(fox.subarray(0, 10));
+  parts.update(fox.subarray(10, 25));
+  parts.update(fox.subarray(25));
+  assert.equal(parts.finalize(), oracle.rows.find((row) => row.name === "fox")?.sha3_384);
+
+  const replacement = encoder.encode("\uD800");
+  assert.equal(Buffer.from(replacement).toString("hex"), "efbfbd");
+  assert.equal(hashBytes("sha3-384", replacement), oracle.replacement);
+  const blobBytes = new Uint8Array(await new Blob(["\uD800"]).arrayBuffer());
+  assert.equal(Buffer.from(blobBytes).toString("hex"), "efbfbd");
+  assert.equal(hashBytes("sha3-384", blobBytes), oracle.replacement);
 }));

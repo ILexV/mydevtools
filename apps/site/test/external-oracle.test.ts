@@ -173,6 +173,9 @@
  * Hash-page BLAKE2b-512 matches hashlib.blake2b. Unkeyed, 64 bytes.
  * The block is 128. The digest differs from BLAKE2s.
  * The page BLAKE2s id is not called.
+ * Hash-page BLAKE2s-256 matches hashlib.blake2s. Unkeyed, 32 bytes.
+ * The block is 64. The digest differs from BLAKE2b.
+ * The page BLAKE2b id is not called.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -11552,4 +11555,151 @@ print(json.dumps({
   const blobBytes = new Uint8Array(await new Blob(["\uD800"]).arrayBuffer());
   assert.equal(Buffer.from(blobBytes).toString("hex"), "efbfbd");
   assert.equal(hashBytes("blake2b", blobBytes), oracle.replacement);
+}));
+
+interface Blake2sRow {
+  name: string;
+  blake2s: string;
+  blake2b: string;
+}
+
+interface Blake2sOracle {
+  python: string;
+  digestSize: number;
+  blockSize: number;
+  rows: Blake2sRow[];
+  lengths: Array<{ n: number; blake2s: string }>;
+  million: string;
+  all256: string;
+  nul: string;
+  ff: string;
+  block: string;
+  surrogate: string;
+  replacement: string;
+}
+
+/** RFC 7693 BLAKE2s-256, unkeyed. The empty string sits beside the non-empty ones. */
+const RFC7693_BLAKE2S: Record<string, string> = {
+  empty: "69217a3079908094e11121d042354a7c1f55b6482ca1a51e1b250dfd1ed0eef9",
+  abc: "508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982",
+  fox: "606beeec743ccbeff6cbcdf5d5302aa855c256c29b88c8ed331ea1a6bf3c8812",
+  million: "bec0c0e6cde5b67acb73b81f79a67a4079ae1c60dac9d2661af18e9f8b50dfa5",
+};
+
+const BLAKE2S_TEXT: Record<string, string> = {
+  empty: "",
+  abc: "abc",
+  ABC: "ABC",
+  fox: "The quick brown fox jumps over the lazy dog",
+  space: " ",
+  cyr: "ёжик",
+  emoji: "🔑",
+  nl: "a\nb",
+};
+
+/** Hash-page BLAKE2s-256 versus hashlib.blake2s. Unkeyed, 32-byte digest, 64-byte block. */
+test("hash page BLAKE2s matches Python hashlib on a non-empty input", (t) => afterWasm(async () => {
+  const hash = await loadDomain("hash", "hash.js");
+  if (!hash) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const hashBytes = hash.mod.hash_bytes as (algorithm: string, bytes: Uint8Array) => string;
+  const hashText = hash.mod.hash_text_utf8 as (algorithm: string, text: string) => string;
+  const Hasher = hash.mod.Hasher as new (algorithm: string) => {
+    update(chunk: Uint8Array): void;
+    finalize(): string;
+  };
+  const raw = pythonBytes(`
+import hashlib, json, sys
+
+def dig(data):
+    return hashlib.blake2s(data).hexdigest()
+
+texts = [
+    ("empty", ""),
+    ("abc", "abc"),
+    ("ABC", "ABC"),
+    ("fox", "The quick brown fox jumps over the lazy dog"),
+    ("space", " "),
+    ("cyr", "ёжик"),
+    ("emoji", "🔑"),
+    ("nl", "a\\nb"),
+]
+rows = [{"name": name, "blake2s": dig(text.encode()), "blake2b": hashlib.blake2b(text.encode()).hexdigest()} for name, text in texts]
+lengths = [{"n": n, "blake2s": dig(b"a" * n)} for n in (1, 63, 64, 65, 128)]
+try:
+    "\\ud800".encode()
+    surrogate = "encoded"
+except UnicodeEncodeError:
+    surrogate = "UnicodeEncodeError"
+fresh = hashlib.blake2s()
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "digestSize": fresh.digest_size,
+    "blockSize": fresh.block_size,
+    "rows": rows,
+    "lengths": lengths,
+    "million": dig(b"a" * 1000000),
+    "all256": dig(bytes(range(256))),
+    "nul": dig(b"\\x00"),
+    "ff": dig(b"\\xff"),
+    "block": dig(b"a" * 80),
+    "surrogate": surrogate,
+    "replacement": dig(bytes.fromhex("efbfbd")),
+}))
+`);
+  const oracle = JSON.parse(raw.toString("utf8")) as Blake2sOracle;
+  assert.equal(oracle.python, "3.14.4");
+  assert.equal(oracle.digestSize, 32);
+  assert.equal(oracle.blockSize, 64);
+  assert.equal(oracle.surrogate, "UnicodeEncodeError");
+  assert.equal(oracle.million, RFC7693_BLAKE2S.million);
+  const encoder = new TextEncoder();
+
+  for (const row of oracle.rows) {
+    const text = BLAKE2S_TEXT[row.name];
+    assert.equal(text !== undefined, true, row.name);
+    const bytes = encoder.encode(text);
+    assert.equal(hashText("blake2s", text), row.blake2s, row.name);
+    assert.equal(hashBytes("blake2s", bytes), row.blake2s, row.name);
+    assert.match(row.blake2s, /^[0-9a-f]{64}$/, row.name);
+    assert.notEqual(row.blake2s, row.blake2b, row.name);
+    const published = RFC7693_BLAKE2S[row.name];
+    if (published) assert.equal(row.blake2s, published, row.name);
+  }
+
+  for (const row of oracle.lengths) {
+    assert.equal(hashBytes("blake2s", new Uint8Array(row.n).fill(0x61)), row.blake2s, String(row.n));
+  }
+  const million = new Uint8Array(1_000_000).fill(0x61);
+  assert.equal(hashBytes("blake2s", million), oracle.million);
+  const streamed = new Hasher("blake2s");
+  streamed.update(million.subarray(0, 500_000));
+  streamed.update(million.subarray(500_000));
+  assert.equal(streamed.finalize(), oracle.million);
+
+  assert.equal(hashBytes("blake2s", Uint8Array.from({ length: 256 }, (_byte, index) => index)), oracle.all256);
+  assert.equal(hashBytes("blake2s", Uint8Array.of(0x00)), oracle.nul);
+  assert.equal(hashBytes("blake2s", Uint8Array.of(0xff)), oracle.ff);
+
+  const across = new Uint8Array(80).fill(0x61);
+  const acrossBlock = new Hasher("blake2s");
+  acrossBlock.update(across.subarray(0, 64));
+  acrossBlock.update(across.subarray(64));
+  assert.equal(acrossBlock.finalize(), oracle.block);
+
+  const fox = encoder.encode(BLAKE2S_TEXT.fox);
+  const parts = new Hasher("blake2s");
+  parts.update(fox.subarray(0, 10));
+  parts.update(fox.subarray(10, 25));
+  parts.update(fox.subarray(25));
+  assert.equal(parts.finalize(), oracle.rows.find((row) => row.name === "fox")?.blake2s);
+
+  const replacement = encoder.encode("\uD800");
+  assert.equal(Buffer.from(replacement).toString("hex"), "efbfbd");
+  assert.equal(hashBytes("blake2s", replacement), oracle.replacement);
+  const blobBytes = new Uint8Array(await new Blob(["\uD800"]).arrayBuffer());
+  assert.equal(Buffer.from(blobBytes).toString("hex"), "efbfbd");
+  assert.equal(hashBytes("blake2s", blobBytes), oracle.replacement);
 }));

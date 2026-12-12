@@ -148,6 +148,8 @@
  * hashlib.sha512_224 is absent. The block is 128 bytes.
  * Hash-page SHA-512/256 matches hashlib.new("sha512_256").
  * hashlib.sha512_256 is absent. The block is 128 bytes.
+ * Python 3.14 hashlib has no Streebog. hashlib.new raises ValueError.
+ * sha3_224 exists and is not used. The page hasher is not called.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -10017,3 +10019,39 @@ print(json.dumps({
   assert.equal(Buffer.from(blobBytes).toString("hex"), "efbfbd");
   assert.equal(hashBytes("sha512-256", blobBytes), oracle.replacement);
 }));
+
+interface StdlibStreebogReport {
+  python: string;
+  rows: Array<{ name: string; error: string | null }>;
+  sha3_224: boolean;
+}
+
+/** Python hashlib has no Streebog name. sha3_224 is a different hash and is not called. */
+test("Python hashlib has no Streebog hash", () => {
+  const raw = pythonBytes(`
+import hashlib, json, sys
+names = ["streebog256", "streebog512", "streebog-256", "streebog-512", "streebog", "gost"]
+rows = []
+for name in names:
+    error = None
+    try:
+        hashlib.new(name)
+    except ValueError as caught:
+        error = str(caught)
+    rows.append({"name": name, "error": error})
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "rows": rows,
+    "sha3_224": hasattr(hashlib, "sha3_224"),
+}))
+`);
+  const report = JSON.parse(raw.toString("utf8")) as StdlibStreebogReport;
+  assert.equal(report.python, "3.14.4");
+  assert.equal(report.sha3_224, true);
+  assert.deepEqual(report.rows.map((row) => row.name), [
+    "streebog256", "streebog512", "streebog-256", "streebog-512", "streebog", "gost",
+  ]);
+  for (const row of report.rows) {
+    assert.equal(row.error, `unsupported hash type ${row.name}`, row.name);
+  }
+});

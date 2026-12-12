@@ -166,6 +166,8 @@
  * hashlib.keccak_512 is absent. The digest differs from SHA3-512.
  * Hash-page SHAKE128-256 matches hashlib.shake_128().hexdigest(32).
  * The page reads 32 bytes. A longer XOF read is a different length.
+ * Hash-page SHAKE256-256 matches hashlib.shake_256().hexdigest(32).
+ * The page reads 32 bytes. The digest differs from SHAKE128.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -11203,4 +11205,157 @@ print(json.dumps({
   const blobBytes = new Uint8Array(await new Blob(["\uD800"]).arrayBuffer());
   assert.equal(Buffer.from(blobBytes).toString("hex"), "efbfbd");
   assert.equal(hashBytes("shake128", blobBytes), oracle.replacement);
+}));
+
+interface Shake256Row {
+  name: string;
+  shake256: string;
+  longer: string;
+  shake128: string;
+}
+
+interface Shake256Oracle {
+  python: string;
+  attr: boolean;
+  rows: Shake256Row[];
+  lengths: Array<{ n: number; shake256: string }>;
+  million: string;
+  all256: string;
+  nul: string;
+  ff: string;
+  block: string;
+  surrogate: string;
+  replacement: string;
+}
+
+/** FIPS 202 SHAKE256, the first 32 bytes. The empty string sits beside the non-empty ones. */
+const FIPS202_SHAKE256: Record<string, string> = {
+  empty: "46b9dd2b0ba88d13233b3feb743eeb243fcd52ea62b81b82b50c27646ed5762f",
+  abc: "483366601360a8771c6863080cc4114d8db44530f8f1e1ee4f94ea37e78b5739",
+  fox: "2f671343d9b2e1604dc9dcf0753e5fe15c7c64a0d283cbbf722d411a0e36f6ca",
+  million: "3578a7a4ca9137569cdf76ed617d31bb994fca9c1bbf8b184013de8234dfd13a",
+};
+
+const SHAKE256_TEXT: Record<string, string> = {
+  empty: "",
+  abc: "abc",
+  ABC: "ABC",
+  fox: "The quick brown fox jumps over the lazy dog",
+  space: " ",
+  cyr: "ёжик",
+  emoji: "🔑",
+  nl: "a\nb",
+};
+
+/** Hash-page SHAKE256-256 versus hashlib.shake_256. The rate is 136 bytes and the read is 32 bytes. */
+test("hash page SHAKE256 matches Python hashlib on a non-empty input", (t) => afterWasm(async () => {
+  const hash = await loadDomain("hash", "hash.js");
+  if (!hash) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const hashBytes = hash.mod.hash_bytes as (algorithm: string, bytes: Uint8Array) => string;
+  const hashText = hash.mod.hash_text_utf8 as (algorithm: string, text: string) => string;
+  const Hasher = hash.mod.Hasher as new (algorithm: string) => {
+    update(chunk: Uint8Array): void;
+    finalize(): string;
+  };
+  const raw = pythonBytes(`
+import hashlib, json, sys
+
+def dig(data):
+    return hashlib.shake_256(data).hexdigest(32)
+
+texts = [
+    ("empty", ""),
+    ("abc", "abc"),
+    ("ABC", "ABC"),
+    ("fox", "The quick brown fox jumps over the lazy dog"),
+    ("space", " "),
+    ("cyr", "ёжик"),
+    ("emoji", "🔑"),
+    ("nl", "a\\nb"),
+]
+rows = [{
+    "name": name,
+    "shake256": dig(text.encode()),
+    "longer": hashlib.shake_256(text.encode()).hexdigest(64),
+    "shake128": hashlib.shake_128(text.encode()).hexdigest(32),
+} for name, text in texts]
+lengths = [{"n": n, "shake256": dig(b"a" * n)} for n in (1, 135, 136, 137, 272)]
+try:
+    "\\ud800".encode()
+    surrogate = "encoded"
+except UnicodeEncodeError:
+    surrogate = "UnicodeEncodeError"
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "attr": hasattr(hashlib, "shake_256"),
+    "rows": rows,
+    "lengths": lengths,
+    "million": dig(b"a" * 1000000),
+    "all256": dig(bytes(range(256))),
+    "nul": dig(b"\\x00"),
+    "ff": dig(b"\\xff"),
+    "block": dig(b"a" * 160),
+    "surrogate": surrogate,
+    "replacement": dig(bytes.fromhex("efbfbd")),
+}))
+`);
+  const oracle = JSON.parse(raw.toString("utf8")) as Shake256Oracle;
+  assert.equal(oracle.python, "3.14.4");
+  assert.equal(oracle.attr, true);
+  assert.equal(oracle.surrogate, "UnicodeEncodeError");
+  assert.equal(oracle.million, FIPS202_SHAKE256.million);
+  const encoder = new TextEncoder();
+
+  for (const row of oracle.rows) {
+    const text = SHAKE256_TEXT[row.name];
+    assert.equal(text !== undefined, true, row.name);
+    const bytes = encoder.encode(text);
+    assert.equal(hashText("shake256", text), row.shake256, row.name);
+    assert.equal(hashBytes("shake256", bytes), row.shake256, row.name);
+    assert.match(row.shake256, /^[0-9a-f]{64}$/, row.name);
+    assert.match(row.longer, /^[0-9a-f]{128}$/, row.name);
+    assert.equal(row.longer.startsWith(row.shake256), true, row.name);
+    assert.notEqual(row.shake256, row.longer, row.name);
+    assert.notEqual(row.shake256, row.shake128, row.name);
+    const published = FIPS202_SHAKE256[row.name];
+    if (published) assert.equal(row.shake256, published, row.name);
+  }
+  assert.notEqual(oracle.rows.find((row) => row.name === "abc")?.shake256, FIPS202_SHAKE128.abc);
+
+  for (const row of oracle.lengths) {
+    assert.equal(hashBytes("shake256", new Uint8Array(row.n).fill(0x61)), row.shake256, String(row.n));
+  }
+  const million = new Uint8Array(1_000_000).fill(0x61);
+  assert.equal(hashBytes("shake256", million), oracle.million);
+  const streamed = new Hasher("shake256");
+  streamed.update(million.subarray(0, 500_000));
+  streamed.update(million.subarray(500_000));
+  assert.equal(streamed.finalize(), oracle.million);
+
+  assert.equal(hashBytes("shake256", Uint8Array.from({ length: 256 }, (_byte, index) => index)), oracle.all256);
+  assert.equal(hashBytes("shake256", Uint8Array.of(0x00)), oracle.nul);
+  assert.equal(hashBytes("shake256", Uint8Array.of(0xff)), oracle.ff);
+
+  const across = new Uint8Array(160).fill(0x61);
+  const acrossBlock = new Hasher("shake256");
+  acrossBlock.update(across.subarray(0, 136));
+  acrossBlock.update(across.subarray(136));
+  assert.equal(acrossBlock.finalize(), oracle.block);
+
+  const fox = encoder.encode(SHAKE256_TEXT.fox);
+  const parts = new Hasher("shake256");
+  parts.update(fox.subarray(0, 10));
+  parts.update(fox.subarray(10, 25));
+  parts.update(fox.subarray(25));
+  assert.equal(parts.finalize(), oracle.rows.find((row) => row.name === "fox")?.shake256);
+
+  const replacement = encoder.encode("\uD800");
+  assert.equal(Buffer.from(replacement).toString("hex"), "efbfbd");
+  assert.equal(hashBytes("shake256", replacement), oracle.replacement);
+  const blobBytes = new Uint8Array(await new Blob(["\uD800"]).arrayBuffer());
+  assert.equal(Buffer.from(blobBytes).toString("hex"), "efbfbd");
+  assert.equal(hashBytes("shake256", blobBytes), oracle.replacement);
 }));

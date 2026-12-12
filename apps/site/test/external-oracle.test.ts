@@ -138,6 +138,8 @@
  * A lone surrogate is EF BF BD here. Python strict encode rejects it.
  * Hash-page SHA-1 matches Python hashlib on non-empty UTF-8 and raw bytes,
  * including the FIPS 180-1 million-a vector. The same surrogate bytes differ.
+ * Hash-page SHA-224 matches Python hashlib on non-empty UTF-8 and raw bytes,
+ * including the FIPS 180-4 million-a vector. The same surrogate bytes differ.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -9284,4 +9286,146 @@ print(json.dumps({
   const blobBytes = new Uint8Array(await new Blob(["\uD800"]).arrayBuffer());
   assert.equal(Buffer.from(blobBytes).toString("hex"), "efbfbd");
   assert.equal(hashBytes("sha1", blobBytes), oracle.replacement);
+}));
+
+interface Sha224Row {
+  name: string;
+  sha224: string;
+}
+
+interface Sha224Oracle {
+  python: string;
+  rows: Sha224Row[];
+  lengths: Array<{ n: number; sha224: string }>;
+  million: string;
+  all256: string;
+  nul: string;
+  ff: string;
+  eighty: string;
+  surrogate: string;
+  replacement: string;
+}
+
+/** FIPS 180-4 SHA-224 vectors. The empty string sits beside the non-empty ones. */
+const FIPS180_SHA224: Record<string, string> = {
+  empty: "d14a028c2a3a2bc9476102bb288234c415a2b01f828ea62ac5b3e42f",
+  abc: "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7",
+  long: "75388b16512776cc5dba5da1fd890150b0c6455cb4f58b1952522525",
+  million: "20794655980c91d8bbb4c1ea97618a4bf03f42581948b2ee4ee7ad67",
+  fox: "730e109bd7a8a32b1cb9d9a09aa2325d2430587ddbc0c38bad911525",
+};
+
+const SHA224_TEXT: Record<string, string> = {
+  empty: "",
+  abc: "abc",
+  ABC: "ABC",
+  long: "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+  fox: "The quick brown fox jumps over the lazy dog",
+  space: " ",
+  cyr: "ёжик",
+  emoji: "🔑",
+  nl: "a\nb",
+};
+
+/** Hash-page SHA-224 versus Python hashlib. Text is UTF-8 and the hex is lowercase. */
+test("hash page SHA-224 matches Python hashlib on a non-empty input", (t) => afterWasm(async () => {
+  const hash = await loadDomain("hash", "hash.js");
+  if (!hash) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const hashBytes = hash.mod.hash_bytes as (algorithm: string, bytes: Uint8Array) => string;
+  const hashText = hash.mod.hash_text_utf8 as (algorithm: string, text: string) => string;
+  const Hasher = hash.mod.Hasher as new (algorithm: string) => {
+    update(chunk: Uint8Array): void;
+    finalize(): string;
+  };
+  const raw = pythonBytes(`
+import hashlib, json, sys
+
+def sha224(data):
+    return hashlib.sha224(data).hexdigest()
+
+texts = [
+    ("empty", ""),
+    ("abc", "abc"),
+    ("ABC", "ABC"),
+    ("long", "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+    ("fox", "The quick brown fox jumps over the lazy dog"),
+    ("space", " "),
+    ("cyr", "ёжик"),
+    ("emoji", "🔑"),
+    ("nl", "a\\nb"),
+]
+rows = [{"name": name, "sha224": sha224(text.encode())} for name, text in texts]
+lengths = [{"n": n, "sha224": sha224(b"a" * n)} for n in (1, 55, 56, 63, 64, 65, 128)]
+try:
+    "\\ud800".encode()
+    surrogate = "encoded"
+except UnicodeEncodeError:
+    surrogate = "UnicodeEncodeError"
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "rows": rows,
+    "lengths": lengths,
+    "million": sha224(b"a" * 1000000),
+    "all256": sha224(bytes(range(256))),
+    "nul": sha224(b"\\x00"),
+    "ff": sha224(b"\\xff"),
+    "eighty": sha224(b"a" * 80),
+    "surrogate": surrogate,
+    "replacement": sha224(bytes.fromhex("efbfbd")),
+}))
+`);
+  const oracle = JSON.parse(raw.toString("utf8")) as Sha224Oracle;
+  assert.equal(oracle.python, "3.14.4");
+  assert.equal(oracle.surrogate, "UnicodeEncodeError");
+  assert.equal(oracle.million, FIPS180_SHA224.million);
+  const encoder = new TextEncoder();
+
+  for (const row of oracle.rows) {
+    const text = SHA224_TEXT[row.name];
+    assert.equal(text !== undefined, true, row.name);
+    const bytes = encoder.encode(text);
+    assert.equal(hashText("sha224", text), row.sha224, row.name);
+    assert.equal(hashBytes("sha224", bytes), row.sha224, row.name);
+    assert.match(row.sha224, /^[0-9a-f]{56}$/, row.name);
+    const published = FIPS180_SHA224[row.name];
+    if (published) assert.equal(row.sha224, published, row.name);
+  }
+  assert.notEqual(oracle.rows.find((row) => row.name === "ABC")?.sha224, FIPS180_SHA224.abc);
+
+  for (const row of oracle.lengths) {
+    assert.equal(hashBytes("sha224", new Uint8Array(row.n).fill(0x61)), row.sha224, String(row.n));
+  }
+  const million = new Uint8Array(1_000_000).fill(0x61);
+  assert.equal(hashBytes("sha224", million), oracle.million);
+  const streamed = new Hasher("sha224");
+  streamed.update(million.subarray(0, 500_000));
+  streamed.update(million.subarray(500_000));
+  assert.equal(streamed.finalize(), oracle.million);
+
+  assert.equal(hashBytes("sha224", Uint8Array.from({ length: 256 }, (_byte, index) => index)), oracle.all256);
+  assert.equal(hashBytes("sha224", Uint8Array.of(0x00)), oracle.nul);
+  assert.equal(hashBytes("sha224", Uint8Array.of(0xff)), oracle.ff);
+
+  const eighty = new Uint8Array(80).fill(0x61);
+  const acrossBlock = new Hasher("sha224");
+  acrossBlock.update(eighty.subarray(0, 64));
+  acrossBlock.update(eighty.subarray(64));
+  assert.equal(acrossBlock.finalize(), oracle.eighty);
+
+  const fox = encoder.encode(SHA224_TEXT.fox);
+  const parts = new Hasher("sha224");
+  parts.update(fox.subarray(0, 10));
+  parts.update(fox.subarray(10, 25));
+  parts.update(fox.subarray(25));
+  assert.equal(parts.finalize(), oracle.rows.find((row) => row.name === "fox")?.sha224);
+
+  const replacement = encoder.encode("\uD800");
+  assert.equal(Buffer.from(replacement).toString("hex"), "efbfbd");
+  assert.equal(hashBytes("sha224", replacement), oracle.replacement);
+  const blobBytes = new Uint8Array(await new Blob(["\uD800"]).arrayBuffer());
+  assert.equal(Buffer.from(blobBytes).toString("hex"), "efbfbd");
+  assert.equal(hashBytes("sha224", blobBytes), oracle.replacement);
 }));

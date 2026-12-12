@@ -160,6 +160,8 @@
  * Keccak ids are still not called.
  * Hash-page Keccak-256 matches hashlib.new("keccak-256").
  * hashlib.keccak_256 is absent. The digest differs from SHA3-256.
+ * Hash-page Keccak-384 matches hashlib.new("keccak-384").
+ * hashlib.keccak_384 is absent. The digest differs from SHA3-384.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -10764,4 +10766,148 @@ print(json.dumps({
   const blobBytes = new Uint8Array(await new Blob(["\uD800"]).arrayBuffer());
   assert.equal(Buffer.from(blobBytes).toString("hex"), "efbfbd");
   assert.equal(hashBytes("keccak-256", blobBytes), oracle.replacement);
+}));
+
+interface Keccak384Row {
+  name: string;
+  keccak384: string;
+  sha3: string;
+}
+
+interface Keccak384Oracle {
+  python: string;
+  attr: boolean;
+  rows: Keccak384Row[];
+  lengths: Array<{ n: number; keccak384: string }>;
+  million: string;
+  all256: string;
+  nul: string;
+  ff: string;
+  block: string;
+  surrogate: string;
+  replacement: string;
+}
+
+/** Published Keccak-384, the pre-FIPS padding. The empty string sits beside the non-empty ones. */
+const KECCAK384: Record<string, string> = {
+  empty: "2c23146a63a29acf99e73b88f8c24eaa7dc60aa771780ccc006afbfa8fe2479b2dd2b21362337441ac12b515911957ff",
+  abc: "f7df1165f033337be098e7d288ad6a2f74409d7a60b49c36642218de161b1f99f8c681e4afaf31a34db29fb763e3c28e",
+  fox: "283990fa9d5fb731d786c5bbee94ea4db4910f18c62c03d173fc0a5e494422e8a0b3da7574dae7fa0baf005e504063b3",
+  million: "0c8324e1ebc182822c5e2a086cac07c2fe00e3bce61d01ba8ad6b71780e2dec5fb89e5ae90cb593e57bc6258fdd94e17",
+};
+
+const KECCAK384_TEXT: Record<string, string> = {
+  empty: "",
+  abc: "abc",
+  ABC: "ABC",
+  fox: "The quick brown fox jumps over the lazy dog",
+  space: " ",
+  cyr: "ёжик",
+  emoji: "🔑",
+  nl: "a\nb",
+};
+
+/** Hash-page Keccak-384 versus hashlib.new. The rate is 104 bytes and the padding is not SHA-3. */
+test("hash page Keccak-384 matches Python hashlib on a non-empty input", (t) => afterWasm(async () => {
+  const hash = await loadDomain("hash", "hash.js");
+  if (!hash) {
+    t.skip("generated wasm is absent until build:wasm");
+    return;
+  }
+  const hashBytes = hash.mod.hash_bytes as (algorithm: string, bytes: Uint8Array) => string;
+  const hashText = hash.mod.hash_text_utf8 as (algorithm: string, text: string) => string;
+  const Hasher = hash.mod.Hasher as new (algorithm: string) => {
+    update(chunk: Uint8Array): void;
+    finalize(): string;
+  };
+  const raw = pythonBytes(`
+import hashlib, json, sys
+
+def dig(data):
+    return hashlib.new("keccak-384", data).hexdigest()
+
+texts = [
+    ("empty", ""),
+    ("abc", "abc"),
+    ("ABC", "ABC"),
+    ("fox", "The quick brown fox jumps over the lazy dog"),
+    ("space", " "),
+    ("cyr", "ёжик"),
+    ("emoji", "🔑"),
+    ("nl", "a\\nb"),
+]
+rows = [{"name": name, "keccak384": dig(text.encode()), "sha3": hashlib.sha3_384(text.encode()).hexdigest()} for name, text in texts]
+lengths = [{"n": n, "keccak384": dig(b"a" * n)} for n in (1, 103, 104, 105, 208)]
+try:
+    "\\ud800".encode()
+    surrogate = "encoded"
+except UnicodeEncodeError:
+    surrogate = "UnicodeEncodeError"
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "attr": hasattr(hashlib, "keccak_384"),
+    "rows": rows,
+    "lengths": lengths,
+    "million": dig(b"a" * 1000000),
+    "all256": dig(bytes(range(256))),
+    "nul": dig(b"\\x00"),
+    "ff": dig(b"\\xff"),
+    "block": dig(b"a" * 160),
+    "surrogate": surrogate,
+    "replacement": dig(bytes.fromhex("efbfbd")),
+}))
+`);
+  const oracle = JSON.parse(raw.toString("utf8")) as Keccak384Oracle;
+  assert.equal(oracle.python, "3.14.4");
+  assert.equal(oracle.attr, false);
+  assert.equal(oracle.surrogate, "UnicodeEncodeError");
+  assert.equal(oracle.million, KECCAK384.million);
+  const encoder = new TextEncoder();
+
+  for (const row of oracle.rows) {
+    const text = KECCAK384_TEXT[row.name];
+    assert.equal(text !== undefined, true, row.name);
+    const bytes = encoder.encode(text);
+    assert.equal(hashText("keccak-384", text), row.keccak384, row.name);
+    assert.equal(hashBytes("keccak-384", bytes), row.keccak384, row.name);
+    assert.match(row.keccak384, /^[0-9a-f]{96}$/, row.name);
+    assert.notEqual(row.keccak384, row.sha3, row.name);
+    const published = KECCAK384[row.name];
+    if (published) assert.equal(row.keccak384, published, row.name);
+  }
+  assert.notEqual(oracle.rows.find((row) => row.name === "abc")?.keccak384, FIPS202_SHA3_384.abc);
+
+  for (const row of oracle.lengths) {
+    assert.equal(hashBytes("keccak-384", new Uint8Array(row.n).fill(0x61)), row.keccak384, String(row.n));
+  }
+  const million = new Uint8Array(1_000_000).fill(0x61);
+  assert.equal(hashBytes("keccak-384", million), oracle.million);
+  const streamed = new Hasher("keccak-384");
+  streamed.update(million.subarray(0, 500_000));
+  streamed.update(million.subarray(500_000));
+  assert.equal(streamed.finalize(), oracle.million);
+
+  assert.equal(hashBytes("keccak-384", Uint8Array.from({ length: 256 }, (_byte, index) => index)), oracle.all256);
+  assert.equal(hashBytes("keccak-384", Uint8Array.of(0x00)), oracle.nul);
+  assert.equal(hashBytes("keccak-384", Uint8Array.of(0xff)), oracle.ff);
+
+  const across = new Uint8Array(160).fill(0x61);
+  const acrossBlock = new Hasher("keccak-384");
+  acrossBlock.update(across.subarray(0, 104));
+  acrossBlock.update(across.subarray(104));
+  assert.equal(acrossBlock.finalize(), oracle.block);
+
+  const fox = encoder.encode(KECCAK384_TEXT.fox);
+  const parts = new Hasher("keccak-384");
+  parts.update(fox.subarray(0, 10));
+  parts.update(fox.subarray(10, 25));
+  parts.update(fox.subarray(25));
+  assert.equal(parts.finalize(), oracle.rows.find((row) => row.name === "fox")?.keccak384);
+
+  const replacement = encoder.encode("\uD800");
+  assert.equal(Buffer.from(replacement).toString("hex"), "efbfbd");
+  assert.equal(hashBytes("keccak-384", replacement), oracle.replacement);
+  const blobBytes = new Uint8Array(await new Blob(["\uD800"]).arrayBuffer());
+  assert.equal(Buffer.from(blobBytes).toString("hex"), "efbfbd");
+  assert.equal(hashBytes("keccak-384", blobBytes), oracle.replacement);
 }));

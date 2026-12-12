@@ -168,6 +168,8 @@
  * The page reads 32 bytes. A longer XOF read is a different length.
  * Hash-page SHAKE256-256 matches hashlib.shake_256().hexdigest(32).
  * The page reads 32 bytes. The digest differs from SHAKE128.
+ * Python 3.14 hashlib has no BLAKE3. hashlib.new raises ValueError.
+ * blake2b and blake2s exist and are not called. The page hasher is not called.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -11359,3 +11361,45 @@ print(json.dumps({
   assert.equal(Buffer.from(blobBytes).toString("hex"), "efbfbd");
   assert.equal(hashBytes("shake256", blobBytes), oracle.replacement);
 }));
+
+interface StdlibBlake3Report {
+  python: string;
+  attr: boolean;
+  rows: Array<{ name: string; error: string | null }>;
+  blake2b: boolean;
+  blake2s: boolean;
+}
+
+/** Python hashlib has no BLAKE3 name. BLAKE2 is a different hash and is not called. */
+test("Python hashlib has no BLAKE3 hash", () => {
+  const raw = pythonBytes(`
+import hashlib, json, sys
+names = ["blake3", "blake-3", "blake3-256", "blake3_256", "BLAKE3"]
+rows = []
+for name in names:
+    error = None
+    try:
+        hashlib.new(name)
+    except ValueError as caught:
+        error = str(caught)
+    rows.append({"name": name, "error": error})
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "attr": hasattr(hashlib, "blake3"),
+    "rows": rows,
+    "blake2b": hasattr(hashlib, "blake2b"),
+    "blake2s": hasattr(hashlib, "blake2s"),
+}))
+`);
+  const report = JSON.parse(raw.toString("utf8")) as StdlibBlake3Report;
+  assert.equal(report.python, "3.14.4");
+  assert.equal(report.attr, false);
+  assert.equal(report.blake2b, true);
+  assert.equal(report.blake2s, true);
+  assert.deepEqual(report.rows.map((row) => row.name), [
+    "blake3", "blake-3", "blake3-256", "blake3_256", "BLAKE3",
+  ]);
+  for (const row of report.rows) {
+    assert.equal(row.error, `unsupported hash type ${row.name}`, row.name);
+  }
+});

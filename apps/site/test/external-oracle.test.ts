@@ -182,6 +182,8 @@
  * Hash-page RIPEMD-160 matches hashlib.new("ripemd160").
  * hashlib.ripemd160 is absent. The digest is 20 bytes and the block is 64.
  * RIPEMD-256 and RIPEMD-320 ids are not called.
+ * Python 3.14 hashlib has no RIPEMD-256. hashlib.new raises ValueError.
+ * ripemd160 constructs and is not used to hash. The page hasher is not called.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -11902,3 +11904,48 @@ print(json.dumps({
   assert.equal(Buffer.from(blobBytes).toString("hex"), "efbfbd");
   assert.equal(hashBytes("ripemd160", blobBytes), oracle.replacement);
 }));
+
+interface StdlibRipemd256Report {
+  python: string;
+  attr: boolean;
+  rows: Array<{ name: string; error: string | null }>;
+  ripemd160: string;
+}
+
+/** Python hashlib has no RIPEMD-256 name. RIPEMD-160 constructs and is not used to hash. */
+test("Python hashlib has no RIPEMD-256 hash", () => {
+  const raw = pythonBytes(`
+import hashlib, json, sys
+names = ["ripemd256", "ripemd-256", "ripemd_256", "RIPEMD256", "rmd256"]
+rows = []
+for name in names:
+    error = None
+    try:
+        hashlib.new(name)
+    except ValueError as caught:
+        error = str(caught)
+    rows.append({"name": name, "error": error})
+ripe = "raised"
+try:
+    hashlib.new("ripemd160")
+    ripe = "constructs"
+except ValueError as caught:
+    ripe = str(caught)
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "attr": hasattr(hashlib, "ripemd256"),
+    "rows": rows,
+    "ripemd160": ripe,
+}))
+`);
+  const report = JSON.parse(raw.toString("utf8")) as StdlibRipemd256Report;
+  assert.equal(report.python, "3.14.4");
+  assert.equal(report.attr, false);
+  assert.equal(report.ripemd160, "constructs");
+  assert.deepEqual(report.rows.map((row) => row.name), [
+    "ripemd256", "ripemd-256", "ripemd_256", "RIPEMD256", "rmd256",
+  ]);
+  for (const row of report.rows) {
+    assert.equal(row.error, `unsupported hash type ${row.name}`, row.name);
+  }
+});

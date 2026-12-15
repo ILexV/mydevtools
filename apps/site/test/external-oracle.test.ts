@@ -188,6 +188,8 @@
  * ripemd160 constructs and is not used to hash. The page hasher is not called.
  * Python 3.14 hashlib has no xxHash32. hashlib.new raises ValueError.
  * The page hasher is not called. xxHash64 is not called.
+ * Python 3.14 hashlib has no xxHash64. hashlib.new raises ValueError.
+ * The page hasher is not called. xxh3 is not called.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -12029,6 +12031,42 @@ print(json.dumps({
   assert.equal(report.attr, false);
   assert.deepEqual(report.rows.map((row) => row.name), [
     "xxh32", "xxhash32", "xxhash-32", "XXH32", "xxh_32",
+  ]);
+  for (const row of report.rows) {
+    assert.equal(row.error, `unsupported hash type ${row.name}`, row.name);
+  }
+});
+
+interface StdlibXxh64Report {
+  python: string;
+  attr: boolean;
+  rows: Array<{ name: string; error: string | null }>;
+}
+
+/** Python hashlib has no xxHash64 name. The page hasher is not called. */
+test("Python hashlib has no xxHash64 hash", () => {
+  const raw = pythonBytes(`
+import hashlib, json, sys
+names = ["xxh64", "xxhash64", "xxhash-64", "XXH64", "xxh_64"]
+rows = []
+for name in names:
+    error = None
+    try:
+        hashlib.new(name)
+    except ValueError as caught:
+        error = str(caught)
+    rows.append({"name": name, "error": error})
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "attr": hasattr(hashlib, "xxh64"),
+    "rows": rows,
+}))
+`);
+  const report = JSON.parse(raw.toString("utf8")) as StdlibXxh64Report;
+  assert.equal(report.python, "3.14.4");
+  assert.equal(report.attr, false);
+  assert.deepEqual(report.rows.map((row) => row.name), [
+    "xxh64", "xxhash64", "xxhash-64", "XXH64", "xxh_64",
   ]);
   for (const row of report.rows) {
     assert.equal(row.error, `unsupported hash type ${row.name}`, row.name);

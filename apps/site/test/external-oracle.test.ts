@@ -192,6 +192,8 @@
  * The page hasher is not called. xxh3 is not called.
  * Python 3.14 hashlib has no xxh3. hashlib.new raises ValueError.
  * The page hasher is not called. FxHash is not called.
+ * Python 3.14 hashlib has no FxHash. hashlib.new raises ValueError.
+ * The page hasher is not called. FNV is not called.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -12105,6 +12107,42 @@ print(json.dumps({
   assert.equal(report.attr, false);
   assert.deepEqual(report.rows.map((row) => row.name), [
     "xxh3", "xxh3-64", "xxhash", "XXH3", "xxh3_64",
+  ]);
+  for (const row of report.rows) {
+    assert.equal(row.error, `unsupported hash type ${row.name}`, row.name);
+  }
+});
+
+interface StdlibFxHashReport {
+  python: string;
+  attr: boolean;
+  rows: Array<{ name: string; error: string | null }>;
+}
+
+/** Python hashlib has no FxHash name. The page hasher is not called. */
+test("Python hashlib has no FxHash hash", () => {
+  const raw = pythonBytes(`
+import hashlib, json, sys
+names = ["fxhash", "fxhash64", "fx-hash", "FXHASH", "rustc-hash"]
+rows = []
+for name in names:
+    error = None
+    try:
+        hashlib.new(name)
+    except ValueError as caught:
+        error = str(caught)
+    rows.append({"name": name, "error": error})
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "attr": hasattr(hashlib, "fxhash"),
+    "rows": rows,
+}))
+`);
+  const report = JSON.parse(raw.toString("utf8")) as StdlibFxHashReport;
+  assert.equal(report.python, "3.14.4");
+  assert.equal(report.attr, false);
+  assert.deepEqual(report.rows.map((row) => row.name), [
+    "fxhash", "fxhash64", "fx-hash", "FXHASH", "rustc-hash",
   ]);
   for (const row of report.rows) {
     assert.equal(row.error, `unsupported hash type ${row.name}`, row.name);

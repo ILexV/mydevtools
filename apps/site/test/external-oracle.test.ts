@@ -202,6 +202,8 @@
  * The digest differs from Adler-32. The page Adler-32 id is not called.
  * Hash-page Adler-32 matches zlib.adler32. The empty checksum is 00000001.
  * The digest differs from CRC-32. The page CRC-32 id is not called.
+ * Python 3.14 hashlib has no SipHash-1-3. hashlib.new raises ValueError.
+ * The page hasher is not called. SipHash-2-4 is not called.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -12520,3 +12522,39 @@ print(json.dumps({
   assert.equal(Buffer.from(blobBytes).toString("hex"), "efbfbd");
   assert.equal(hashBytes("adler32", blobBytes), oracle.replacement);
 }));
+
+interface StdlibSipHash13Report {
+  python: string;
+  attr: boolean;
+  rows: Array<{ name: string; error: string | null }>;
+}
+
+/** Python hashlib has no SipHash-1-3 name. The page hasher is not called. */
+test("Python hashlib has no SipHash-1-3 hash", () => {
+  const raw = pythonBytes(`
+import hashlib, json, sys
+names = ["siphash", "siphash13", "siphash-1-3", "siphash1-3", "SIPHASH"]
+rows = []
+for name in names:
+    error = None
+    try:
+        hashlib.new(name)
+    except ValueError as caught:
+        error = str(caught)
+    rows.append({"name": name, "error": error})
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "attr": hasattr(hashlib, "siphash"),
+    "rows": rows,
+}))
+`);
+  const report = JSON.parse(raw.toString("utf8")) as StdlibSipHash13Report;
+  assert.equal(report.python, "3.14.4");
+  assert.equal(report.attr, false);
+  assert.deepEqual(report.rows.map((row) => row.name), [
+    "siphash", "siphash13", "siphash-1-3", "siphash1-3", "SIPHASH",
+  ]);
+  for (const row of report.rows) {
+    assert.equal(row.error, `unsupported hash type ${row.name}`, row.name);
+  }
+});

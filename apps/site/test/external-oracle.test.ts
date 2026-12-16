@@ -194,6 +194,8 @@
  * The page hasher is not called. FxHash is not called.
  * Python 3.14 hashlib has no FxHash. hashlib.new raises ValueError.
  * The page hasher is not called. FNV is not called.
+ * Python 3.14 hashlib has no FNV-1a-64. hashlib.new raises ValueError.
+ * The page hasher is not called. SeaHash is not called.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -12143,6 +12145,42 @@ print(json.dumps({
   assert.equal(report.attr, false);
   assert.deepEqual(report.rows.map((row) => row.name), [
     "fxhash", "fxhash64", "fx-hash", "FXHASH", "rustc-hash",
+  ]);
+  for (const row of report.rows) {
+    assert.equal(row.error, `unsupported hash type ${row.name}`, row.name);
+  }
+});
+
+interface StdlibFnvReport {
+  python: string;
+  attr: boolean;
+  rows: Array<{ name: string; error: string | null }>;
+}
+
+/** Python hashlib has no FNV-1a name. The page hasher is not called. */
+test("Python hashlib has no FNV-1a hash", () => {
+  const raw = pythonBytes(`
+import hashlib, json, sys
+names = ["fnv", "fnv1a", "fnv1a64", "fnv-1a", "FNV"]
+rows = []
+for name in names:
+    error = None
+    try:
+        hashlib.new(name)
+    except ValueError as caught:
+        error = str(caught)
+    rows.append({"name": name, "error": error})
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "attr": hasattr(hashlib, "fnv"),
+    "rows": rows,
+}))
+`);
+  const report = JSON.parse(raw.toString("utf8")) as StdlibFnvReport;
+  assert.equal(report.python, "3.14.4");
+  assert.equal(report.attr, false);
+  assert.deepEqual(report.rows.map((row) => row.name), [
+    "fnv", "fnv1a", "fnv1a64", "fnv-1a", "FNV",
   ]);
   for (const row of report.rows) {
     assert.equal(row.error, `unsupported hash type ${row.name}`, row.name);

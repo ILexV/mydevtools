@@ -204,6 +204,8 @@
  * The digest differs from CRC-32. The page CRC-32 id is not called.
  * Python 3.14 hashlib has no SipHash-1-3. hashlib.new raises ValueError.
  * The page hasher is not called. SipHash-2-4 is not called.
+ * Python 3.14 hashlib has no SipHash-2-4. hashlib.new raises ValueError.
+ * The page hasher is not called. HighwayHash is not called.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -12553,6 +12555,42 @@ print(json.dumps({
   assert.equal(report.attr, false);
   assert.deepEqual(report.rows.map((row) => row.name), [
     "siphash", "siphash13", "siphash-1-3", "siphash1-3", "SIPHASH",
+  ]);
+  for (const row of report.rows) {
+    assert.equal(row.error, `unsupported hash type ${row.name}`, row.name);
+  }
+});
+
+interface StdlibSipHash24Report {
+  python: string;
+  attr: boolean;
+  rows: Array<{ name: string; error: string | null }>;
+}
+
+/** Python hashlib has no SipHash-2-4 name. The page hasher is not called. */
+test("Python hashlib has no SipHash-2-4 hash", () => {
+  const raw = pythonBytes(`
+import hashlib, json, sys
+names = ["siphash24", "siphash-2-4", "siphash2-4", "SIPHASH24", "siphash-24"]
+rows = []
+for name in names:
+    error = None
+    try:
+        hashlib.new(name)
+    except ValueError as caught:
+        error = str(caught)
+    rows.append({"name": name, "error": error})
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "attr": hasattr(hashlib, "siphash24"),
+    "rows": rows,
+}))
+`);
+  const report = JSON.parse(raw.toString("utf8")) as StdlibSipHash24Report;
+  assert.equal(report.python, "3.14.4");
+  assert.equal(report.attr, false);
+  assert.deepEqual(report.rows.map((row) => row.name), [
+    "siphash24", "siphash-2-4", "siphash2-4", "SIPHASH24", "siphash-24",
   ]);
   for (const row of report.rows) {
     assert.equal(row.error, `unsupported hash type ${row.name}`, row.name);

@@ -196,6 +196,8 @@
  * The page hasher is not called. FNV is not called.
  * Python 3.14 hashlib has no FNV-1a-64. hashlib.new raises ValueError.
  * The page hasher is not called. SeaHash is not called.
+ * Python 3.14 hashlib has no SeaHash. hashlib.new raises ValueError.
+ * The page hasher is not called. CRC-32 is not called.
  */
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -12181,6 +12183,42 @@ print(json.dumps({
   assert.equal(report.attr, false);
   assert.deepEqual(report.rows.map((row) => row.name), [
     "fnv", "fnv1a", "fnv1a64", "fnv-1a", "FNV",
+  ]);
+  for (const row of report.rows) {
+    assert.equal(row.error, `unsupported hash type ${row.name}`, row.name);
+  }
+});
+
+interface StdlibSeaHashReport {
+  python: string;
+  attr: boolean;
+  rows: Array<{ name: string; error: string | null }>;
+}
+
+/** Python hashlib has no SeaHash name. The page hasher is not called. */
+test("Python hashlib has no SeaHash hash", () => {
+  const raw = pythonBytes(`
+import hashlib, json, sys
+names = ["seahash", "seahash64", "sea-hash", "SEAHASH", "seahash-4"]
+rows = []
+for name in names:
+    error = None
+    try:
+        hashlib.new(name)
+    except ValueError as caught:
+        error = str(caught)
+    rows.append({"name": name, "error": error})
+print(json.dumps({
+    "python": sys.version.split()[0],
+    "attr": hasattr(hashlib, "seahash"),
+    "rows": rows,
+}))
+`);
+  const report = JSON.parse(raw.toString("utf8")) as StdlibSeaHashReport;
+  assert.equal(report.python, "3.14.4");
+  assert.equal(report.attr, false);
+  assert.deepEqual(report.rows.map((row) => row.name), [
+    "seahash", "seahash64", "sea-hash", "SEAHASH", "seahash-4",
   ]);
   for (const row of report.rows) {
     assert.equal(row.error, `unsupported hash type ${row.name}`, row.name);

@@ -150,7 +150,7 @@ export async function cacheItems(workerUrl: string): Promise<StoredItem[]> {
         // Reinstall the offline fallback on the next online visit, not only
         // when a new version of the site is deployed.
         const reg = await navigator.serviceWorker.getRegistration();
-        if (reg?.active?.scriptURL === workerUrl) await reg.unregister();
+        if (reg?.active?.scriptURL.split("?", 1)[0] === workerUrl) await reg.unregister();
       }
       await caches.delete(name);
       if (typeof BroadcastChannel === "function") {

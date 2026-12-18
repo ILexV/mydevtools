@@ -46,7 +46,7 @@ function bindOffline(root: HTMLElement) {
   async function refresh() {
     if (saving) return;
     const id = ++checking;
-    if (navigator.serviceWorker.controller?.scriptURL !== worker) {
+    if (navigator.serviceWorker.controller?.scriptURL.split("?", 1)[0] !== worker) {
       display(root.dataset.unavailable!);
       return;
     }

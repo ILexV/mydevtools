@@ -40,7 +40,7 @@ function showUpdate(waiting: ServiceWorker): void {
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", async () => {
     try {
-      const reg = await navigator.serviceWorker.register(`${BASE_URL}sw.js`);
+      const reg = await navigator.serviceWorker.register(`${BASE_URL}sw.js?v=${import.meta.env.SW_BUILD}`);
       reg.addEventListener("updatefound", () => {
         const next = reg.installing;
         if (!next) return;

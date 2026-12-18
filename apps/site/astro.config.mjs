@@ -25,6 +25,8 @@ export default defineConfig({
     define: {
       // Opt-in only after the same-origin Cloudflare ingestion route is deployed.
       "import.meta.env.ANALYTICS_ENABLED": JSON.stringify(process.env.ANALYTICS_ENABLED === "true"),
+      // CDN edges may keep sw.js for hours after Pages replaces the hashed assets.
+      "import.meta.env.SW_BUILD": JSON.stringify(Date.now().toString(36)),
     },
     resolve: {
       alias: {

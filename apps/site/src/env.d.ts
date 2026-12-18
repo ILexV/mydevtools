@@ -3,4 +3,5 @@
 
 interface ImportMetaEnv {
   readonly ANALYTICS_ENABLED: boolean;
+  readonly SW_BUILD: string;
 }

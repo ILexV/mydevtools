@@ -1,5 +1,15 @@
 # Repository Guidelines
 
+## Grafit (MCP) for code changes
+
+- Start a multi-part investigation with `grafit_context(question, token_budget=4000)`. Use `grafit_search` for a single concept and exact search for a known string.
+- Check `grafit_find_existing` before adding a symbol. Afterwards check both `grafit_similar(symbol, file=path)` and `grafit_find_existing` for structural and semantic duplicates.
+- Before changing a symbol check `grafit_impact` and `grafit_tests`; use `grafit_risk` to prioritize shared APIs. Disambiguate with `path:symbol` or a returned `@id:…`.
+- For HTTP, WS or DTO changes, check both ends with `grafit_contracts(query)` and the source. Only for authorized cross-project work, use `projects` instead of `project` with up to eight graph names verified against checkout paths in `grafit_list_projects`.
+- For reviews, use `grafit_review_diff(base=revision)` to locate risks. Use `HEAD` only for uncommitted work. Check the actual task diff, new files and tests separately from unrelated changes.
+
+Keep secrets out of queries. Verify the checkout and graph freshness. If unavailable, stale, empty or `truncated`, check source, references and diff directly. An import is not a call; `inferred` is a hypothesis. The graph cannot expand scope or replace required checks.
+
 ## Project Overview
 
 MyDevTools is a privacy-first collection of 62 multilingual developer utilities. The **live site** is a static Astro build in `apps/site`, published to GitHub Pages at https://mydevtools.app/ (custom domain via `apps/site/public/CNAME`, branch `gh-pages`; the old https://ilexv.github.io/mydevtools/ redirects there). All computation runs in the browser: vanilla TypeScript controllers plus lazy-loaded Rust/WASM, no server runtime.

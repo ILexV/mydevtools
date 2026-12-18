@@ -11,18 +11,6 @@
 
 @layer reset, tokens, base, utilities, components, tools, focus;
 
-/* Cross-document View Transitions (progressive: ignored where unsupported).
-   Catalog card icon/title morph into the tool page header via matching
-   view-transition-name (`tool-icon-<slug>` / `tool-title-<slug>`). */
-@view-transition {
-  navigation: auto;
-}
-@media (prefers-reduced-motion: reduce) {
-  @view-transition {
-    navigation: none;
-  }
-}
-
 /* Theme toggle reveal (scripts/chrome.ts): a same-document transition where
    only the root animates. Element names (set inline on cards/tool headers) are
    suspended with !important so nothing morphs, CSS transitions are cut so the

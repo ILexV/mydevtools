@@ -13,6 +13,7 @@
 import { paletteVisibleCount } from "./palette-results";
 
 import { bindPalettePaste, paletteMatcher } from "./palette-search.ts";
+import { POPULAR_SLUGS } from "../registry/popular.ts";
 import { openTransferWindow } from "./transfer-window.ts";
 
 interface PaletteEntry {
@@ -26,15 +27,6 @@ interface PaletteItem {
   slug: string;
   e: PaletteEntry;
 }
-
-/** Editorial popular set for the empty-query view (legacy commandPalette.js). */
-const POPULAR_SLUGS = [
-  "hash-calculator",
-  "base64-encoder",
-  "json-beautifier",
-  "password-generator",
-  "qr-code-generator",
-];
 
 function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) =>

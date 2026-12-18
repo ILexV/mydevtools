@@ -35,6 +35,7 @@ const PALETTE_TARGETS: Record<string, TargetSpec> = {
   "data-format-converter": { root: "[data-converter-tool]", input: "[data-converter-file]", write: "value", action: "[data-converter-open]" },
   "jwt-decoder": TARGETS["jwt-decoder"],
   "base64-encoder": { ...TARGETS["base64-encoder"], action: "[data-b64-decode]" },
+  "hex-encoder": { root: "[data-hex-tool]", input: "[data-hex-input]", write: "value", action: "[data-hex-encode]" },
   "url-encoder": TARGETS["url-encoder"],
   "qr-code-generator": { root: "[data-qrg-tool]", input: "[data-qrg-content]", write: "value" },
   "date-converter": { root: "[data-date-tool]", input: "[data-date-input]", write: "value", action: "[data-date-convert]" },

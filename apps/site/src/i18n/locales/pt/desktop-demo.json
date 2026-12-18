@@ -1,0 +1,6 @@
+{
+  "Title": "Experimente a área de trabalho",
+  "Hint": "Use as três ferramentas aqui. Arraste as janelas pela barra de título ou alterne entre elas na barra de tarefas. Sua área de trabalho salva não será alterada.",
+  "Move": "Arraste a barra de título ou use as setas do teclado para mover a janela",
+  "InvalidHex": "Insira uma cor no formato #RGB ou #RRGGBB."
+}

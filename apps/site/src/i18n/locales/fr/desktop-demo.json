@@ -1,0 +1,6 @@
+{
+  "Title": "Essayez le bureau",
+  "Hint": "Utilisez les trois outils ici. Faites glisser les fenêtres par leur barre de titre ou passez de l’une à l’autre via la barre des tâches. Votre bureau enregistré reste intact.",
+  "Move": "Faites glisser la barre de titre ou utilisez les touches fléchées pour déplacer la fenêtre",
+  "InvalidHex": "Saisissez une couleur au format #RGB ou #RRGGBB."
+}

@@ -1,0 +1,189 @@
+---
+import Icon from "@/components/Icon.astro";
+import { t } from "@/i18n/messages";
+import type { LabKind } from "@/lib/hero-lab";
+import type { buildCatalog } from "@/registry/catalog";
+import type { LocaleCode } from "@/registry/locales";
+import { actions, MAX_PASTE } from "@/scripts/palette-search";
+
+interface Props {
+  lang: LocaleCode;
+  catalog: ReturnType<typeof buildCatalog>;
+}
+const { lang, catalog } = Astro.props;
+const samples = [
+  '[{"id":1,"ms":42},{"id":2,"ms":17}]',
+  'eyJhbGciOiJub25lIn0.eyJzdWIiOiJwcmlzbSJ9.',
+  t(lang, "home", "Lab_Sample2"),
+  'https://mydevtools.app/' + lang + '/',
+  '#786AFF',
+  'SGVsbG8sIFByaXNtIQ==',
+  '<build id="42"><status>ok</status></build>',
+  '1735689600',
+  '6ba7b810-9dad-11d1-80b4-00c04fd430c8',
+  t(lang, "home", "Lab_Sample1"),
+  t(lang, "home", "Lab_Sample3"),
+];
+const encodings: { kind: LabKind; label: string; slug: string }[] = [
+  { kind: "base64", label: "Base64", slug: "base64-encoder" },
+  { kind: "url", label: "URL", slug: "url-encoder" },
+  { kind: "hex", label: "Hex", slug: "hex-encoder" },
+  { kind: "sha256", label: "SHA-256", slug: "hash-calculator" },
+];
+const tools = new Map(catalog.tools.map((tool) => [tool.slug, tool]));
+// Keep the ray order in hero-prism.ts, independent of the active input format.
+const colors = ["encoding", "structured-data", "generators", "hashing"];
+const copy = t(lang, "common", "Common_Copy");
+const bytes = t(lang, "home", "Lab_Bytes");
+const strings = JSON.stringify({ samples, bytes, copied: t(lang, "home", "Lab_Copied") }).replaceAll("<", "\\u003c");
+---
+<div class="lab" data-hero-lab>
+  <div class="lab-head">
+    <label class="lab-title" for="hero-lab-input">{t(lang, "home", "Lab_Title")}</label>
+    <span class="lab-local">{t(lang, "home", "Lab_Local")}</span>
+  </div>
+  <textarea id="hero-lab-input" class="lab-input" rows="2" maxlength={MAX_PASTE} spellcheck="false"
+    autocomplete="off" autocapitalize="off" autocorrect="off" readonly data-lab-input
+    aria-label={t(lang, "home", "Lab_InputLabel")}>{samples[0]}</textarea>
+  <ul class="lab-rows" role="list">
+    {Object.entries(actions).map(([kind, slugs]) => slugs.map((slug, i) => {
+      const tool = tools.get(slug)!;
+      return (
+        <li class="lab-row" data-lab-group={kind} data-lab-row={kind === "JSON" ? slug : undefined}
+          hidden={kind !== "JSON"} style={`--row: var(--mdt-cat-${colors[i]})`}>
+          <a class="lab-action" href={tool.href} data-lab-tool={slug} title={tool.title}>
+            <span class="lab-mark" aria-hidden="true">{tool.monogram}</span>
+            <span>{t(lang, "palette", slug)}</span>
+            <Icon name="arrow-right" size={16} />
+          </a>
+        </li>
+      );
+    }))}
+    {encodings.map(({kind, label, slug}, i) => {
+      const tool = tools.get(slug)!;
+      return (
+        <li class="lab-row lab-encoding" data-lab-group="text" hidden style={`--row: var(--mdt-cat-${colors[i]})`}>
+          <a class="lab-key" href={tool.href} data-lab-tool={slug} title={tool.title} aria-label={tool.title}>
+            {label}<Icon name="arrow-right" size={12} />
+          </a>
+          <output class="lab-val" data-lab-out={kind}></output>
+          <button type="button" class="ds-icon-btn lab-copy" data-lab-copy={kind} aria-label={`${copy} ${label}`} title={copy}>
+            <Icon name="copy" size={15} />
+          </button>
+        </li>
+      );
+    })}
+  </ul>
+  <div class="lab-foot">
+    <span class="lab-meta" role="status">
+      <strong data-lab-kind>JSON</strong>
+      <span class="tabular" data-lab-bytes>{bytes.replace("{0}", String(samples[0].length))}</span>
+    </span>
+    <button type="button" class="ds-btn ds-btn-ghost ds-btn-small lab-next" data-lab-next hidden>
+      <Icon name="generators" size={13} />{t(lang, "home", "Lab_Next")}
+    </button>
+  </div>
+  <p class="ds-hint" role="alert" data-lab-warning hidden>{t(lang, "transfer", "PopupBlocked")}</p>
+  <p class="ds-hint" role="alert" data-lab-limit hidden>{t(lang, "palette", "TooLarge")}</p>
+  <script is:inline type="application/json" data-lab-strings set:html={strings} />
+</div>
+
+<style>
+  .lab {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    min-height: 18.75rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(3.5rem, 1fr) auto auto;
+    gap: 0.5rem;
+    padding: 0.875rem;
+    border: 1px solid transparent;
+    border-radius: 18px;
+    background:
+      linear-gradient(var(--mdt-surface-raised), var(--mdt-surface-raised)) padding-box,
+      linear-gradient(145deg, color-mix(in srgb, var(--mdt-accent) 60%, var(--mdt-border)),
+        var(--mdt-border) 45%, color-mix(in srgb, var(--mdt-accent-2) 50%, var(--mdt-border))) border-box;
+    box-shadow: 0 22px 60px -32px color-mix(in srgb, var(--mdt-accent) 40%, transparent),
+      0 6px 24px -15px rgb(4 6 12 / 30%);
+  }
+  .lab-head, .lab-foot, .lab-local, .lab-meta, .lab-key {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .lab-head, .lab-foot { justify-content: space-between; }
+  .lab-title { font: 700 1rem/1.25 var(--mdt-font-display); letter-spacing: -0.015em; }
+  .lab-local, .lab-meta { font: 0.7rem/1.35 var(--mdt-font-mono); color: var(--mdt-text-muted); }
+  .lab-local::before {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--mdt-cat-generators);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdt-cat-generators) 14%, transparent);
+  }
+  .lab-input {
+    min-height: 0;
+    width: 100%;
+    resize: none;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid var(--mdt-border);
+    border-radius: 10px;
+    background: var(--mdt-surface-inset);
+    font: 0.875rem/1.4 var(--mdt-font-mono);
+    color: var(--mdt-text);
+    caret-color: var(--mdt-accent);
+  }
+  .lab-input:focus-visible {
+    outline: none;
+    border-color: var(--mdt-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdt-accent) 18%, transparent);
+  }
+  .lab-rows { display: grid; gap: 4px; list-style: none; padding: 0; margin: 0; }
+  .lab-row {
+    min-width: 0;
+    border: 1px solid var(--mdt-border-soft);
+    border-left: 2px solid var(--row);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--row) 5%, var(--mdt-surface-inset));
+  }
+  .lab-row:has(a:hover), .lab-row:focus-within { border-color: var(--row); }
+  .lab-action {
+    display: grid;
+    grid-template-columns: 2.7rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2rem;
+    padding: 0.25rem 0.6rem 0.25rem 0.25rem;
+    font-size: var(--mdt-fs-label);
+    font-weight: 550;
+    line-height: 1.3;
+    color: var(--mdt-text);
+    text-decoration: none;
+  }
+  .lab-mark, .lab-key, .lab-action :global(svg) { color: color-mix(in srgb, var(--row) 70%, var(--mdt-text)); }
+  .lab-mark { font: 700 0.8rem var(--mdt-font-mono); text-align: center; }
+  .lab-encoding { display: grid; grid-template-columns: 5rem minmax(0, 1fr) auto; align-items: center; gap: 0.5rem; padding-left: 0.5rem; }
+  .lab-key { gap: 0.2rem; font: 600 0.8rem var(--mdt-font-mono); text-decoration: none; min-height: 2rem; }
+  .lab-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 0.8rem var(--mdt-font-mono); }
+  .lab-copy { width: 2rem; height: 2rem; border-color: transparent; background: transparent; }
+  .lab-meta { flex-wrap: wrap; gap: 0.125rem 0.5rem; }
+  .lab-meta strong { color: var(--mdt-accent); }
+  .lab-next { color: var(--mdt-text-muted); padding-inline: 0.4rem; }
+  @media (prefers-reduced-motion: no-preference) {
+    .lab-row:global(.is-hit) { animation: hit 700ms var(--mdt-ease); }
+    @keyframes hit {
+      25% {
+        background: color-mix(in srgb, var(--row) 16%, var(--mdt-surface-inset));
+        box-shadow: 0 0 0 1px color-mix(in srgb, var(--row) 45%, transparent), 0 0 14px -6px var(--row);
+      }
+    }
+  }
+  @media (pointer: coarse) {
+    .lab-input { font-size: 1rem; }
+    .lab-action, .lab-copy, .lab-key { min-height: 2.5rem; }
+  }
+</style>

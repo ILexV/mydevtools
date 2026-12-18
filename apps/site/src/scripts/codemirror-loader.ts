@@ -24,6 +24,18 @@ export function loadEditorKit(): Promise<EditorKit> {
   return kitPromise;
 }
 
+/** A home or desktop hand-off can fill the input while the editor chunk is loading. */
+export function bindEditorFileInput(input: HTMLInputElement, onFile: (file: File) => void): void {
+  const consume = () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    input.value = ""; // Also allow picking the same file again.
+    onFile(file);
+  };
+  input.addEventListener("change", consume);
+  consume();
+}
+
 /**
  * Drop a file onto an editor host: `.is-dragover` while dragging files, the
  * first accepted file goes to `onFile`. Capture-phase listeners stop

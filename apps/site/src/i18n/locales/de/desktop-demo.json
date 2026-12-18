@@ -1,0 +1,6 @@
+{
+  "Title": "Desktop ausprobieren",
+  "Hint": "Nutze alle drei Werkzeuge direkt hier. Ziehe die Fenster an der Titelleiste oder wechsle über die Taskleiste zwischen ihnen. Dein gespeicherter Desktop bleibt unverändert.",
+  "Move": "Fenster an der Titelleiste ziehen oder mit den Pfeiltasten verschieben",
+  "InvalidHex": "Gib eine Farbe im Format #RGB oder #RRGGBB ein."
+}

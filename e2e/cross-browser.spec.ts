@@ -54,6 +54,29 @@ for (const [label, path] of PAGES) {
   });
 }
 
+test("language switch animates even when the incoming stylesheets arrive late", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "Chromium checks the transition opt-in before styles finish loading");
+  const errors: string[] = [];
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await load(page, "/ru/", errors);
+  await page.addInitScript(() => {
+    window.addEventListener("pagereveal", (event) => {
+      const transition = (event as PageRevealEvent).viewTransition;
+      if (transition) void transition.ready.then(() => performance.mark("language-transition"));
+    });
+  });
+  // Hold external CSS until the parser has reached the destination's body.
+  await page.route("**/*.css", async (route) => {
+    await page.waitForFunction(() => document.documentElement.lang === "en" && !!document.body, null, { polling: 10 });
+    await route.continue();
+  });
+  await page.locator(".lang-switcher summary").click();
+  await page.locator('.lang-switcher [hreflang="en"]').click();
+  await expect(page).toHaveURL(/\/en\/$/);
+  await page.waitForFunction(() => performance.getEntriesByName("language-transition").length > 0);
+  expect(errors).toEqual([]);
+});
+
 test("theme toggle flips data-theme (home)", async ({ page }) => {
   await load(page, "/en/", []);
   const before = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));

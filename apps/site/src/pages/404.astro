@@ -13,20 +13,14 @@
  */
 import { LOCALES, LOCALE_CODES, DEFAULT_LOCALE } from "@/registry/locales";
 import { TOOLS, toolNamespace } from "@/registry/tools";
+import { POPULAR_GRID } from "@/registry/popular";
 import { t } from "@/i18n/messages";
 import { BASE_URL, localizedPath, withBase } from "@/lib/url";
 import Icon from "@/components/Icon.astro";
+import NavigationTransition from "@/components/NavigationTransition.astro";
 import "@/styles/global.css";
 
-/** Editorial popular set (mirrors palette.ts POPULAR_SLUGS, plus one to fill the grid). */
-const POPULAR = [
-  "hash-calculator",
-  "base64-encoder",
-  "json-beautifier",
-  "password-generator",
-  "qr-code-generator",
-  "uuid-generator",
-].filter((s) => TOOLS.some((tool) => tool.slug === s));
+const POPULAR = POPULAR_GRID.filter((slug) => TOOLS.some((tool) => tool.slug === slug));
 
 /** Locale strings the client swaps in (`data-nf-text` / `data-nf-attr` hooks). */
 const KEYS = [
@@ -129,6 +123,7 @@ const RAYS = ["encoding", "cryptography", "jwt", "hashing", "generators", "struc
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <NavigationTransition />
     <title>{enTitle} — MyDevTools</title>
     <meta name="robots" content="noindex" />
     <link rel="icon" href={withBase("icons/favicon.svg")} type="image/svg+xml" />

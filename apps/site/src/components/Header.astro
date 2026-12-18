@@ -39,9 +39,16 @@ const logoSrc = withBase("icons/logo-header.png");
       <span class="brand-name">{brand}</span>
     </a>
 
+    {!path && (
+      <nav class="home-nav" aria-label={toolsLabel}>
+        <a href="#catalog">{toolsLabel}</a>
+        <a href={localizedPath(locale, "recipes")}>{t(locale, "recipes", "Nav")}</a>
+        <a href={localizedPath(locale, "guides")}>{t(locale, "guides", "Guides")}</a>
+      </nav>
+    )}
     <button
       type="button"
-      class="search-pill"
+      class:list={["search-pill", { "home-palette": !path }]}
       data-search-open
       aria-label={`${searchLabel} (Ctrl+K)`}
     >
@@ -51,6 +58,11 @@ const logoSrc = withBase("icons/logo-header.png");
     </button>
 
     <div class="header-actions">
+      {!path && (
+        <a class="ds-btn ds-btn-small desktop-link" href={localizedPath(locale, "desktop")}>
+          <Icon name="desktop" size={16} />{t(locale, "desktop", "Title")}
+        </a>
+      )}
       <button type="button" class="ds-icon-btn" data-theme-toggle aria-label="Toggle theme" title="Theme">
         <span class="icon-sun"><Icon name="sun" size={16} /></span>
         <span class="icon-moon"><Icon name="moon" size={16} /></span>
@@ -86,6 +98,13 @@ const logoSrc = withBase("icons/logo-header.png");
   <span class="lbl">{toolsLabel}</span>
   <a class="mnav-link" href={localizedPath(locale)} data-nav-close>{homeLabel}</a>
   <a class="mnav-link" href={`${localizedPath(locale)}#catalog`} data-nav-close>{toolsLabel}</a>
+  {!path && (
+    <>
+      <a class="mnav-link" href={localizedPath(locale, "desktop")}>{t(locale, "desktop", "Title")}</a>
+      <a class="mnav-link" href={localizedPath(locale, "recipes")}>{t(locale, "recipes", "Nav")}</a>
+      <a class="mnav-link" href={localizedPath(locale, "guides")}>{t(locale, "guides", "Guides")}</a>
+    </>
+  )}
   <span class="lbl mnav-gap">{favTitle} / {recentTitle}</span>
   <div class="mnav-favs" data-mnav-favs><span class="mnav-empty">—</span></div>
   <span class="lbl mnav-gap">{languageLabel}</span>
@@ -163,6 +182,26 @@ const logoSrc = withBase("icons/logo-header.png");
     padding: 1.5px 6px;
     color: var(--mdt-text-muted);
     flex-shrink: 0;
+  }
+  .home-nav {
+    display: flex;
+    gap: clamp(1rem, 2vw, 2.25rem);
+    margin-inline: 1.25rem auto;
+    font-size: var(--mdt-fs-label);
+    font-weight: 500;
+  }
+  .home-nav a { color: var(--mdt-text-muted); text-decoration: none; }
+  .home-nav a:hover { color: var(--mdt-accent); }
+  .home-palette { flex: none; margin-left: auto; padding: 6px 9px; cursor: pointer; }
+  .home-palette .search-text { display: none; }
+  .home-palette + .header-actions { margin-left: 0; }
+  .desktop-link { min-height: 34px; }
+  @media (max-width: 980px) {
+    .home-nav { display: none; }
+  }
+  @media (max-width: 700px) {
+    .desktop-link { display: none; }
+    .home-palette + .header-actions { margin-left: auto; }
   }
   .header-actions {
     margin-left: auto;

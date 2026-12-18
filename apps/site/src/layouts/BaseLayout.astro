@@ -3,6 +3,7 @@ import { t } from "@/i18n/messages";
 import type { LocaleCode, LocaleMeta } from "@/registry/locales";
 import { LOCALES } from "@/registry/locales";
 import Seo from "@/components/Seo.astro";
+import NavigationTransition from "@/components/NavigationTransition.astro";
 import Header from "@/components/Header.astro";
 import Footer from "@/components/Footer.astro";
 import Palette from "@/components/Palette.astro";
@@ -70,6 +71,7 @@ const analyticsEnabled = process.env.ANALYTICS_ENABLED === "true";
       howToSteps={howToSteps}
       seoTitle={seoTitle}
     />
+    <NavigationTransition />
     {preloadFonts.map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />)}
 
     {desktopHref && <meta name="mdt-desktop" content={desktopHref} />}

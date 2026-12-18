@@ -1,0 +1,9 @@
+---
+// Chromium checks the incoming document's opt-in when inserting <body>,
+// before external stylesheets are guaranteed to have loaded.
+---
+<style is:inline>
+  @media (prefers-reduced-motion: no-preference) {
+    @view-transition { navigation: auto; }
+  }
+</style>

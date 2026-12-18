@@ -9,6 +9,7 @@ import { getNamespace, t } from "@/i18n/messages";
 import { localizedPath, withBase } from "@/lib/url";
 import { LOCALES, LOCALE_CODES, type LocaleCode } from "@/registry/locales";
 import { TOOLS, toolNamespace } from "@/registry/tools";
+import NavigationTransition from "@/components/NavigationTransition.astro";
 import "@/styles/global.css";
 
 const DEFAULT_ADMIN_LOCALE: LocaleCode = "ru";
@@ -35,6 +36,7 @@ const clientDataJson = JSON.stringify(clientData).replace(/</g, "\\u003c");
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <NavigationTransition />
     <meta name="robots" content="noindex,nofollow,noarchive" />
     <title>{str("Title")} — MyDevTools</title>
     <link rel="icon" href={withBase("icons/favicon.svg")} type="image/svg+xml" />

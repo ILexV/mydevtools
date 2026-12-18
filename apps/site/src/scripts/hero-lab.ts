@@ -1,14 +1,8 @@
-/**
- * Home hero "text lab": live Base64 / URL / Hex / SHA-256 of the visitor's
- * text, computed locally (see lib/hero-lab.ts). Input is never persisted or
- * sent anywhere. Plays one short typing demo if the visitor hasn't touched
- * the panel, fires `mdt:lab-input` for the prism canvas and flashes a row
- * when its packet arrives (`mdt:prism-hit`).
- */
-import { computeLab, LAB_KINDS, type LabKind } from "@/lib/hero-lab";
+import { computeLab, utf8Bytes, type LabKind, type LabResult } from "@/lib/hero-lab";
 import { formatString } from "@/lib/format";
+import { detectPaste } from "@/scripts/palette-search";
 import { copyWithFeedback } from "@/scripts/tool-ui";
-import { whenIdle } from "@/scripts/idle";
+import { openTransferWindow, PALETTE_INPUT } from "@/scripts/transfer-window";
 
 interface LabStrings {
   copied: string;
@@ -16,6 +10,7 @@ interface LabStrings {
   samples: string[];
 }
 
+/** Match the palette's paste actions without putting the input into links or storage. */
 export function initHeroLab(band: HTMLElement): void {
   const root = band.querySelector<HTMLElement>("[data-hero-lab]");
   const input = root?.querySelector<HTMLTextAreaElement>("[data-lab-input]");
@@ -23,97 +18,103 @@ export function initHeroLab(band: HTMLElement): void {
   if (!root || !input || !island || root.dataset.bound) return;
   root.dataset.bound = "1";
 
-  const strings = JSON.parse(island.textContent || "{}") as LabStrings;
-  const outs = new Map<LabKind, HTMLElement>();
-  for (const kind of LAB_KINDS) {
-    const el = root.querySelector<HTMLElement>(`[data-lab-out="${kind}"]`);
-    if (el) outs.set(kind, el);
-  }
-  const bytesEl = root.querySelector<HTMLElement>("[data-lab-bytes]");
-  const nextBtn = root.querySelector<HTMLButtonElement>("[data-lab-next]");
-  const rows = Array.from(root.querySelectorAll<HTMLElement>("[data-lab-row]"));
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-
-  let seq = 0;
+  const strings = JSON.parse(island.textContent!) as LabStrings;
+  const bytes = root.querySelector<HTMLElement>("[data-lab-bytes]")!;
+  const kind = root.querySelector<HTMLElement>("[data-lab-kind]")!;
+  const next = root.querySelector<HTMLButtonElement>("[data-lab-next]")!;
+  const warning = root.querySelector<HTMLElement>("[data-lab-warning]")!;
+  const limit = root.querySelector<HTMLElement>("[data-lab-limit]")!;
+  const groups = root.querySelectorAll<HTMLElement>("[data-lab-group]");
+  const outputs = root.querySelectorAll<HTMLOutputElement>("[data-lab-out]");
+  const active = Array.from(root.querySelectorAll<HTMLElement>("[data-lab-row]"));
+  let group = "JSON";
   let sampleIdx = 0;
-  let demoTimer = 0;
-  let touched = false;
+  let seq = 0;
+  let detected = detectPaste(input.value);
+  let result: LabResult | undefined;
 
-  async function render(): Promise<void> {
+  const render = async () => {
     const id = ++seq;
-    const r = await computeLab(input!.value);
-    if (id !== seq) return; // a newer keystroke already rendered
-    for (const kind of LAB_KINDS) {
-      const el = outs.get(kind);
-      if (!el) continue;
-      const v = r[kind] ?? "—";
-      el.textContent = v;
-      el.title = v;
+    warning.hidden = limit.hidden = true;
+    const text = input.value;
+    detected = detectPaste(text);
+    result = undefined;
+    const current = detected?.kind ?? "text";
+    if (current !== group) {
+      group = current;
+      kind.textContent = detected?.kind ?? "";
+      kind.hidden = !detected;
+      active.length = 0;
+      for (const row of groups) {
+        row.hidden = row.dataset.labGroup !== group;
+        if (row.hidden) {
+          delete row.dataset.labRow;
+          row.classList.remove("is-hit");
+        } else {
+          row.dataset.labRow = row.querySelector<HTMLElement>("[data-lab-out]")?.dataset.labOut
+            ?? row.querySelector<HTMLElement>("[data-lab-tool]")!.dataset.labTool;
+          active.push(row);
+        }
+      }
     }
-    if (bytesEl) bytesEl.textContent = formatString(strings.bytes, r.bytes);
+    for (const out of outputs) out.title = out.textContent = "";
+    if (detected) {
+      bytes.textContent = formatString(strings.bytes, utf8Bytes(text).length);
+    } else {
+      const computed = await computeLab(text);
+      if (id !== seq) return;
+      result = computed;
+      bytes.textContent = formatString(strings.bytes, computed.bytes);
+      for (const out of outputs) {
+        const value = computed[out.dataset.labOut as LabKind] ?? "—";
+        // Keep large pasted values out of layout; the copy button uses the full result.
+        out.title = out.textContent = value.length > 512 ? value.slice(0, 512) + "…" : value;
+      }
+    }
     band.dispatchEvent(new CustomEvent("mdt:lab-input"));
-  }
-
-  function stopDemo(): void {
-    touched = true;
-    window.clearTimeout(demoTimer);
-  }
-
-  function setText(text: string): void {
-    input!.value = text;
-    void render();
-  }
+  };
 
   input.readOnly = false;
-  input.addEventListener("input", () => {
-    stopDemo();
+  input.addEventListener("input", render);
+  input.addEventListener("paste", (event) => {
+    const text = event.clipboardData?.getData("text/plain");
+    if (!text || text.length + input.value.length - (input.selectionEnd - input.selectionStart) <= input.maxLength) return;
+    event.preventDefault();
+    limit.hidden = false;
+  });
+  next.hidden = false;
+  next.addEventListener("click", () => {
+    sampleIdx = (sampleIdx + 1) % strings.samples.length;
+    input.value = strings.samples[sampleIdx];
     void render();
   });
-  root.addEventListener("pointerdown", stopDemo);
-  root.addEventListener("focusin", stopDemo);
-
-  for (const el of root.querySelectorAll<HTMLElement>("[data-lab-enhance]")) el.hidden = false;
-
-  nextBtn?.addEventListener("click", () => {
-    if (!strings.samples.length) return;
-    sampleIdx = (sampleIdx + 1) % strings.samples.length;
-    setText(strings.samples[sampleIdx]);
+  root.addEventListener("click", (event) => {
+    const target = event.target as Element;
+    const copy = target.closest<HTMLButtonElement>("[data-lab-copy]");
+    if (copy) {
+      const value = result?.[copy.dataset.labCopy as LabKind];
+      if (value) void copyWithFeedback(copy, value, strings.copied);
+      return;
+    }
+    const link = target.closest<HTMLAnchorElement>("[data-lab-tool]");
+    if (!link || !input.value || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const targetSlug = link.dataset.labTool!;
+    // The palette decodes Base64. The plain-text row, by contrast, encodes it.
+    warning.hidden = openTransferWindow(link.href, {
+      type: "mdt:transfer-deliver",
+      requestId: crypto.randomUUID(),
+      targetSlug,
+      mediaType: detected || targetSlug === "hex-encoder" ? PALETTE_INPUT : "text/plain",
+      payload: detected?.payload ?? input.value,
+    });
   });
-
-  root.addEventListener("click", (e) => {
-    const btn = (e.target as Element).closest<HTMLButtonElement>("[data-lab-copy]");
-    if (!btn) return;
-    const kind = btn.dataset.labCopy as LabKind;
-    const text = outs.get(kind)?.textContent ?? "";
-    if (text && text !== "—") void copyWithFeedback(btn, text, strings.copied);
-  });
-
-  band.addEventListener("mdt:prism-hit", (e) => {
-    const row = rows[(e as CustomEvent<{ row: number }>).detail.row];
+  band.addEventListener("mdt:prism-hit", (event) => {
+    const row = active[(event as CustomEvent<{ row: number }>).detail.row];
     if (!row) return;
     row.classList.remove("is-hit");
-    void row.offsetWidth; // restart the flash animation
+    void row.offsetWidth;
     row.classList.add("is-hit");
   });
-
-  // One-shot demo: type the multilingual sample so the outputs visibly react.
-  const demo = strings.samples[1];
-  // Starts once the page is idle: the typing burst must not land in the load window.
-  if (demo && !reduced.matches) whenIdle(() => {
-    if (touched) return;
-    demoTimer = window.setTimeout(() => {
-      if (touched) return;
-      const chars = Array.from(demo);
-      let i = 0;
-      sampleIdx = 1;
-      const tick = () => {
-        if (touched) return;
-        input.value = chars.slice(0, ++i).join("");
-        void render();
-        if (i < chars.length) demoTimer = window.setTimeout(tick, 70);
-      };
-      input.value = "";
-      tick();
-    }, 600);
-  });
+  if (input.value !== strings.samples[0]) void render();
 }

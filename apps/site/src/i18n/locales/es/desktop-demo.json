@@ -1,0 +1,6 @@
+{
+  "Title": "Prueba el escritorio",
+  "Hint": "Usa las tres herramientas aquí. Arrastra las ventanas por la barra de título o cambia de ventana desde la barra de tareas. Tu escritorio guardado no cambiará.",
+  "Move": "Arrastra la barra de título o usa las teclas de flecha para mover la ventana",
+  "InvalidHex": "Introduce un color en formato #RGB o #RRGGBB."
+}

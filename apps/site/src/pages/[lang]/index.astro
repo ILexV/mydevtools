@@ -1,76 +1,29 @@
 ---
-/**
- * `/{lang}/` — localized home (Prism, design spec §1/§9).
- * Hero: copy + live "text lab" (Base64/URL/Hex/SHA-256 computed in the
- * browser) over an animated prism canvas whose rays feed the lab rows.
- * Registry-driven catalog grouped by category, client-side search,
- * favorites/recent from a JSON island.
- * Adding a tool to `tools.ts` adds a card here (Stage 4 Gate 4) + search index.
- */
 import BaseLayout from "@/layouts/BaseLayout.astro";
-import ToolCard from "@/components/ToolCard.astro";
-import FileDrop from "@/components/tool/FileDrop.astro";
+import HeroLab from "@/components/HeroLab.astro";
+import HomeCatalog from "@/components/HomeCatalog.astro";
+import DesktopDemo from "@/components/DesktopDemo.astro";
 import StatusMessage from "@/components/tool/StatusMessage.astro";
 import Icon from "@/components/Icon.astro";
 import { LOCALES, type LocaleCode } from "@/registry/locales";
 import { buildCatalog } from "@/registry/catalog";
 import { t } from "@/i18n/messages";
 import { localizedPath } from "@/lib/url";
-import { computeLab, type LabKind } from "@/lib/hero-lab";
 
 export function getStaticPaths() {
   return LOCALES.map((l) => ({ params: { lang: l.code } }));
 }
 
-interface Params {
-  lang: LocaleCode;
-}
-
-const { lang } = Astro.params as Params;
+const lang = Astro.params.lang as LocaleCode;
 const catalog = buildCatalog(lang);
-const heroTitle = t(lang, "home", "Title");
-const heroAccent = t(lang, "home", "Title_Accent");
-const heroLead = t(lang, "home", "Lead");
 const desktopHref = localizedPath(lang, "desktop");
-const heroSubtitle = t(lang, "home", "Subtitle"); // meta description
 const heroCta = t(lang, "home", "CTA_Start");
-const siteName = t(lang, "common", "AppName");
-// Keyword-rich search-result title for the locale home (`home.json` Seo_Title).
-const seoTitle = t(lang, "home", "Seo_Title");
 const favTitle = t(lang, "common", "CommandPalette_FavoritesTitle");
 const recentTitle = t(lang, "common", "CommandPalette_RecentTitle");
-const statTools = t(lang, "home", "Stat_Tools");
-const statLanguages = t(lang, "home", "Stat_Languages");
-const statLocal = t(lang, "home", "Stat_Local");
-
-// Compact index for client-side favorites/recent rendering.
+const searchHint = t(lang, "home", "Search_Hint");
 const index = Object.fromEntries(
   catalog.tools.map((tool) => [tool.slug, { title: tool.title, href: tool.href, category: tool.category }]),
 );
-const indexJson = JSON.stringify(index);
-
-// Hero "text lab": live encodings of the visitor's text (scripts/hero-lab.ts).
-// Row order/colours must match ROW_VARS in scripts/hero-prism.ts (one ray per row).
-// Outputs are seeded at build time so the panel is complete without JS.
-const labSamples = ["Lab_Sample1", "Lab_Sample2", "Lab_Sample3"].map((k) => t(lang, "home", k));
-const labSeed = await computeLab(labSamples[0]);
-const labRows: { kind: LabKind; label: string; slug: string; cat: string }[] = [
-  { kind: "base64", label: "Base64", slug: "base64-encoder", cat: "encoding" },
-  { kind: "url", label: "URL", slug: "url-encoder", cat: "structured-data" },
-  { kind: "hex", label: "Hex", slug: "hex-encoder", cat: "generators" },
-  { kind: "sha256", label: "SHA-256", slug: "hash-calculator", cat: "hashing" },
-];
-const toolBySlug = new Map(catalog.tools.map((tool) => [tool.slug, tool]));
-const copyLabel = t(lang, "common", "Common_Copy");
-const labBytesTpl = t(lang, "home", "Lab_Bytes");
-const labStringsJson = JSON.stringify({
-  copied: t(lang, "home", "Lab_Copied"),
-  bytes: labBytesTpl,
-  samples: labSamples,
-});
-
-// "Why MyDevTools" block below the catalog: crawlable prose + feature cards
-// from `home.json` (privacy, WASM, offline/PWA, languages, free, algorithms).
 const aboutFeatures = [
   { key: "Privacy", icon: "lock" },
   { key: "Wasm", icon: "zap" },
@@ -81,167 +34,92 @@ const aboutFeatures = [
 ] as const;
 ---
 
-<BaseLayout locale={lang} title={siteName} description={heroSubtitle} seoTitle={seoTitle} isHome desktopHref={desktopHref}>
+<BaseLayout locale={lang} title={t(lang, "common", "AppName")} description={t(lang, "home", "Subtitle")}
+  seoTitle={t(lang, "home", "Seo_Title")} isHome desktopHref={desktopHref}>
   <main>
     <section class="hero-band" data-hero-band>
-      <div class="ambient" aria-hidden="true"></div>
       <canvas class="prism" data-prism-canvas aria-hidden="true"></canvas>
       <div class="hero">
         <div class="hero-copy">
-          <p class="hero-eyebrow"><span class="dot"></span>{t(lang, "common", "NoDataSent")}</p>
-          <h1><span>{heroTitle}</span> <span class="accent">{heroAccent}</span></h1>
-          <p class="hero-subtitle">{heroLead}</p>
+          <p class="eyebrow"><span class="dot"></span>{t(lang, "common", "NoDataSent")}</p>
+          <h1>{t(lang, "home", "Title")} <span>{t(lang, "home", "Title_Accent")}</span></h1>
+          <p class="lead">{t(lang, "home", "Lead")}</p>
           <div class="hero-actions">
-            <a class="ds-btn ds-btn-primary" href="#catalog">{heroCta}<Icon name="arrow-right" size={14} /></a>
-            <a class="ds-btn" href={desktopHref}>{t(lang, "desktop", "OpenDesktop")}</a>
-            <a class="ds-btn" href={localizedPath(lang, "recipes")}>{t(lang, "recipes", "Nav")}</a>
-            <button type="button" class="ds-btn" data-pwa-install hidden>
-              <Icon name="download" size={14} />{t(lang, "home", "CTA_PWA")}
-            </button>
+            <a class="ds-btn ds-btn-primary" href={desktopHref}>
+              <Icon name="desktop" size={18} />{t(lang, "home", "Open_Desktop")}
+            </a>
+            <a class="browse" href="#catalog">{heroCta}<span class="tabular">{catalog.tools.length}</span></a>
           </div>
-          <dl class="hero-stats">
-            <div class="stat"><dt>{statTools}</dt><dd class="tabular">{catalog.tools.length}</dd></div>
-            <div class="stat"><dt>{statLanguages}</dt><dd class="tabular">{LOCALES.length}</dd></div>
-            <div class="stat"><dt>{statLocal}</dt><dd class="tabular">0</dd></div>
-          </dl>
         </div>
-
-        <div class="lab" data-hero-lab>
-          <div class="lab-head">
-            <span class="lab-title">{t(lang, "home", "Lab_Title")}</span>
-            <span class="lab-local"><span class="dot"></span>{t(lang, "home", "Lab_Local")}</span>
-          </div>
-          <label class="visually-hidden" for="hero-lab-input">{t(lang, "home", "Lab_InputLabel")}</label>
-          <textarea
-            id="hero-lab-input"
-            class="lab-input"
-            rows="2"
-            maxlength="256"
-            spellcheck="false"
-            autocomplete="off"
-            readonly
-            data-lab-input
-          >{labSamples[0]}</textarea>
-          <ul class="lab-rows" role="list">
-            {labRows.map((row) => {
-              const tool = toolBySlug.get(row.slug);
-              const value = labSeed[row.kind] ?? "";
-              return (
-                <li class="lab-row" data-lab-row={row.kind} style={`--row: var(--mdt-cat-${row.cat})`}>
-                  <a class="lab-key" href={tool?.href} title={tool?.title} aria-label={tool?.title}>
-                    {row.label}<Icon name="arrow-right" size={11} />
-                  </a>
-                  <output class="lab-val" data-lab-out={row.kind} title={value}>{value}</output>
-                  <button
-                    type="button"
-                    class="ds-icon-btn lab-copy"
-                    data-lab-copy={row.kind}
-                    data-lab-enhance
-                    aria-label={`${copyLabel} ${row.label}`}
-                    title={copyLabel}
-                    hidden
-                  ><Icon name="copy" size={14} /></button>
-                </li>
-              );
-            })}
-          </ul>
-          <div class="lab-foot">
-            <span class="lab-bytes tabular" data-lab-bytes>{labBytesTpl.replace("{0}", String(labSeed.bytes))}</span>
-            <button type="button" class="ds-btn ds-btn-ghost ds-btn-small lab-next" data-lab-next data-lab-enhance hidden>
-              <Icon name="generators" size={13} />{t(lang, "home", "Lab_Next")}
-            </button>
-          </div>
-          <script is:inline type="application/json" data-lab-strings set:html={labStringsJson} />
-        </div>
+        <div data-prism-space aria-hidden="true"></div>
+        <HeroLab lang={lang} catalog={catalog} />
       </div>
     </section>
 
     <div class="home">
-      <!-- Heading sits outside the slot: scripts/favorites.ts replaces the
-           slot's innerHTML and toggles its `hidden`; the group hides with it. -->
-      <div class="your-tools">
-        <div class="yt-group">
-          <h2 class="yt-heading">{favTitle}</h2>
-          <section class="yt-list" data-fav-section aria-label={favTitle} hidden></section>
+      <section class="home-drop" data-home-drop aria-label={searchHint}>
+        <div class="search-line">
+          <Icon name="search" size={21} />
+          <input type="search" autocomplete="off" spellcheck="false" data-home-search aria-controls="catalog"
+            placeholder={searchHint} aria-label={searchHint} />
+          <label class="ds-btn ds-btn-small ds-file-btn" title={t(lang, "home", "Drop_Hint")}>
+            <input type="file" multiple data-home-drop-input aria-label={t(lang, "common", "Common_FileChooseButton")} />
+            <Icon name="upload" size={16} /><span>{t(lang, "common", "Common_FileChooseButton")}</span>
+          </label>
+          <span class="drop-hint">{t(lang, "home", "Drop_Title")}</span>
         </div>
-        <div class="yt-group">
-          <h2 class="yt-heading">{recentTitle}</h2>
-          <section class="yt-list" data-recent-section aria-label={recentTitle} hidden></section>
-        </div>
-      </div>
-
-      <section class="home-drop" data-home-drop>
-        <FileDrop
-          id="home-drop"
-          title={t(lang, "home", "Drop_Title")}
-          sub={t(lang, "home", "Drop_Hint")}
-          buttonLabel={t(lang, "common", "Common_FileChooseButton")}
-          multiple
-          inputProps={{ "data-home-drop-input": true }}
-        />
         <StatusMessage kind="error" data-home-drop-error />
-        <div class="home-open-with" data-home-open-with hidden>
-          <p class="ds-label">{t(lang, "home", "Drop_OpenWith")}</p>
-          <div class="home-open-with-list" data-home-open-with-list></div>
+        <div class="open-with" data-home-open-with hidden>
+          <span class="ds-label">{t(lang, "home", "Drop_OpenWith")}</span>
+          <div class="open-with-list" data-home-open-with-list></div>
+          <button class="ds-icon-btn" type="button" data-home-drop-close aria-label={t(lang, "common", "CommandPalette_HintClose")}>
+            <Icon name="close" size={14} />
+          </button>
         </div>
       </section>
       <script is:inline type="application/json" data-home-drop-strings set:html={JSON.stringify({
-        openWith: t(lang, "home", "Drop_OpenWith"),
         tooLarge: t(lang, "home", "Drop_TooLarge"),
+        pasteLimit: t(lang, "palette", "TooLarge"),
         none: t(lang, "home", "Drop_None"),
         failed: t(lang, "home", "Drop_Failed"),
       })} />
 
-      <section id="catalog" class="catalog">
-        <!-- Category jump links: anchors `#cat-<id>` (also used by the footer). -->
-        <nav class="cat-jump" aria-label={heroCta}>
-          <ul class="cat-jump-list" role="list">
-            {catalog.categories.map((cat) => (
-              <li style={`--mdt-cat: var(--mdt-cat-${cat.id})`}>
-                <a class="cat-chip" href={`#cat-${cat.id}`}>
-                  <Icon name={cat.id} size={14} />
-                  <span>{cat.label}</span>
-                  <span class="cat-chip-count tabular">{cat.tools.length}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        {catalog.categories.map((cat) => (
-          <div id={`cat-${cat.id}`} class="cat-section" data-cat-section style={`--mdt-cat: var(--mdt-cat-${cat.id})`}>
-            <div class="cat-head">
-              <span class="cat-icon"><Icon name={cat.id} size={17} /></span>
-              <h2 class="cat-heading" data-cat-heading>{cat.label}</h2>
-              <span class="cat-count tabular">{cat.tools.length}</span>
-            </div>
-            <div class="cat-grid">
-              {cat.tools.map((tool) => (
-                <ToolCard tool={tool} locale={lang} />
-              ))}
-            </div>
-          </div>
-        ))}
-      </section>
+      <div class="your-tools">
+        <div class="yt-group">
+          <h2>{favTitle}</h2>
+          <section class="yt-list" data-fav-section aria-label={favTitle} hidden></section>
+        </div>
+        <div class="yt-group">
+          <h2>{recentTitle}</h2>
+          <section class="yt-list" data-recent-section aria-label={recentTitle} hidden></section>
+        </div>
+      </div>
+      <HomeCatalog lang={lang} catalog={catalog} />
+      <DesktopDemo lang={lang} />
 
       <section class="about" aria-labelledby="about-heading">
-        <h2 id="about-heading" class="about-heading">{t(lang, "home", "SeoContent_Title")}</h2>
+        <h2 id="about-heading">{t(lang, "home", "SeoContent_Title")}</h2>
         <div class="about-text">
           <p>{t(lang, "home", "SeoContent_P1")}</p>
           <p>{t(lang, "home", "SeoContent_P2")}</p>
         </div>
         <ul class="about-features" role="list">
           {aboutFeatures.map((f) => (
-            <li class="about-feature">
-              <span class="about-icon" aria-hidden="true"><Icon name={f.icon} size={17} /></span>
-              <h3>{t(lang, "home", `Feature${f.key}Title`)}</h3>
+            <li>
+              <h3><Icon name={f.icon} size={17} />{t(lang, "home", `Feature${f.key}Title`)}</h3>
               <p>{t(lang, "home", `Feature${f.key}Description`)}</p>
+              {f.key === "Offline" && (
+                <button type="button" class="ds-btn ds-btn-small" data-pwa-install hidden>
+                  <Icon name="download" size={14} />{t(lang, "home", "CTA_PWA")}
+                </button>
+              )}
             </li>
           ))}
         </ul>
       </section>
     </div>
   </main>
-  <script is:inline type="application/json" data-catalog-json set:html={indexJson} />
+  <script is:inline type="application/json" data-catalog-json set:html={JSON.stringify(index)} />
   <script>
     import { initHeroLab } from "@/scripts/hero-lab";
     import { initHeroPrism } from "@/scripts/hero-prism";
@@ -252,60 +130,30 @@ const aboutFeatures = [
       initHeroLab(band);
       initHeroPrism(band);
     }
-
-    // Card spotlight: category-tinted glow follows the pointer (vars read by ToolCard CSS).
-    document.getElementById("catalog")?.addEventListener("pointermove", (e) => {
-      const card = (e.target as Element).closest<HTMLElement>("[data-tool-card]");
-      if (!card) return;
-      const r = card.getBoundingClientRect();
-      card.style.setProperty("--mx", `${e.clientX - r.left}px`);
-      card.style.setProperty("--my", `${e.clientY - r.top}px`);
-    });
   </script>
-
 </BaseLayout>
 
 <style>
-  /* ---------- hero band: static aurora + prism canvas (scripts/hero-prism.ts) ---------- */
   .hero-band {
+    --grid: color-mix(in srgb, var(--mdt-cat-structured-data) 9%, transparent);
     position: relative;
     isolation: isolate;
     overflow: clip;
+    background: radial-gradient(ellipse 53% 85% at 62% 42%, color-mix(in srgb, var(--mdt-cat-structured-data) 8%, transparent), transparent);
   }
-  /* Static backdrop: two soft category-hued glows + a masked dot grid + grain.
-     Kept even without JS / under reduced motion; the canvas adds the motion. */
-  .ambient {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    -webkit-mask-image: linear-gradient(to bottom, #000 65%, transparent);
-    mask-image: linear-gradient(to bottom, #000 65%, transparent);
-    background:
-      radial-gradient(38rem 26rem at 78% 46%, color-mix(in srgb, var(--mdt-accent) 22%, transparent), transparent 70%),
-      radial-gradient(30rem 22rem at 12% 8%, color-mix(in srgb, var(--mdt-accent-2) 10%, transparent), transparent 70%),
-      radial-gradient(26rem 18rem at 96% 96%, color-mix(in srgb, var(--mdt-cat-hashing) 10%, transparent), transparent 70%);
-  }
-  .ambient::before {
+  .hero-band::before {
     content: "";
     position: absolute;
     inset: 0;
-    color: var(--mdt-text-faint);
-    background-image: radial-gradient(currentColor 1px, transparent 1px);
-    background-size: 26px 26px;
-    opacity: 0.14;
-    -webkit-mask-image: radial-gradient(ellipse 70% 80% at 70% 45%, #000 10%, transparent 75%);
-    mask-image: radial-gradient(ellipse 70% 80% at 70% 45%, #000 10%, transparent 75%);
+    z-index: -2;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 32px 32px;
+    background-position: center;
+    mask-image: radial-gradient(ellipse 66% 74% at 61% 44%, black, transparent);
   }
-  /* Grain dithers the banding of large soft gradients (very visible on dark). */
-  .ambient::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-    background-size: 180px 180px;
-    opacity: 0.05;
-    mix-blend-mode: overlay;
+  :global([data-theme="dark"]) .hero-band {
+    --grid: color-mix(in srgb, var(--mdt-cat-structured-data) 13%, transparent);
+    background: radial-gradient(ellipse 33% 74% at 55% 47%, color-mix(in srgb, var(--mdt-accent) 16%, transparent), transparent);
   }
   .prism {
     position: absolute;
@@ -314,484 +162,159 @@ const aboutFeatures = [
     height: 100%;
     z-index: -1;
     pointer-events: none;
-    opacity: 0;
-    transition: opacity 900ms var(--mdt-ease);
-    -webkit-mask-image: linear-gradient(to bottom, #000 78%, transparent);
-    mask-image: linear-gradient(to bottom, #000 78%, transparent);
   }
-  .prism:global(.is-ready) { opacity: 1; }
-  @media (forced-colors: active) {
-    .prism { display: none; }
-  }
-
-  /* ---------- hero layout ---------- */
-  .hero {
+  .hero, .home {
     max-width: var(--mdt-content-max);
-    margin: 0 auto;
-    padding: clamp(2.75rem, 6.5vw, 5.5rem) 1.25rem clamp(2.5rem, 5vw, 4.5rem);
+    margin-inline: auto;
+    padding-inline: 1.25rem;
+  }
+  .hero {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 27rem);
-    gap: clamp(5rem, 9vw, 8rem);
+    grid-template-columns: minmax(0, 1fr) clamp(9rem, 20vw, 20rem) clamp(21rem, 35vw, 29rem);
     align-items: center;
+    padding-block: clamp(1.4rem, 2.6vw, 2.75rem);
   }
-  .hero-copy {
-    min-width: 0;
-    animation: rise 0.6s var(--mdt-ease) both;
-  }
-  /* Entrance starts partly visible, not at opacity 0: Chrome doesn't count an
-     invisible paint, so a fade from 0 pushed LCP (the hero subtitle on /ru/)
-     back by the whole 0.6 s animation. */
-  @keyframes rise {
-    from { opacity: 0.35; transform: translateY(14px); }
-  }
-  .hero-eyebrow {
-    display: inline-flex;
+  [data-prism-space] { align-self: stretch; }
+  .hero-copy { min-width: 0; }
+  .eyebrow, .hero-actions, .browse, .open-with-list, .yt-group, .yt-list, .about h3 {
+    display: flex;
     align-items: center;
-    gap: 9px;
-    font-size: var(--mdt-fs-meta);
-    font-weight: 500;
-    color: var(--mdt-text-muted);
+    gap: 0.6rem;
   }
+  .eyebrow { font-size: var(--mdt-fs-meta); color: var(--mdt-text-muted); }
   .dot {
     width: 7px;
     height: 7px;
     border-radius: 50%;
     flex-shrink: 0;
     background: var(--mdt-success);
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--mdt-success) 55%, transparent);
-    animation: pulse 2.4s infinite;
-  }
-  @keyframes pulse {
-    70% { box-shadow: 0 0 0 7px transparent; }
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--mdt-success) 11%, transparent);
   }
   h1 {
-    margin-top: 1.1rem;
+    margin-top: 1rem;
     font-family: var(--mdt-font-display);
+    font-size: clamp(2.125rem, 4vw, 3.75rem);
+    line-height: 1.04;
+    letter-spacing: -0.045em;
     font-weight: 750;
-    font-size: clamp(2.3rem, 4.8vw, 3.8rem);
-    line-height: 1.03;
-    letter-spacing: -0.04em;
-    max-width: 10em; /* em, not ch: ch follows the active font, so the fallback wrapped differently (CLS) */
+    overflow-wrap: anywhere;
   }
-  h1 span { display: block; }
-  /* Spectrum-tinted second line — the prism metaphor in type. */
-  h1 .accent {
-    padding-bottom: 0.06em; /* keep descenders inside the clipped gradient */
-    background: linear-gradient(
-      100deg,
-      var(--mdt-accent) 0%,
-      var(--mdt-cat-structured-data) 45%,
-      var(--mdt-accent-2) 100%
-    );
-    -webkit-background-clip: text;
+  h1 span {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    padding-bottom: 0.1em;
+    background: linear-gradient(105deg, var(--mdt-accent), var(--mdt-cat-structured-data) 55%, var(--mdt-accent-2));
     background-clip: text;
     color: transparent;
   }
-  :is(:lang(zh), :lang(ja), :lang(ko), :lang(hi)) h1 {
-    letter-spacing: 0;
-    line-height: 1.2;
-  }
-  .hero-subtitle {
-    margin-top: 1.25rem;
+  h1:is(:lang(zh), :lang(ja), :lang(ko), :lang(hi)) { letter-spacing: 0; line-height: 1.22; }
+  .lead {
+    margin-top: 0.65rem;
     color: var(--mdt-text-muted);
-    font-size: 1.0625rem;
-    line-height: 1.6;
+    font-size: clamp(0.95rem, 1.25vw, 1.1rem);
     max-width: 46ch;
+    text-wrap: pretty;
   }
-  .hero-actions {
-    margin-top: 1.9rem;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.6rem;
+  .hero-actions { margin-top: 1.3rem; gap: 1rem 1.4rem; flex-wrap: wrap; }
+  .browse { color: var(--mdt-text); font-size: var(--mdt-fs-label); font-weight: 600; text-decoration: none; }
+  .browse:hover { color: var(--mdt-accent); }
+  .browse span {
+    color: var(--mdt-text-muted);
+    font: var(--mdt-fs-meta) var(--mdt-font-mono);
+    padding: 2px 6px;
+    border: 1px solid var(--mdt-border);
+    border-radius: 6px;
   }
-  .hero-actions .ds-btn { min-height: 44px; padding-inline: 20px; }
-  .hero-actions .ds-btn svg { transition: transform var(--mdt-dur-micro) var(--mdt-ease); }
-  .hero-actions .ds-btn:hover svg { transform: translateX(3px); }
-  .hero-stats {
-    margin-top: 2.6rem;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem 2.25rem;
-  }
-  .stat {
-    display: flex;
-    flex-direction: column-reverse; /* number above, label below; dt stays first in source */
-    gap: 4px;
-    padding-left: 0.9rem;
-    border-left: 1px solid var(--mdt-border);
-  }
-  .stat dd {
-    margin: 0;
-    font-family: var(--mdt-font-display);
-    font-weight: 700;
-    font-size: 1.6rem;
-    line-height: 1;
-    letter-spacing: -0.03em;
-  }
-  .stat dt {
-    font-size: var(--mdt-fs-meta);
-    color: var(--mdt-text-faint);
-  }
-
-  /* ---------- hero lab panel (scripts/hero-lab.ts) ---------- */
-  .lab {
+  .home { padding-bottom: 4rem; }
+  .home-drop { margin-bottom: 1.25rem; scroll-margin-top: calc(var(--mdt-header-h) + 1rem); }
+  .search-line {
     position: relative;
-    min-width: 0;
-    padding: 1.1rem;
-    border: 1px solid transparent;
-    border-radius: 18px;
-    /* gradient hairline: solid surface inside, accent → border on the edge */
-    background:
-      linear-gradient(var(--mdt-surface-raised), var(--mdt-surface-raised)) padding-box,
-      linear-gradient(150deg,
-        color-mix(in srgb, var(--mdt-accent) 70%, var(--mdt-border)),
-        var(--mdt-border) 45%,
-        color-mix(in srgb, var(--mdt-accent-2) 45%, var(--mdt-border))) border-box;
-    box-shadow:
-      0 30px 70px -28px color-mix(in srgb, var(--mdt-accent) 45%, transparent),
-      0 10px 30px -18px rgba(4, 6, 12, 0.45);
-    animation: rise 0.7s 0.08s var(--mdt-ease) both;
-  }
-  .lab-head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    margin-bottom: 0.75rem;
-  }
-  .lab-title {
-    font-family: var(--mdt-font-display);
-    font-weight: 700;
-    font-size: 1.02rem;
-    letter-spacing: -0.015em;
-  }
-  .lab-local {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    font-family: var(--mdt-font-mono);
-    font-size: var(--mdt-fs-micro);
-    color: var(--mdt-text-faint);
-    white-space: nowrap;
-  }
-  .lab-input {
-    display: block;
-    width: 100%;
-    resize: none;
-    padding: 0.7rem 0.8rem;
-    border: 1px solid var(--mdt-border);
-    border-radius: 11px;
-    background: var(--mdt-surface-inset);
-    font-family: var(--mdt-font-mono);
-    font-size: 0.95rem;
-    line-height: 1.45;
-    color: var(--mdt-text);
-    caret-color: var(--mdt-accent);
-    transition: border-color var(--mdt-dur-micro) var(--mdt-ease), box-shadow var(--mdt-dur-micro) var(--mdt-ease);
-  }
-  .lab-input:focus-visible {
-    outline: none;
-    border-color: var(--mdt-accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdt-accent) 22%, transparent);
-  }
-  .lab-rows {
-    list-style: none;
-    margin: 0.75rem 0 0;
-    padding: 0;
-    display: grid;
-    gap: 6px;
-  }
-  .lab-row {
-    display: grid;
-    grid-template-columns: 5.4rem minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0.6rem;
-    min-height: 40px;
-    padding: 3px 4px 3px 10px;
-    border: 1px solid var(--mdt-border-soft);
-    border-left: 2px solid var(--row);
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--row) 5%, var(--mdt-surface-inset));
-  }
-  /* Packet from the prism "delivers" to this row. */
-  .lab-row:global(.is-hit) { animation: hit 700ms var(--mdt-ease); }
-  @keyframes hit {
-    25% {
-      background: color-mix(in srgb, var(--row) 18%, var(--mdt-surface-inset));
-      box-shadow: 0 0 0 1px color-mix(in srgb, var(--row) 55%, transparent), 0 0 18px -4px var(--row);
-    }
-  }
-  .lab-key {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-family: var(--mdt-font-mono);
-    font-size: var(--mdt-fs-label);
-    font-weight: 600;
-    /* Row hue mixed toward text: raw category hues on the tinted row are
-       3.6–4.3:1 in light theme (Lighthouse color-contrast); this passes AA. */
-    color: color-mix(in srgb, var(--row) 72%, var(--mdt-text));
-    text-decoration: none;
-    white-space: nowrap;
-  }
-  .lab-key :global(svg) {
-    opacity: 0;
-    transform: translateX(-3px);
-    transition: opacity var(--mdt-dur-micro), transform var(--mdt-dur-micro) var(--mdt-ease);
-  }
-  .lab-key:hover :global(svg), .lab-key:focus-visible :global(svg) { opacity: 1; transform: none; }
-  .lab-key:hover { text-decoration: underline; text-underline-offset: 3px; }
-  .lab-val {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-family: var(--mdt-font-mono);
-    font-size: var(--mdt-fs-meta);
-    color: var(--mdt-text);
-  }
-  .lab-copy {
-    width: 32px;
-    height: 32px;
-    border-color: transparent;
-    background: transparent;
-    color: var(--mdt-text-faint);
-  }
-  .lab-copy:hover { color: var(--mdt-text); border-color: var(--mdt-border); }
-  .lab-foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    min-height: 34px;
-    margin-top: 0.7rem;
-  }
-  .lab-bytes {
-    font-family: var(--mdt-font-mono);
-    font-size: var(--mdt-fs-micro);
-    color: var(--mdt-text-faint);
-  }
-  .lab-next { color: var(--mdt-text-muted); }
-
-  .home {
-    max-width: var(--mdt-content-max);
-    margin: 0 auto;
-    padding: 1rem 1.25rem 5rem;
-  }
-
-  /* ---------- favorites / recent ---------- */
-  .your-tools { display: grid; gap: 1rem; margin-bottom: 1.75rem; }
-  .home-drop { margin-bottom: 1.75rem; }
-  .home-open-with { display: grid; gap: 0.5rem; margin-top: 0.75rem; }
-  .home-open-with-list { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  .your-tools:not(:has(.yt-list:not([hidden]))) { display: none; }
-  .yt-group:has(> .yt-list[hidden]) { display: none; }
-  .yt-heading {
-    font-size: var(--mdt-fs-meta);
-    font-weight: 600;
+    gap: 0.8rem;
+    padding: 0.5rem 0.65rem 0.5rem 1.1rem;
+    border-radius: var(--mdt-radius);
+    border: 1px solid color-mix(in srgb, var(--mdt-accent) 30%, var(--mdt-border));
     color: var(--mdt-text-muted);
-    margin-bottom: 0.5rem;
-  }
-  .yt-list:not([hidden]) {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-  }
-  :global([data-fav-section] a), :global([data-recent-section] a) {
-    display: inline-flex;
-    align-items: center;
-    min-height: 34px;
-    padding: 0.3rem 0.85rem;
-    border: 1px solid var(--mdt-border);
-    border-radius: 999px;
     background: var(--mdt-surface-raised);
-    color: var(--mdt-text);
-    text-decoration: none;
-    font-size: var(--mdt-fs-meta);
-    transition: border-color var(--mdt-dur-micro);
+    transition: border-color var(--mdt-dur), box-shadow var(--mdt-dur);
   }
-  :global([data-fav-section] a:hover), :global([data-recent-section] a:hover) {
+  .search-line:focus-within, .home-drop:global(.is-dragover) .search-line {
     border-color: var(--mdt-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mdt-accent) 13%, transparent);
   }
-
-  /* ---------- category jump links (wrap on desktop, scroll on phones) ---------- */
-  .cat-jump { margin-bottom: 2.25rem; }
-  .cat-jump-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-  .cat-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    min-height: 34px;
-    padding: 0.3rem 0.75rem 0.3rem 0.6rem;
-    border: 1px solid var(--mdt-border);
-    border-radius: 999px;
-    background: var(--mdt-surface-raised);
-    color: var(--mdt-text);
-    text-decoration: none;
-    font-size: var(--mdt-fs-meta);
-    white-space: nowrap;
-    transition: border-color var(--mdt-dur-micro) var(--mdt-ease), background-color var(--mdt-dur-micro) var(--mdt-ease);
-  }
-  .cat-chip :global(svg) { color: var(--mdt-cat); flex-shrink: 0; }
-  .cat-chip:hover {
-    border-color: color-mix(in srgb, var(--mdt-cat) 55%, var(--mdt-border));
-    background: color-mix(in srgb, var(--mdt-cat) 7%, var(--mdt-surface-raised));
-  }
-  .cat-chip-count {
-    font-family: var(--mdt-font-mono);
-    font-size: var(--mdt-fs-micro);
-    color: var(--mdt-text-faint);
-  }
-
-  /* ---------- category sections ---------- */
-  #catalog { scroll-margin-top: calc(var(--mdt-header-h) + 1rem); }
-  .cat-section { margin-bottom: 3rem; scroll-margin-top: calc(var(--mdt-header-h) + 1rem); }
-  .cat-head {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 1.1rem;
-  }
-  /* hairline that runs out from the heading, tinted by the category */
-  .cat-head::after {
-    content: "";
+  [data-home-search] {
     flex: 1;
-    height: 1px;
-    margin-left: 0.4rem;
-    background: linear-gradient(to right, color-mix(in srgb, var(--mdt-cat) 35%, var(--mdt-border)), transparent);
+    min-width: 0;
+    border: none;
+    background: transparent;
+    color: var(--mdt-text);
+    padding-block: 0.45rem;
+    font-size: 1rem;
   }
-  .cat-icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 10px;
+  [data-home-search]::placeholder { color: var(--mdt-text-faint); }
+  [data-home-search]:focus-visible { outline: none; }
+  .drop-hint { display: none; }
+  .home-drop:global(.is-dragover) .drop-hint {
     display: grid;
     place-items: center;
-    background: color-mix(in srgb, var(--mdt-cat) 15%, transparent);
-    color: var(--mdt-cat);
-    border: 1px solid color-mix(in srgb, var(--mdt-cat) 30%, transparent);
-    flex-shrink: 0;
-  }
-  .cat-heading {
-    font-family: var(--mdt-font-display);
-    font-weight: 700;
-    font-size: 1.3rem;
-    letter-spacing: -0.025em;
-  }
-  .cat-count {
-    font-family: var(--mdt-font-mono);
-    font-size: var(--mdt-fs-label);
-    color: var(--mdt-text-faint);
-  }
-  .cat-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.875rem;
-  }
-  .hidden { display: none !important; }
-
-  /* ---------- about / SEO block: editorial, unboxed ---------- */
-  .about {
-    margin-top: 1.5rem;
-    padding-top: 3rem;
-    border-top: 1px solid var(--mdt-border);
-  }
-  .about-heading {
-    font-family: var(--mdt-font-display);
-    font-weight: 750;
-    font-size: clamp(1.6rem, 3vw, 2.1rem);
-    letter-spacing: -0.035em;
-    margin-bottom: 1.1rem;
-  }
-  .about-text {
-    max-width: 68ch;
-    display: grid;
-    gap: 0.85rem;
-    color: var(--mdt-text-muted);
-    line-height: 1.7;
-  }
-  .about-features {
-    list-style: none;
-    margin: 2.5rem 0 0;
-    padding: 0;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 2rem 2.25rem;
-  }
-  .about-feature {
-    padding-top: 1.1rem;
-    border-top: 1px solid var(--mdt-border);
-  }
-  .about-feature h3 {
-    font-family: var(--mdt-font-display);
-    font-size: 1.05rem;
-    font-weight: 700;
-    letter-spacing: -0.015em;
-    margin: 0.85rem 0 0.35rem;
-  }
-  .about-feature p {
-    font-size: var(--mdt-fs-meta);
-    color: var(--mdt-text-muted);
-    line-height: 1.6;
-  }
-  .about-icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 10px;
-    display: grid;
-    place-items: center;
-    background: color-mix(in srgb, var(--mdt-accent) 14%, transparent);
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--mdt-surface-raised);
     color: var(--mdt-accent);
-    border: 1px solid color-mix(in srgb, var(--mdt-accent) 28%, transparent);
+    pointer-events: none;
   }
-
-  @media (max-width: 1024px) {
-    .cat-grid, .about-features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .open-with {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 0.8rem;
+    margin-top: 0.75rem;
+  }
+  .open-with-list, .yt-list { flex-wrap: wrap; gap: 0.35rem; }
+  .yt-group { margin-bottom: 0.75rem; gap: 1rem; }
+  .yt-group:has(> .yt-list[hidden]) { display: none; }
+  .yt-group h2 { font-size: var(--mdt-fs-meta); font-weight: 600; color: var(--mdt-text-muted); }
+  .yt-list :global(a) {
+    font-size: var(--mdt-fs-meta);
+    text-decoration: none;
+    color: var(--mdt-text);
+    padding: 4px 10px;
+    border: 1px solid var(--mdt-border);
+    border-radius: 7px;
+    background: var(--mdt-surface-raised);
+  }
+  .yt-list :global(a:hover) { border-color: var(--mdt-accent); }
+  .about { margin-top: 2rem; padding-top: 2rem; border-top: 1px solid var(--mdt-border); }
+  .about h2 { font-size: var(--mdt-fs-h2); letter-spacing: -0.035em; margin-bottom: 1rem; }
+  .about-text, .about-features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem; }
+  .about-text { line-height: 1.65; color: var(--mdt-text-muted); }
+  .about-features { list-style: none; margin: 2rem 0 0; padding: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .about li { padding-top: 1rem; border-top: 1px solid var(--mdt-border); }
+  .about h3 { font-size: 1rem; }
+  .about h3 :global(svg) { color: var(--mdt-accent); flex-shrink: 0; }
+  .about li p { font-size: var(--mdt-fs-meta); color: var(--mdt-text-muted); line-height: 1.6; margin: 0.5rem 0; }
+  @media (max-width: 1100px) {
+    .hero { grid-template-columns: minmax(0, 1fr) 16vw 21rem; }
+    .hero-actions { gap: 0.75rem; }
   }
   @media (max-width: 899px) {
-    /* tall gap: the prism (scripts/hero-prism.ts, mobile layout) floats here */
-    .hero { grid-template-columns: minmax(0, 1fr); gap: 6.5rem; }
-    .lab { max-width: 34rem; }
+    .hero { grid-template-columns: minmax(0, 1fr); max-width: 38rem; }
+    [data-prism-space] { height: 125px; }
+    .about-features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 640px) {
-    .cat-grid, .about-features { grid-template-columns: minmax(0, 1fr); }
-    /* one swipeable row inside its own container; the page never overflows */
-    .cat-jump {
-      margin-inline: -1rem;
-      overflow-x: auto;
-      overscroll-behavior-x: contain;
-      scrollbar-width: none;
-    }
-    .cat-jump-list { flex-wrap: nowrap; padding-inline: 1rem; width: max-content; }
-    .hero { padding: 2rem 1rem 2.5rem; }
-    .home { padding: 0.5rem 1rem 4rem; }
-    .hero-stats { gap: 0.75rem 1.5rem; }
-    .lab { padding: 0.9rem; }
-    .lab-row { grid-template-columns: 4.6rem minmax(0, 1fr) auto; }
+    .hero, .home { padding-inline: 1rem; }
+    .hero-actions { flex-wrap: wrap; }
+    .search-line { gap: 0.5rem; padding-left: 0.75rem; }
+    .search-line label span { display: none; }
+    .yt-group { align-items: start; flex-direction: column; gap: 0.35rem; }
+    .about-text, .about-features { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   }
-</style>
-<style is:inline>
-  /* Progressive scroll-reveal — Chromium-only (animation-timeline: view()).
-     is:inline (verbatim, no minify/scope) is required: Astro's minifier would
-     fold animation-timeline into the animation shorthand, producing a value
-     Chromium rejects — so the reveal would silently no-op. Double-guarded:
-     ignored in Firefox/Safari (content renders normally) and under reduced-motion. */
-  @supports (animation-timeline: view()) {
-    @media (prefers-reduced-motion: no-preference) {
-      .cat-section {
-        animation: mdt-reveal linear both;
-        animation-timeline: view();
-        animation-range: entry 6% cover 24%;
-      }
-      @keyframes mdt-reveal {
-        from { opacity: 0; transform: translateY(18px); }
-      }
-    }
+  @media (forced-colors: active) {
+    .prism { display: none; }
+    h1 span { color: CanvasText; }
   }
 </style>

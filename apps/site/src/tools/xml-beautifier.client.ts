@@ -12,7 +12,7 @@
  * Empty editor shows a hint + "Load example" overlay (sample inserted only on click).
  */
 import { startToolOperation } from "@/scripts/analytics/instrumentation";
-import { bindEditorFileDrop, downloadText, loadEditorKit, type MdtEditor } from "@/scripts/codemirror-loader";
+import { bindEditorFileDrop, bindEditorFileInput, downloadText, loadEditorKit, type MdtEditor } from "@/scripts/codemirror-loader";
 import { forgetZoneFiles, rememberZoneFiles } from "@/scripts/page-files";
 import { bindTransformResult } from "@/scripts/transform-result";
 import { bindLoadExample, copyWithFeedback, syncEmptyState } from "@/scripts/tool-ui";
@@ -175,11 +175,7 @@ async function init(): Promise<void> {
   copyBtn?.addEventListener("click", () => {
     void copyWithFeedback(copyBtn, result.read(), strings.copied, undefined, { failedLabel: strings.copyFailed });
   });
-  fileInput?.addEventListener("change", () => {
-    const file = fileInput.files?.[0];
-    if (file) void loadFile(file);
-    fileInput.value = "";
-  });
+  if (fileInput) bindEditorFileInput(fileInput, loadFile);
   saveBtn?.addEventListener("click", () => downloadText(result.read(), "formatted.xml", "application/xml"));
 
   indentSelect?.addEventListener("change", () => {

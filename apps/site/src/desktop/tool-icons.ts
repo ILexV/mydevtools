@@ -36,6 +36,8 @@ export const TOOL_ICONS: Record<string, string> = {
   "data-format-converter": `<path d="M3 5h10M10 2l3 3-3 3M17 15H7M10 12l-3 3 3 3"/><path d="M4 9.5h12" stroke-opacity=".45"/>`,
   "xml-beautifier": `<path d="M6.5 6 3 10l3.5 4M13.5 6 17 10l-3.5 4M11.4 4.5 8.6 15.5"/>`,
   "yaml-beautifier-validator": `<path d="M3.5 5h1.5M7.5 5h9M6 10h1.5M10 10h6.5M6 15h1.5M10 15h6.5"/>`,
+  "toml-formatter": `<path d="M6 3.5H4v5h2M14 3.5h2v5h-2M9 6h2M4 12h3M10 12h6M4 16h3M10 16h4"/>`,
+  "jsonpath-query": `<path d="M4 3v12h4M4 6h4"/><circle cx="12.5" cy="9" r="3.5"/><path d="m15 11.5 2.5 2.5"/>`,
   "msgpack-cbor": `${label("MP", 12.2, 8)}<path d="M4 16h12"/>`,
   "cron-generator": `<circle cx="8.5" cy="9" r="5.5"/><path d="M8.5 6v3l2.1 1.4M15.5 13v4.5M13.25 15.25h4.5"/>`,
   "cron-parser": `<circle cx="7.5" cy="7.8" r="4.6"/><path d="M7.5 5.6v2.2l1.6 1M14 5.5h3M14 8.5h3M3.5 15.5h13.5"/>`,
@@ -43,6 +45,8 @@ export const TOOL_ICONS: Record<string, string> = {
   /* text */
   "word-counter": `<path d="M3.5 5h13M3.5 8.5h13M3.5 12h6.5"/>${`<text x="14.2" y="17" font-size="6.2" ${MONO}>12</text>`}`,
   "text-case-converter": label("Aa", 14.6, 12),
+  "unicode-inspector": `<circle cx="8.6" cy="8.6" r="6"/><path d="m13 13 4.4 4.4M6.6 6.5v2.3a2 2 0 0 0 4 0V6.5"/>`,
+  "text-lines": `<path d="M3.5 5h4M3.5 10h6M3.5 15h8M14.5 4v8m-2.8-2.7 2.8 2.7 2.8-2.7"/>`,
   "text-diff-viewer": `<rect x="2.5" y="3.5" width="6.6" height="13" rx="1.6"/><rect x="10.9" y="3.5" width="6.6" height="13" rx="1.6"/><path d="M4.3 10h3M12.7 10h3M14.2 8.5v3"/>`,
   "large-file-diff": `<path d="M4 2.5h6l3 3V12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1z"/><path d="M8 7h8a1 1 0 0 1 1 1v8.5a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V13"/><path d="M5.5 7.5h3M10 12.5h3M11.5 11v3"/>`,
 
@@ -71,6 +75,8 @@ export const TOOL_ICONS: Record<string, string> = {
   /* converters */
   "unit-converter": `<rect x="2.5" y="6.5" width="15" height="7" rx="1.3"/><path d="M5.5 6.5v2.8M8.5 6.5v1.7M11.5 6.5v2.8M14.5 6.5v1.7"/>`,
   "date-converter": `<rect x="3" y="4.5" width="14" height="12.5" rx="2"/><path d="M3 8.6h14M7 3v3M13 3v3"/>${dot(7, 12.6)}${dot(10, 12.6)}${dot(13, 12.6)}`,
+  "radix-converter": `${label("101", 10.3, 8)}<path d="M3 14h14m-2.5-2.5L17 14l-2.5 2.5"/>`,
+  "unix-mode": `<rect x="6" y="7" width="8" height="6" rx="1.5"/><path d="M8 7V5a2 2 0 0 1 4 0v2M3 16.5h2M9 16.5h2M15 16.5h2"/>`,
 
   /* networking */
   "ip-subnet-calculator": `<rect x="7.5" y="2.8" width="5" height="4.2" rx="1"/><rect x="2.5" y="13" width="5" height="4.2" rx="1"/><rect x="12.5" y="13" width="5" height="4.2" rx="1"/><path d="M10 7v3M5 13v-3h10v3"/>`,
@@ -93,6 +99,7 @@ export const TOOL_ICONS: Record<string, string> = {
   "image-converter": `<rect x="2.5" y="3.5" width="11" height="9.5" rx="1.6"/><path d="m2.5 11 3-3 3 3 2-2 3 3"/><path d="M16.5 7.5v7A1.6 1.6 0 0 1 14.9 16H6.5"/>`,
   "image-batch": `<rect x="6" y="6" width="11" height="11" rx="2"/><path d="M3.5 13V5a1.5 1.5 0 0 1 1.5-1.5h8"/><path d="m8.5 14 2.4-2.8 1.7 1.9 1-1.1 1.4 2"/>`,
   "image-resizer": `<rect x="3" y="8" width="9" height="9" rx="1.5"/><path d="M8 3.2h7.3a1.5 1.5 0 0 1 1.5 1.5V12M12.5 3.2h4.3v4.3M16.8 3.2 11.5 8.5"/>`,
+  "image-metadata": `<path d="M9.5 15.5H4.8a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10.4a2 2 0 0 1 2 2v3M3 13l4.5-4 2.5 2.5"/><circle cx="14.5" cy="14.5" r="3.5"/>${dot(14.5, 13, 0.65)}<path d="M14.5 15v1" stroke-width="1.3"/>`,
 
   /* PDF */
   "pdf-compressor": `${page}<path d="M10 8.6v5M7.9 11.6 10 13.7l2.1-2.1"/>`,

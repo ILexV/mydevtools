@@ -1,0 +1,6 @@
+{
+  "Title": "Try the desktop",
+  "Hint": "Use all three tools here. Drag windows by their title bars or switch between them on the taskbar. Your saved desktop stays unchanged.",
+  "Move": "Drag the title bar or use the arrow keys to move the window",
+  "InvalidHex": "Enter a color as #RGB or #RRGGBB."
+}

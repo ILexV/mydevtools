@@ -11,6 +11,7 @@ import { LOCALES, LOCALE_CODES, DEFAULT_LOCALE } from "@/registry/locales";
 import { t } from "@/i18n/messages";
 import { BASE_URL, localizedPath, withBase } from "@/lib/url";
 import Icon from "@/components/Icon.astro";
+import NavigationTransition from "@/components/NavigationTransition.astro";
 import "@/styles/global.css";
 
 const KEYS = ["AppName", "Offline_Title", "Offline_Lead", "Offline_Retry", "Offline_Home"] as const;
@@ -39,6 +40,7 @@ var r=document.querySelector("[data-off-retry]");if(r)r.addEventListener("click"
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <NavigationTransition />
     <meta name="robots" content="noindex" />
     <title>{str("Offline_Title")} — MyDevTools</title>
     <link rel="icon" href={withBase("icons/favicon.svg")} type="image/svg+xml" />

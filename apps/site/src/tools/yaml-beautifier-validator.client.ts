@@ -8,7 +8,7 @@
  * compact output placeholder until there is a result.
  */
 import { startToolOperation } from "@/scripts/analytics/instrumentation";
-import { bindEditorFileDrop, loadEditorKit, type MdtEditor } from "@/scripts/codemirror-loader";
+import { bindEditorFileDrop, bindEditorFileInput, loadEditorKit, type MdtEditor } from "@/scripts/codemirror-loader";
 import { forgetZoneFiles, rememberZoneFiles } from "@/scripts/page-files";
 import { bindLoadExample, copyWithFeedback, revealOutput, syncEmptyState, withPreparing } from "@/scripts/tool-ui";
 import { presentDiagnostic, type DiagnosticStrings } from "@/tools/parse-diagnostics";
@@ -238,11 +238,7 @@ async function init() {
     }
   });
 
-  fileInput?.addEventListener("change", () => {
-    const file = fileInput.files?.[0];
-    if (file) void loadFile(file);
-    fileInput.value = "";
-  });
+  if (fileInput) bindEditorFileInput(fileInput, loadFile);
   if (inputHost) bindEditorFileDrop(inputHost, isYamlFile, (file) => void loadFile(file));
 
   copyBtn?.addEventListener("click", () => {

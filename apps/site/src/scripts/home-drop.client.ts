@@ -12,9 +12,10 @@ import { openWithVisibleCount, toolsForFileList } from "@/desktop/file-routes";
 import { TOOLS } from "@/registry/tools";
 import { HANDOFF_MAX_BLOB_BYTES, handoffBlobTooLarge, parkHandoff } from "@/scripts/file-handoff";
 import { formatBytes, formatString } from "@/lib/format";
+import { detectPaste } from "@/scripts/palette-search";
 
 interface DropStrings {
-  openWith: string;
+  pasteLimit: string;
   tooLarge: string;
   none: string;
   failed: string;
@@ -51,19 +52,17 @@ function catalog(): Record<string, CatalogEntry> {
 async function handlesFrom(transfer: DataTransfer | null): Promise<FileSystemFileHandle[]> {
   const items = transfer ? [...transfer.items] : [];
   if (items.length === 0) return [];
-  const handles: FileSystemFileHandle[] = [];
-  for (const item of items) {
-    const getter = (item as DataTransferItem & { getAsFileSystemHandle?: () => Promise<FileSystemHandle | null> }).getAsFileSystemHandle;
-    if (!getter) return [];
-    try {
-      const handle = await getter.call(item);
-      if (!handle || handle.kind !== "file") return [];
-      handles.push(handle as FileSystemFileHandle);
-    } catch {
-      return [];
-    }
+  // Request all handles during the drop event, before the data store is protected.
+  const pending = items.map((item) => (item as DataTransferItem & {
+    getAsFileSystemHandle?: () => Promise<FileSystemHandle | null>;
+  }).getAsFileSystemHandle?.());
+  const handles = await Promise.allSettled(pending);
+  const files: FileSystemFileHandle[] = [];
+  for (const result of handles) {
+    if (result.status !== "fulfilled" || result.value?.kind !== "file") return [];
+    files.push(result.value as FileSystemFileHandle);
   }
-  return handles;
+  return files;
 }
 
 function init(): void {
@@ -79,6 +78,40 @@ function init(): void {
   let handles: FileSystemFileHandle[] = [];
   let files: File[] = [];
   let menuGeneration = 0;
+
+  const reset = () => {
+    menuGeneration++;
+    files = [];
+    handles = [];
+    menu.hidden = true;
+    error.hidden = true;
+  };
+
+  const search = root.querySelector<HTMLInputElement>("[data-home-search]");
+  const lab = document.querySelector<HTMLTextAreaElement>("[data-lab-input]");
+  root.querySelector("[data-home-drop-close]")?.addEventListener("click", () => {
+    reset();
+    search?.focus();
+  });
+  search?.addEventListener("input", reset);
+  search?.addEventListener("paste", (event) => {
+    const text = event.clipboardData?.getData("text/plain");
+    if (!text || !lab) return;
+    if (text.length > lab.maxLength) {
+      event.preventDefault();
+      reset();
+      showError(strings.pasteLimit);
+      return;
+    }
+    if (!detectPaste(text)) return;
+    event.preventDefault();
+    search.value = "";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    lab.value = text;
+    lab.dispatchEvent(new Event("input", { bubbles: true }));
+    lab.focus({ preventScroll: true });
+    lab.scrollIntoView({ block: "nearest" });
+  });
 
   const showError = (message: string) => {
     error.textContent = message;
@@ -136,7 +169,11 @@ function init(): void {
 
   const take = async (next: File[], transfer: DataTransfer | null) => {
     if (next.length === 0) return;
-    handles = await handlesFrom(transfer);
+    reset();
+    const generation = menuGeneration;
+    const nextHandles = await handlesFrom(transfer);
+    if (generation !== menuGeneration) return;
+    handles = nextHandles;
     const total = next.reduce((sum, file) => sum + file.size, 0);
     // Without a file-system handle the bytes would be copied. Past the cap, say so before listing tools.
     if (handles.length !== next.length && handoffBlobTooLarge(total)) {
@@ -150,7 +187,6 @@ function init(): void {
   bindSystemFilePicker();
 
   input.addEventListener("change", () => {
-    handles = [];
     void take([...(input.files ?? [])], null);
     input.value = "";
   });
@@ -159,7 +195,9 @@ function init(): void {
     event.preventDefault();
     root.classList.add("is-dragover");
   });
-  root.addEventListener("dragleave", () => root.classList.remove("is-dragover"));
+  root.addEventListener("dragleave", (event) => {
+    if (!(event.relatedTarget instanceof Node && root.contains(event.relatedTarget))) root.classList.remove("is-dragover");
+  });
   /**
    * Choose-file uses the system file picker when the browser has one.
    * The picker must start in this click, before any await, so the large file
@@ -179,10 +217,12 @@ function init(): void {
       event.preventDefault();
       const pending = picker.call(window, { multiple: true });
       void pending.then(async (picked) => {
+        if (!picked.length) return;
+        reset();
+        const generation = menuGeneration;
+        const next = await Promise.all(picked.map((handle) => handle.getFile()));
+        if (generation !== menuGeneration) return;
         handles = picked;
-        const next: File[] = [];
-        for (const handle of picked) next.push(await handle.getFile());
-        if (next.length === 0) return;
         showMenu(next);
       }).catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError") return;

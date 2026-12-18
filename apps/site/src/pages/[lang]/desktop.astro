@@ -12,6 +12,7 @@ import { getNamespace, t } from "@/i18n/messages";
 import { localizedPath, withBase } from "@/lib/url";
 import { buildCatalog } from "@/registry/catalog";
 import { LOCALES, type LocaleCode } from "@/registry/locales";
+import NavigationTransition from "@/components/NavigationTransition.astro";
 import "@/styles/desktop.css";
 import "@/styles/global.css";
 
@@ -78,6 +79,7 @@ const keyRows: [string, string, string][] = [
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <NavigationTransition />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="description" content={label("EmptyDesktop")} />
     <title>{title} — {siteName}</title>

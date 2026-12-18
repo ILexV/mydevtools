@@ -6,7 +6,7 @@ import { algFromHeader, base64UrlDecodeBytes, normalizeToken } from "../tools/jw
 import { canonicalUuid } from "../tools/uuid.ts";
 import { PALETTE_INPUT } from "./transfer-window.ts";
 
-const actions = {
+export const actions = {
   JSON: ["json-beautifier", "json-to-typescript", "data-format-converter", "jsonpath-query"],
   JWT: ["jwt-decoder"],
   Base64: ["base64-encoder"],
@@ -19,7 +19,7 @@ const actions = {
 
 type Strings = Record<string, string>;
 type Kind = keyof typeof actions;
-const MAX_PASTE = 1_000_000;
+export const MAX_PASTE = 1_000_000;
 
 /** Prefer an exact task over incidental mentions of it in other tool descriptions. */
 export function paletteMatcher(strings: Strings, query: string) {

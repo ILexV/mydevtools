@@ -1,18 +1,4 @@
-/**
- * Home hero background: animated "signal through a prism" on a canvas.
- * A beam falls into a prism between the hero columns and splits into one
- * coloured ray per hero-lab output row (Base64/URL/Hex/SHA-256); each result
- * leaves the panel's right edge as a parallel line. Light packets travel the
- * whole path. Typing in the lab fires a burst whose packets "deliver" to
- * their row (`mdt:prism-hit`). Pointer tilts the prism.
- * Narrow (mobile) layout: the panel sits under the copy, so the prism floats
- * in the gap above it — the beam enters from the left edge, rays fan down
- * into the panel's top edge, and scrolling (no hover on touch) tilts it.
- *
- * Budget: Canvas 2D, DPR ≤ 1.5, geometry measured only on resize, paused when
- * the hero is offscreen or the tab is hidden. Reduced motion → one static
- * frame, no packets.
- */
+/** Home hero: light enters a glass prism and splits into the active lab rows. */
 import { whenIdle } from "@/scripts/idle";
 
 interface Pt {
@@ -21,376 +7,434 @@ interface Pt {
 }
 
 interface Ray {
+  row: number;
   color: string;
-  anchor: Pt; // where the ray meets the lab panel (row centre, left edge)
-  out: Pt | null; // same row on the panel's right edge (wide layout only)
-  end: Pt | null; // output line runs to the band edge
+  exit: Pt;
+  anchor: Pt;
+  out?: Pt;
+  fade?: CanvasGradient;
 }
 
 interface Packet {
-  ray: number;
-  t: number; // 0..1 along source → prism → anchor ⇢ out → end
-  speed: number; // progress per ms
-  burst: boolean;
-  hit?: boolean;
+  row: number | null; // a typing burst travels as one packet until it splits into every visible ray
+  t: number;
+  speed: number;
 }
 
-// Path split: beam [0, T1) · ray [T1, T2) · hidden inside panel · output [T2, 1].
-const T1 = 0.32;
-const T2 = 0.62;
-
-const ROW_VARS = ["--mdt-cat-encoding", "--mdt-cat-structured-data", "--mdt-cat-generators", "--mdt-cat-hashing"];
+// Normalised travel time: source → entry → exit → row ⇢ panel's right edge → band edge.
+const ENTRY = 0.24;
+const EXIT = 0.4;
+const HIT = 0.56;
+const OUTPUT = 0.63;
 const MAX_DPR = 1.5;
 const MAX_PIXELS = 2_000_000;
 
+// Two parallel equilateral triangles, in model space. Positive z faces the viewer.
+const VERTICES = [
+  [0, -0.88, 0.44], [0.86, 0.61, 0.44], [-0.86, 0.61, 0.44],
+  [0, -0.88, -0.44], [0.86, 0.61, -0.44], [-0.86, 0.61, -0.44],
+] as const;
+const BACK = [3, 4, 5];
+const LEFT = [0, 2, 5, 3];
+const BASE = [2, 1, 4, 5];
+const RIGHT = [0, 3, 4, 1];
+const FRONT = [0, 1, 2];
+
 export function initHeroPrism(band: HTMLElement): void {
   const canvas = band.querySelector<HTMLCanvasElement>("[data-prism-canvas]");
+  const space = band.querySelector<HTMLElement>("[data-prism-space]");
   const panel = band.querySelector<HTMLElement>("[data-hero-lab]");
   const ctx = canvas?.getContext("2d");
-  if (!canvas || !panel || !ctx || canvas.dataset.bound) return;
+  if (!canvas || !space || !panel || !ctx || canvas.dataset.bound) return;
   canvas.dataset.bound = "1";
-
+  const c = ctx;
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const wide = window.matchMedia("(min-width: 900px)");
-
-  let w = 0;
-  let h = 0;
+  const forced = window.matchMedia("(forced-colors: active)");
+  const vertices = VERTICES.map(() => ({ x: 0, y: 0 }));
+  const source = { x: 0, y: 0 };
+  const entry = { x: 0, y: 0 };
+  const rays: Ray[] = [];
+  const packets: Packet[] = [];
+  let w = 0, h = 0, cx = 0, cy = 0, size = 0;
+  let pageX = 0, pageY = 0;
   let dark = true;
-  let src: Pt = { x: 0, y: 0 };
-  let prism: Pt = { x: 0, y: 0 };
-  let size = 28;
-  let rays: Ray[] = [];
-  let packets: Packet[] = [];
-  let glow = 0; // prism flash after a burst, decays to 0
-  let tilt = 0; // eased pointer influence, -1..1
-  let tiltTarget = 0;
-  let visible = true;
-  let raf = 0;
-  let last = 0;
-  let nextAmbient = 0;
-  let sprite: HTMLCanvasElement | null = null;
-  let started = false; // set once the page is idle (see whenIdle below)
+  let stacked = false;
+  let glow = 0;
+  let tilt = 0, tiltTarget = 0, pitch = 0, pitchTarget = 0;
+  let started = false, visible = false, dirty = true;
+  let raf = 0, last = 0, elapsed = 0, nextAmbient = 0;
 
-  function readColors(): string[] {
-    const cs = getComputedStyle(document.documentElement);
-    dark = document.documentElement.dataset.theme !== "light";
-    return ROW_VARS.map((v) => cs.getPropertyValue(v).trim() || "#7c6cff");
-  }
-
-  /** Soft white glow, cached once; tinted packets draw it under a coloured core. */
-  function makeSprite(): HTMLCanvasElement {
-    const s = document.createElement("canvas");
-    s.width = s.height = 48;
-    const g = s.getContext("2d")!;
-    const grad = g.createRadialGradient(24, 24, 0, 24, 24, 24);
-    grad.addColorStop(0, "rgba(255,255,255,0.9)");
-    grad.addColorStop(0.25, "rgba(255,255,255,0.35)");
-    grad.addColorStop(1, "rgba(255,255,255,0)");
+  // Cached soft spots double as the broad ambient light and the tiny packet bloom.
+  function makeSprite(color: string): HTMLCanvasElement {
+    const sprite = document.createElement("canvas");
+    sprite.width = sprite.height = 96;
+    const g = sprite.getContext("2d")!;
+    const grad = g.createRadialGradient(48, 48, 0, 48, 48, 48);
+    grad.addColorStop(0, color);
+    grad.addColorStop(0.28, color + "77");
+    grad.addColorStop(0.65, color + "20");
+    grad.addColorStop(1, color + "00");
     g.fillStyle = grad;
-    g.fillRect(0, 0, 48, 48);
-    return s;
+    g.fillRect(0, 0, 96, 96);
+    return sprite;
   }
+  const white = makeSprite("#ffffff");
+  const violet = makeSprite("#7954ff");
+  const cyan = makeSprite("#20d9ed");
+  const shadow = makeSprite("#302578");
 
   function measure(): void {
+    dirty = false;
     const b = band.getBoundingClientRect();
+    const slot = space!.getBoundingClientRect();
+    const p = panel!.getBoundingClientRect();
     w = Math.round(b.width);
     h = Math.round(b.height);
-    let dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
-    if (w * h * dpr * dpr > MAX_PIXELS) dpr = Math.sqrt(MAX_PIXELS / (w * h));
-    canvas!.width = Math.round(w * dpr);
-    canvas!.height = Math.round(h * dpr);
-    ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx = slot.left - b.left + slot.width / 2;
+    cy = slot.top - b.top + slot.height / 2;
+    pageX = slot.left + window.scrollX + slot.width / 2;
+    pageY = slot.top + window.scrollY + slot.height / 2;
+    size = Math.min(138, slot.width * 0.42, slot.height * 0.39);
+    stacked = p.top >= slot.bottom - 1;
+    dark = document.documentElement.dataset.theme !== "light";
+    const dpr = Math.min(window.devicePixelRatio, MAX_DPR, Math.sqrt(MAX_PIXELS / (w * h)));
+    const width = Math.round(w * dpr), height = Math.round(h * dpr);
+    if (canvas!.width !== width) canvas!.width = width;
+    if (canvas!.height !== height) canvas!.height = height;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.lineJoin = c.lineCap = "round";
 
-    const p = panel!.getBoundingClientRect();
-    const rows = Array.from(panel!.querySelectorAll<HTMLElement>("[data-lab-row]"));
-    const colors = readColors();
-    const left = p.left - b.left;
-    const right = p.right - b.left;
-    const ys = rows.map((r) => {
-      const rr = r.getBoundingClientRect();
-      return rr.top - b.top + rr.height / 2;
+    // Recognition can change the active rows without changing the panel's height.
+    rays.length = 0;
+    panel!.querySelectorAll<HTMLElement>("[data-lab-row]").forEach((row, index) => {
+      const rect = row.getBoundingClientRect();
+      if (!rect.height) return;
+      const color = getComputedStyle(row).getPropertyValue("--row").trim();
+      const y = rect.top - b.top + rect.height / 2;
+      const ray: Ray = { row: index, color, exit: { x: 0, y: 0 }, anchor: { x: p.left - b.left, y } };
+      if (!stacked) {
+        ray.out = { x: p.right - b.left, y };
+        ray.fade = c.createLinearGradient(ray.out.x, y, w, y);
+        ray.fade.addColorStop(0, color);
+        ray.fade.addColorStop(1, "transparent");
+      }
+      rays.push(ray);
     });
-    if (!wide.matches) {
-      // Mobile: prism in the gap above the panel, rays into its top edge.
-      const top = p.top - b.top;
-      const n = Math.max(1, rows.length);
-      size = 18;
-      prism = { x: left + p.width * 0.5, y: top - 54 };
-      src = { x: -20, y: prism.y - 26 };
-      rays = rows.map((_, i) => ({
-        color: colors[i % colors.length],
-        anchor: { x: left + p.width * (0.26 + (0.48 * i) / Math.max(1, n - 1)), y: top + 1 },
-        out: null,
-        end: null,
-      }));
+    if (stacked) {
+      for (let i = 0; i < rays.length; i++) {
+        const spread = (i - (rays.length - 1) / 2) / Math.max(1, rays.length - 1);
+        rays[i].anchor.x += p.width * (0.5 + spread * 0.54);
+        rays[i].anchor.y = p.top - b.top;
+      }
+    }
+  }
+
+  /** Orbit within a sector that keeps both the triangular face and the right bevel visible. */
+  function project(): void {
+    const yaw = -0.62 + 0.17 * Math.sin(elapsed / 4200) + tilt * 0.2;
+    const elevation = -0.27 + 0.075 * Math.sin(elapsed / 3200) - pitch * 0.14;
+    const roll = -0.1 + 0.09 * Math.sin(elapsed / 5500) + tilt * 0.08;
+    const sy = Math.sin(yaw), cyaw = Math.cos(yaw);
+    const sx = Math.sin(elevation), cxp = Math.cos(elevation);
+    const sr = Math.sin(roll), cr = Math.cos(roll);
+    const y0 = cy + size * 0.035 * Math.sin(elapsed / 1900);
+
+    function place(pt: Pt, x: number, y: number, z: number): void {
+      const depth = z * cyaw - x * sy;
+      const u = x * cyaw + z * sy;
+      const v = y * cxp - depth * sx;
+      const scale = size / (1 - (y * sx + depth * cxp) / 6);
+      pt.x = cx + (u * cr - v * sr) * scale;
+      pt.y = y0 + (u * sr + v * cr) * scale;
+    }
+    for (let i = 0; i < VERTICES.length; i++) {
+      const [x, y, z] = VERTICES[i];
+      place(vertices[i], x, y, z);
+    }
+    // The optical path crosses the z=0 section. Each bend stays on its facet as it turns.
+    place(entry, -0.86 * 0.43, -0.88 + 1.49 * 0.43, 0);
+    source.x = stacked ? 0 : cx - size * (1.24 - tilt * 0.14);
+    source.y = stacked ? cy - size * (0.62 + pitch * 0.2) : 0;
+    for (let i = 0; i < rays.length; i++) {
+      const offset = i - (rays.length - 1) / 2;
+      const t = 0.55 + offset * 0.075;
+      if (stacked) place(rays[i].exit, offset * 0.22, 0.61, 0);
+      else place(rays[i].exit, 0.86 * t, -0.88 + 1.49 * t, 0);
+    }
+  }
+
+  function spot(sprite: HTMLCanvasElement, x: number, y: number, rx: number, ry: number, opacity: number): void {
+    c.globalAlpha = opacity;
+    c.drawImage(sprite, x - rx, y - ry, 2 * rx, 2 * ry);
+    c.globalAlpha = 1;
+  }
+
+  function line(x: number, y: number, x2: number, y2: number, color: string | CanvasGradient, width: number, opacity: number): void {
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.globalAlpha = opacity;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x2, y2);
+    c.stroke();
+    c.globalAlpha = 1;
+  }
+
+  function dot(x: number, y: number, radius: number, color: string): void {
+    c.fillStyle = color;
+    c.beginPath();
+    c.arc(x, y, radius, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  /** Clipping the wide stroke to the facet leaves a polished rim inside the hairline. */
+  function face(indices: number[], fill: CanvasGradient, rim: CanvasGradient, front: boolean): void {
+    c.beginPath();
+    for (const i of indices) c.lineTo(vertices[i].x, vertices[i].y);
+    c.closePath();
+    c.fillStyle = fill;
+    c.fill();
+    c.strokeStyle = rim;
+    if (front) {
+      c.save();
+      c.clip();
+      c.globalAlpha = 0.28;
+      c.lineWidth = size * 0.085;
+      c.stroke();
+      c.restore();
+    }
+    c.globalAlpha = front ? 0.97 : 0.48;
+    c.lineWidth = front ? 1.35 : 0.9;
+    c.stroke();
+    c.globalAlpha = 1;
+  }
+
+  function drawBeams(): void {
+    const first = rays[0], lastRay = rays[rays.length - 1];
+    if (rays.length > 1) {
+      const spectrum = c.createLinearGradient(first.anchor.x, first.anchor.y, lastRay.anchor.x, lastRay.anchor.y);
+      for (let i = 0; i < rays.length; i++) spectrum.addColorStop(i / (rays.length - 1), rays[i].color);
+      c.fillStyle = spectrum;
+      c.globalAlpha = (dark ? 0.13 : 0.09) + glow * 0.12;
+      c.beginPath();
+      c.moveTo(entry.x, entry.y);
+      c.lineTo(first.exit.x, first.exit.y);
+      c.lineTo(first.anchor.x, first.anchor.y);
+      c.lineTo(lastRay.anchor.x, lastRay.anchor.y);
+      c.lineTo(lastRay.exit.x, lastRay.exit.y);
+      c.closePath();
+      c.fill();
+      c.globalAlpha = 1;
+    }
+    const beam = c.createLinearGradient(source.x, source.y, entry.x, entry.y);
+    beam.addColorStop(0, "transparent");
+    beam.addColorStop(1, dark ? "#f4fbff" : "#5347bc");
+    line(source.x, source.y, entry.x, entry.y, beam, 9, 0.09 + glow * 0.12);
+    line(source.x, source.y, entry.x, entry.y, beam, 1.6, dark ? 0.9 : 0.65);
+    for (const { color, exit, anchor, out, fade } of rays) {
+      line(entry.x, entry.y, exit.x, exit.y, color, 7, 0.22 + glow * 0.18);
+      line(entry.x, entry.y, exit.x, exit.y, color, 1.8, 1);
+      line(exit.x, exit.y, anchor.x, anchor.y, color, 7, 0.1 + glow * 0.1);
+      line(exit.x, exit.y, anchor.x, anchor.y, color, 1.45, dark ? 0.95 : 0.78);
+      dot(anchor.x, anchor.y, 3, color);
+      if (out && fade) {
+        line(out.x, out.y, w, out.y, fade, 6, 0.09);
+        line(out.x, out.y, w, out.y, fade, 1.35, 0.72);
+        dot(out.x, out.y, 2.6, color);
+      }
+    }
+  }
+
+  function drawScene(): void {
+    c.clearRect(0, 0, w, h);
+    project();
+    const top = vertices[0], right = vertices[1], left = vertices[2], back = vertices[3];
+    const sheen = Math.sin(elapsed / 3100 + tilt * 1.4 + pitch * 0.55);
+    const light = 0.5 + 0.5 * sheen;
+    spot(shadow, cx, cy + size * 1.02, size, size * 0.17, dark ? 0.48 : 0.24);
+    spot(violet, cx - 0.26 * size, cy, size * 1.65, size * 1.65, (dark ? 0.38 : 0.2) + glow * 0.25);
+    spot(cyan, cx + size * 0.58, cy - size * 0.22, size, size, (dark ? 0.29 : 0.17) + 0.12 * light);
+
+    // Back faces remain visible through the glass. The internal spectrum lies between the layers.
+    const rim = c.createLinearGradient(left.x, left.y, right.x, back.y);
+    rim.addColorStop(0, dark ? "#d4c2ff" : "#6252bc");
+    rim.addColorStop(0.24, dark ? "#9180ff" : "#9083ee");
+    rim.addColorStop(0.52 + 0.12 * sheen, "#ffffff");
+    rim.addColorStop(0.82, dark ? "#6eeafa" : "#2598be");
+    rim.addColorStop(1, dark ? "#edffff" : "#6853c9");
+    const inner = c.createLinearGradient(back.x, back.y, left.x, left.y);
+    inner.addColorStop(0, dark ? "#61dfff51" : "#3f9cda55");
+    inner.addColorStop(0.4, dark ? "#8c83ff16" : "#ffffff50");
+    inner.addColorStop(0.8, dark ? "#6350df62" : "#7459e03f");
+    inner.addColorStop(1, dark ? "#ad91ffa0" : "#7566ed88");
+    face(BACK, inner, rim, false);
+    face(LEFT, inner, rim, false);
+    const base = c.createLinearGradient(0, cy + size * 0.3, 0, cy + size * 0.82);
+    base.addColorStop(0, "#917bfa21");
+    base.addColorStop(0.72, dark ? "#6454ff72" : "#5642ae67");
+    base.addColorStop(1, "#94cfff99");
+    face(BASE, base, rim, false);
+    drawBeams();
+
+    // A grazing side reflects more sky; its gradient follows the projected face normal.
+    const dx = right.x - top.x, dy = right.y - top.y;
+    const distance = ((back.x - top.x) * dy - (back.y - top.y) * dx) / (dx * dx + dy * dy);
+    const side = c.createLinearGradient(top.x, top.y, top.x + dy * distance, top.y - dx * distance);
+    side.addColorStop(0, dark ? "#c1fbffc0" : "#ffffffdb");
+    side.addColorStop(0.08, dark ? "#82dcff69" : "#6abeeaa1");
+    side.addColorStop(0.35 + 0.22 * light, dark ? "#2e7eb84d" : "#579ee64c");
+    side.addColorStop(0.84, dark ? "#4ce6db68" : "#5cdbd45c");
+    side.addColorStop(1, dark ? "#b6ffffa9" : "#288cb688");
+    face(RIGHT, side, rim, true);
+    const glass = c.createLinearGradient(left.x, top.y, right.x, right.y);
+    const glint = 0.35 + 0.22 * sheen;
+    glass.addColorStop(0, dark ? "#ada4ffab" : "#6850df8a");
+    glass.addColorStop(glint, dark ? "#c6eaff27" : "#ffffff60");
+    glass.addColorStop(glint + 0.06, dark ? "#ddfbff61" : "#ffffffb8");
+    glass.addColorStop(glint + 0.065, dark ? "#879eff1a" : "#b7d5ff30");
+    glass.addColorStop(0.76, dark ? "#7053ea28" : "#9c8bff29");
+    glass.addColorStop(1, dark ? "#bebfff85" : "#635ac579");
+    face(FRONT, glass, rim, true);
+
+    spot(white, top.x, top.y, size * 0.22, size * 0.22, 0.55 + light * 0.45);
+    spot(white, right.x, right.y, size * 0.27, size * 0.14, 0.92 - light * 0.42);
+    for (const { exit, color } of rays) {
+      spot(white, exit.x, exit.y, 10, 10, dark ? 0.6 : 0.85);
+      dot(exit.x, exit.y, 1.7, dark ? "#f8ffff" : color);
+    }
+    const flare = size * (0.24 + glow * 0.28);
+    spot(white, entry.x, entry.y, flare, flare, 0.85);
+    spot(white, entry.x, entry.y, flare * 1.9, 2.5, 1);
+    dot(entry.x, entry.y, 2.2 + glow, "#ffffff");
+    for (const packet of packets) drawPacket(packet);
+  }
+
+  function trail(from: Pt, x: number, y: number, t: number, color: string, burst: boolean): void {
+    const dx = x - from.x, dy = y - from.y;
+    const hx = from.x + dx * t, hy = from.y + dy * t;
+    const tail = Math.max(0, t - 0.24);
+    const tx = from.x + dx * tail, ty = from.y + dy * tail;
+    const g = c.createLinearGradient(tx, ty, hx, hy);
+    g.addColorStop(0, "transparent");
+    g.addColorStop(1, color);
+    line(tx, ty, hx, hy, g, burst ? 3 : 2, burst ? 1 : 0.8);
+    spot(white, hx, hy, 15, 15, burst ? 0.85 : 0.5);
+    dot(hx, hy, burst ? 3 : 2, color);
+    if (burst) dot(hx, hy, 1.4, "#ffffff");
+  }
+
+  function drawPacket({ row, t }: Packet): void {
+    const burst = row === null;
+    if (t < ENTRY) {
+      trail(source, entry.x, entry.y, t / ENTRY, dark ? "#ffffff" : "#6153c9", burst);
       return;
     }
-    const mid = ys.length ? (ys[0] + ys[ys.length - 1]) / 2 : p.top - b.top + p.height / 2;
-    size = Math.max(22, Math.min(34, w * 0.022));
-    prism = { x: left - Math.max(48, Math.min(72, w * 0.045)), y: mid };
-    src = { x: prism.x - 90, y: -20 };
-    rays = ys.map((y, i) => ({
-      color: colors[i % colors.length],
-      anchor: { x: left + 1, y },
-      out: { x: right - 1, y },
-      end: { x: w + 20, y },
-    }));
-  }
-
-  /** `#rgb`/`#rrggbb` token → rgba(); canvas colour parsing lacks color-mix() in some engines. */
-  function alpha(color: string, a: number): string {
-    let hex = color.replace("#", "");
-    if (hex.length === 3) hex = hex.replace(/./g, (ch) => ch + ch);
-    const n = Number.parseInt(hex.slice(0, 6), 16);
-    if (Number.isNaN(n)) return `rgba(124,108,255,${a})`;
-    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.max(0, Math.min(1, a))})`;
-  }
-
-  function lerp(a: Pt, b: Pt, k: number): Pt {
-    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
-  }
-
-  /** Point at progress t; `null` while the packet is inside the (opaque) panel. */
-  function pointAt(ray: Ray, t: number): Pt | null {
-    if (t < T1) return lerp({ x: src.x + tilt * 8, y: src.y }, prism, t / T1);
-    if (t < T2 - 0.06) return lerp(prism, ray.anchor, (t - T1) / (T2 - 0.06 - T1));
-    if (t < T2 || !ray.out || !ray.end) return null;
-    return lerp(ray.out, ray.end, (t - T2) / (1 - T2));
-  }
-
-  function drawScene(now: number): void {
-    const c = ctx!;
-    c.clearRect(0, 0, w, h);
-    if (!rays.length) return;
-    const base = dark ? 1 : 0.8;
-    const breathe = 0.85 + 0.15 * Math.sin(now / 2400);
-    const s = { x: src.x + tilt * 8, y: src.y };
-    const first = rays[0];
-    const lastRay = rays[rays.length - 1];
-
-    // spectrum wedge between the outer rays, prism → panel edge
-    const wedge = c.createLinearGradient(prism.x, prism.y, first.anchor.x, first.anchor.y);
-    wedge.addColorStop(0, dark ? `rgba(255,255,255,${0.05 * breathe})` : `rgba(80,80,140,${0.05 * breathe})`);
-    wedge.addColorStop(1, alpha(rays[1]?.color ?? first.color, 0.12 * base * breathe));
-    c.beginPath();
-    c.moveTo(prism.x, prism.y);
-    c.lineTo(first.anchor.x, first.anchor.y);
-    c.lineTo(lastRay.anchor.x, lastRay.anchor.y);
-    c.closePath();
-    c.fillStyle = wedge;
-    c.fill();
-
-    // incoming white beam
-    const beam = c.createLinearGradient(s.x, s.y, prism.x, prism.y);
-    beam.addColorStop(0, dark ? "rgba(255,255,255,0)" : "rgba(40,40,70,0)");
-    beam.addColorStop(1, dark ? "rgba(255,255,255,0.6)" : "rgba(40,40,70,0.4)");
-    c.lineCap = "round";
-    c.strokeStyle = beam;
-    c.lineWidth = 1.5;
-    c.beginPath();
-    c.moveTo(s.x, s.y);
-    c.lineTo(prism.x, prism.y);
-    c.stroke();
-
-    // rays (soft glow + crisp core) and the parallel output lines
     for (const r of rays) {
-      for (const [lw, a] of [[7, 0.08], [1.25, 0.7]] as const) {
-        c.strokeStyle = alpha(r.color, a * base);
-        c.lineWidth = lw;
-        c.beginPath();
-        c.moveTo(prism.x, prism.y);
-        c.lineTo(r.anchor.x, r.anchor.y);
-        c.stroke();
-        if (!r.out || !r.end) continue;
-        const g = c.createLinearGradient(r.out.x, 0, r.end.x, 0);
-        g.addColorStop(0, alpha(r.color, a * base * 0.8));
-        g.addColorStop(1, alpha(r.color, 0));
-        c.strokeStyle = g;
-        c.beginPath();
-        c.moveTo(r.out.x, r.out.y);
-        c.lineTo(r.end.x, r.end.y);
-        c.stroke();
-      }
-    }
-
-    // glow where light enters the prism (flares on a burst)
-    const gr = size * (1.4 + glow * 0.8);
-    const halo = c.createRadialGradient(prism.x, prism.y, 0, prism.x, prism.y, gr);
-    halo.addColorStop(0, dark ? `rgba(170,160,255,${0.14 + glow * 0.26})` : `rgba(106,90,249,${0.08 + glow * 0.16})`);
-    halo.addColorStop(1, dark ? "rgba(170,160,255,0)" : "rgba(106,90,249,0)");
-    c.fillStyle = halo;
-    c.fillRect(prism.x - gr, prism.y - gr, gr * 2, gr * 2);
-
-    // prism: rotated triangle with a faint glassy fill
-    const rot = -Math.PI / 2 + tilt * 0.12;
-    c.save();
-    c.translate(prism.x, prism.y);
-    c.rotate(rot);
-    c.beginPath();
-    for (let i = 0; i < 3; i++) {
-      const a = (i * 2 * Math.PI) / 3;
-      const px = Math.cos(a) * size;
-      const py = Math.sin(a) * size;
-      if (i === 0) c.moveTo(px, py);
-      else c.lineTo(px, py);
-    }
-    c.closePath();
-    const glass = c.createLinearGradient(-size, -size, size, size);
-    glass.addColorStop(0, dark ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.85)");
-    glass.addColorStop(1, dark ? "rgba(255,255,255,0.03)" : "rgba(255,255,255,0.45)");
-    c.fillStyle = glass;
-    c.fill();
-    c.strokeStyle = dark ? "rgba(255,255,255,0.5)" : "rgba(30,30,60,0.35)";
-    c.lineWidth = 1.2;
-    c.stroke();
-    c.restore();
-
-    // ports where rays enter / leave the panel
-    for (const r of rays) {
-      c.fillStyle = alpha(r.color, 0.95 * base);
-      for (const q of r.out ? [r.anchor, r.out] : [r.anchor]) {
-        c.beginPath();
-        c.arc(q.x, q.y, 2.5, 0, Math.PI * 2);
-        c.fill();
-      }
-    }
-
-    // packets: short fading stroke + glowing head
-    for (const p of packets) {
-      const r = rays[p.ray];
-      const head = r && p.t >= 0 ? pointAt(r, p.t) : null;
-      if (!r || !head) continue;
-      const col = p.t < T1 ? (dark ? "#ffffff" : "#3a3a66") : r.color;
-      const strength = p.burst ? 1 : 0.7;
-      const len = p.t < T1 ? 0.035 : 0.05;
-      const tail = pointAt(r, Math.max(p.t - len, p.t < T1 ? 0 : p.t < T2 ? T1 : T2));
-      if (tail) {
-        const g = c.createLinearGradient(tail.x, tail.y, head.x, head.y);
-        g.addColorStop(0, alpha(col, 0));
-        g.addColorStop(1, alpha(col, 0.9 * strength));
-        c.strokeStyle = g;
-        c.lineWidth = p.burst ? 2.2 : 1.6;
-        c.beginPath();
-        c.moveTo(tail.x, tail.y);
-        c.lineTo(head.x, head.y);
-        c.stroke();
-      }
-      if (sprite) {
-        c.globalAlpha = (dark ? 0.6 : 0.35) * strength;
-        c.drawImage(sprite, head.x - 12, head.y - 12, 24, 24);
-        c.globalAlpha = 1;
-      }
-      c.fillStyle = alpha(col, strength);
-      c.beginPath();
-      c.arc(head.x, head.y, p.burst ? 2.6 : 2, 0, Math.PI * 2);
-      c.fill();
+      if (!burst && r.row !== row) continue;
+      if (t < EXIT) trail(entry, r.exit.x, r.exit.y, (t - ENTRY) / (EXIT - ENTRY), r.color, burst);
+      else if (t < HIT) trail(r.exit, r.anchor.x, r.anchor.y, (t - EXIT) / (HIT - EXIT), r.color, burst);
+      else if (t >= OUTPUT && r.out) trail(r.out, w, r.out.y, (t - OUTPUT) / (1 - OUTPUT), r.color, burst);
     }
   }
 
-  function spawn(burst: boolean): void {
-    if (burst) {
-      // One point on the beam that splits into all rays at the prism.
-      rays.forEach((_, i) => packets.push({ ray: i, t: 0, speed: 1 / 1800, burst: true }));
-      glow = 1;
-    } else {
-      packets.push({ ray: Math.floor(Math.random() * rays.length), t: 0, speed: 1 / (7000 + Math.random() * 3000), burst: false });
+  function advance(dt: number): void {
+    elapsed += dt;
+    tilt += (tiltTarget - tilt) * Math.min(1, dt / 190);
+    pitch += (pitchTarget - pitch) * Math.min(1, dt / 190);
+    glow = Math.max(0, glow - dt / 760);
+    if (elapsed >= nextAmbient && rays.length) {
+      const ray = rays[Math.floor(Math.random() * rays.length)];
+      packets.push({ row: ray.row, t: 0, speed: 1 / (5200 + Math.random() * 2400) });
+      nextAmbient = elapsed + 1400 + Math.random() * 1200;
     }
-    if (packets.length > 24) packets = packets.slice(-24);
+    for (let i = packets.length - 1; i >= 0; i--) {
+      const packet = packets[i];
+      const prev = packet.t;
+      packet.t += packet.speed * dt;
+      if (packet.row === null) {
+        if (prev < ENTRY && packet.t >= ENTRY) glow = 1;
+        if (prev < HIT && packet.t >= HIT) {
+          for (const { row } of rays) band.dispatchEvent(new CustomEvent("mdt:prism-hit", { detail: { row } }));
+        }
+      }
+      if (packet.t >= (stacked ? HIT : 1)) packets.splice(i, 1);
+    }
   }
 
   function frame(now: number): void {
     raf = 0;
-    // Phones: ~30 fps halves the per-frame cost of the full-band canvas.
-    if (!wide.matches && last && now - last < 30) {
-      schedule();
-      return;
+    if (dirty) measure();
+    // Cap full-band redraws on high-refresh displays and halve the rate on phones.
+    if (!last || now - last >= (stacked ? 30 : 15)) {
+      if (!motion.matches) advance(last ? Math.min(64, now - last) : 16);
+      last = now;
+      drawScene();
     }
-    const dt = last ? Math.min(64, now - last) : 16;
-    last = now;
-    tilt += (tiltTarget - tilt) * Math.min(1, dt / 250);
-    glow = Math.max(0, glow - dt / 900);
-    if (now >= nextAmbient) {
-      spawn(false);
-      nextAmbient = now + 1400 + Math.random() * 1200;
-    }
-    const arrived: number[] = [];
-    packets = packets.filter((p) => {
-      p.t += p.speed * dt;
-      if (p.burst && !p.hit && p.t >= T2 - 0.06) {
-        p.hit = true;
-        arrived.push(p.ray);
-      }
-      // no output line on mobile: the packet is done once it reaches the panel
-      return p.t < (rays[p.ray]?.out ? 1 : T2);
-    });
-    for (const i of arrived) band.dispatchEvent(new CustomEvent("mdt:prism-hit", { detail: { row: i } }));
-    drawScene(now);
     schedule();
   }
 
-  function running(): boolean {
-    return started && visible && !document.hidden && !motion.matches;
+  function active(): boolean {
+    return started && visible && !document.hidden && !forced.matches;
   }
 
   function schedule(): void {
-    if (!raf && running()) raf = requestAnimationFrame(frame);
+    if (!raf && active() && (dirty || !motion.matches)) raf = requestAnimationFrame(frame);
   }
 
   function refresh(): void {
-    if (!started) return; // observers fire on attach; nothing to draw before idle
-    measure();
-    if (!running()) drawScene(0); // fixed phase → deterministic static frame
+    dirty = true;
+    last = 0;
+    if (!active() && raf) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    }
     schedule();
   }
 
-  sprite = makeSprite();
-  // Decorative: start after load + idle so canvas setup and the 60 fps loop
-  // never compete with first paint, LCP or TBT; the canvas fades in then.
+  // Decorative: never compete with first paint. Freeze the animation clock while offscreen.
   whenIdle(() => {
     started = true;
     refresh();
     canvas.classList.add("is-ready");
   });
-
-  new ResizeObserver(() => refresh()).observe(band);
+  const resize = new ResizeObserver(refresh);
+  resize.observe(band);
+  resize.observe(space);
+  resize.observe(panel);
   new IntersectionObserver((entries) => {
-    visible = entries[0]?.isIntersecting ?? true;
-    last = 0;
-    schedule();
+    visible = entries[entries.length - 1].isIntersecting;
+    refresh();
   }).observe(band);
-  document.addEventListener("visibilitychange", () => {
-    last = 0;
-    schedule();
+  document.addEventListener("visibilitychange", refresh);
+  forced.addEventListener("change", () => {
+    if (forced.matches) c.clearRect(0, 0, w, h);
+    refresh();
   });
-  motion.addEventListener("change", refresh);
-  wide.addEventListener("change", refresh);
-  new MutationObserver(() => refresh()).observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-theme"],
+  motion.addEventListener("change", () => {
+    packets.length = 0;
+    elapsed = nextAmbient = glow = tilt = tiltTarget = pitch = pitchTarget = 0;
+    refresh();
   });
-  document.fonts?.ready.then(refresh);
-
+  new MutationObserver(refresh).observe(document.documentElement, { attributeFilter: ["data-theme"] });
+  document.fonts.ready.then(refresh);
   band.addEventListener("pointermove", (e) => {
-    if (e.pointerType !== "mouse") return;
-    const b = band.getBoundingClientRect();
-    tiltTarget = Math.max(-1, Math.min(1, ((e.clientX - b.left) / b.width) * 2 - 1));
+    if (e.pointerType !== "mouse" || !active() || motion.matches) return;
+    tiltTarget = Math.max(-1, Math.min(1, (e.pageX - pageX) / (w * 0.28)));
+    pitchTarget = Math.max(-1, Math.min(1, (e.pageY - pageY) / (h * 0.46)));
   });
   band.addEventListener("pointerleave", () => {
-    tiltTarget = 0;
+    tiltTarget = pitchTarget = 0;
   });
-  // Touch layouts have no hover: scrolling through the hero tilts the prism instead.
-  window.addEventListener(
-    "scroll",
-    () => {
-      if (!wide.matches) tiltTarget = Math.max(-1, Math.min(1, window.scrollY / 220 - 0.4));
-    },
-    { passive: true },
-  );
-  let lastBurst = 0;
+  window.addEventListener("scroll", () => {
+    if (stacked && active() && !motion.matches) tiltTarget = Math.max(-1, Math.min(1, window.scrollY / 220 - 0.4));
+  }, { passive: true });
+  let lastBurst = -Infinity;
   band.addEventListener("mdt:lab-input", () => {
+    refresh();
     const now = performance.now();
-    if (!running() || now - lastBurst < 320) return; // fast typing → one burst per beat
+    if (!active() || motion.matches || now - lastBurst < 300) return;
     lastBurst = now;
-    spawn(true);
+    glow = 0.8;
+    packets.push({ row: null, t: 0, speed: 1 / 1600 });
   });
 }

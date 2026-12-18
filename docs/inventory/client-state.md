@@ -75,6 +75,10 @@ Explorer exports do not persist file handles. Where supported, the save picker o
 
 `log-analyzer` persists nothing: file handles, parser preset, filters, source/filter checkpoints, aggregate counts and inspected lines remain in the current page/worker session. Cancellation terminates the worker and clears the result; the user selects the file again to restart. Full filtered UTF-8 exports use the shared streaming save core, with a 512 MiB Blob fallback and no saved destination handle.
 
+## Home catalog
+
+`mdt.catalog.view.v1` in localStorage remembers the chosen layout (`grid` or `list`). Search text, pasted data and demo window contents are not saved.
+
 ## Desktop shell (2026-10-16)
 
 The computer workspace at `/{lang}/desktop/` stores layout and appearance only. Tool text, files, keys and results stay out of these keys. A broken payload or an unknown `v` opens an empty desk; the catalog still works.

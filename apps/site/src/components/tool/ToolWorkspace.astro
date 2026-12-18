@@ -7,7 +7,7 @@ import "@/styles/tool-workspace.css";
 interface Props { lang: LocaleCode }
 const { lang } = Astro.props;
 const label = (key: string) => t(lang, "workspace", key);
-const views = ["Single", "Input", "Result", "Split"];
+const views = ["Single", "Split"];
 const shortcuts = [
   ["Run", "Enter"],
   ["Split", "Shift + ,"],

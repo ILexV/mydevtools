@@ -77,9 +77,8 @@ html:has(.ds-workspace) {
 .tool-body .ds-main-actions .ds-btn { max-width: 100%; }
 .tool-body .ds-main-actions.ds-action-row > .ds-btn { min-width: 0; }
 
-/* In-place tools have a hidden result until split is selected. Normal paired
-   tools can inspect either panel alone without losing editor state. */
-html .tool .ds-workbench[data-editor-view]:not([data-editor-view="split"]) {
+/* In-place tools have a hidden result until split is selected. */
+html .tool .ds-workbench[data-editor-view="single"] {
   grid-template-columns: minmax(0, 1fr);
 }
 .ds-editor-divider { display: none; }

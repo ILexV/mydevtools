@@ -49,6 +49,50 @@ test("an empty desk offers scenarios; one click opens the tools side by side", a
   expect(errors).toEqual([]);
 });
 
+test("Markdown PDF keeps the sheet beside the editor when resizing the split", async ({ page }) => {
+  const errors: string[] = [];
+  await openDesk(page, errors);
+  await launch(page, "markdown-to-pdf", "markdown-to-pdf");
+  const frame = page.frameLocator('iframe[data-tool-slug="markdown-to-pdf"]');
+  const input = frame.locator("[data-md-pdf-input]");
+  const preview = frame.locator("[data-md-pdf-output]");
+  await input.fill("# First\n\nSecond\n\n## Third");
+  const heading = preview.getByRole("heading", { name: "First" });
+  await expect(heading).toBeVisible();
+  const divider = frame.locator(".ds-editor-divider");
+  const left = (await input.boundingBox())!;
+  const right = (await preview.boundingBox())!;
+  expect(right.x).toBeGreaterThan(left.x + left.width);
+  expect(right.y).toBeLessThan(left.y + left.height / 2);
+  expect((await heading.boundingBox())!.y).toBeLessThan((await preview.locator("p").boundingBox())!.y);
+
+  await divider.press("ArrowRight");
+  expect((await input.boundingBox())!.width).toBeGreaterThan(left.width);
+  expect((await preview.boundingBox())!.width).toBeLessThan(right.width);
+  await divider.dblclick();
+  expect((await preview.boundingBox())!.width).toBeCloseTo(right.width);
+  expect(errors).toEqual([]);
+});
+
+test("hash results stay alongside the input without a panel switch", async ({ page }) => {
+  const errors: string[] = [];
+  await openDesk(page, errors);
+  await launch(page, "hash-calculator", "hash-calculator");
+  const frame = page.frameLocator('iframe[data-tool-slug="hash-calculator"]');
+  const input = frame.locator("[data-hash-textarea]");
+  await expect(frame.locator("[data-workspace-views]")).toBeHidden();
+  await input.fill("abc");
+  await input.press("ControlOrMeta+Shift+Comma");
+  await frame.locator("[data-hash-calculate]").click();
+  const results = frame.locator("[data-hash-results]");
+  await expect(results).toContainText(/ba7816bf8f01cfea414140de5dae2223/i);
+  const left = (await input.boundingBox())!;
+  const right = (await frame.locator("[data-hash-output]").boundingBox())!;
+  expect(right.x).toBeGreaterThan(left.x + left.width);
+  expect(right.y).toBeLessThan(left.y + left.height);
+  expect(errors).toEqual([]);
+});
+
 test("a linked window follows the source result as it changes", async ({ page }) => {
   const errors: string[] = [];
   await openDesk(page, errors);

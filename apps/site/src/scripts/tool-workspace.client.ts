@@ -104,8 +104,8 @@ function bindWorkspace(bar: HTMLElement): void {
   });
 }
 
-/** A pair of editors has three views. In-place tools instead keep their
- * original, editable single-pane behavior and add a separate result on demand. */
+/** Paired tools always show both panels. Only an in-place transformation
+ * can opt into a separate read-only result instead of replacing the input. */
 function bindPanelViews(body: HTMLElement, bar: HTMLElement): (() => void) | undefined {
   const grid = body.querySelector<HTMLElement>(".ds-workbench");
   if (!grid || grid.children.length !== 2) return;
@@ -114,33 +114,27 @@ function bindPanelViews(body: HTMLElement, bar: HTMLElement): (() => void) | und
   const inPlace = output.hasAttribute("data-transform-panel");
   if (!inPlace && (grid.classList.contains("ds-workbench-single") || input.hidden || output.hidden ||
       !input.querySelector("textarea:not([readonly], [hidden] *), .mdt-cm"))) return;
-  const controls = bar.querySelector<HTMLElement>("[data-workspace-views]")!;
-  const buttons = controls.querySelectorAll<HTMLButtonElement>("[data-view]");
   const divider = bar.querySelector<HTMLTemplateElement>("[data-workspace-divider]")!.content.firstElementChild as HTMLElement;
   output.before(divider);
   bindDivider(grid, divider);
+  if (!inPlace) {
+    grid.dataset.editorView = "split";
+    return;
+  }
+
+  const controls = bar.querySelector<HTMLElement>("[data-workspace-views]")!;
+  const buttons = controls.querySelectorAll<HTMLButtonElement>("[data-view]");
+  grid.classList.remove("ds-workbench-single");
   controls.hidden = false;
-  const single = inPlace ? "single" : "input";
-  const select = (view: string) => {
-    const split = view === "split";
-    grid.dataset.editorView = view;
-    grid.classList.remove("ds-workbench-single");
-    input.hidden = view === "result";
-    output.hidden = !split && view !== "result";
-    divider.hidden = !split;
-    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.view === view));
+  const select = (split: boolean) => {
+    grid.dataset.editorView = split ? "split" : "single";
+    output.hidden = divider.hidden = !split;
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.view === grid.dataset.editorView));
     grid.dispatchEvent(new Event("mdt:editor-view"));
   };
-  for (const button of buttons) {
-    const view = button.dataset.view!;
-    button.hidden = inPlace ? view === "input" || view === "result" : view === "single";
-    button.addEventListener("click", () => select(view));
-  }
-  select(inPlace ? single : "split");
-  document.addEventListener("mdt:transferred-input", () => {
-    if (input.hidden) select("input");
-  });
-  return () => select(grid.dataset.editorView === "split" ? single : "split");
+  for (const button of buttons) button.addEventListener("click", () => select(button.dataset.view === "split"));
+  select(false);
+  return () => select(grid.dataset.editorView !== "split");
 }
 
 function bindDivider(grid: HTMLElement, divider: HTMLElement): void {

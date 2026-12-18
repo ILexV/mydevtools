@@ -181,10 +181,14 @@ html.is-embed .tool.is-fill .ds-stack {
   gap: 0.45rem;
 }
 
-/* Two columns from the frame width. The full page still waits for 900px,
-   because there the viewport is the browser, not a window. */
+html.is-embed .tool.is-fill :is(.ds-workspace, .md-pdf-bar, #md-pdf-print-hint) {
+  padding-inline: 0.75rem;
+}
+
+/* Only supply default tracks. The editor owns its one-pane layout and the
+   three tracks (input, resize handle, result) of its split view. */
 @media (min-width: 40rem) {
-  html.is-embed .ds-workbench:not(.ds-workbench-single) {
+  html.is-embed .ds-workbench:not(.ds-workbench-single, [data-editor-view]) {
     grid-template-columns: var(--ds-workbench-cols, minmax(0, 1fr) minmax(0, 1fr));
   }
   html.is-embed .ds-tool-grid {
@@ -249,6 +253,11 @@ html.is-embed .tool.is-fill .ds-output > .ds-when-filled:not([hidden]) {
   flex: 1 1 0;
   min-height: 0;
   overflow: auto;
+}
+
+/* Rendered documents need normal block flow: flex ordering below would
+   otherwise move every paragraph ahead of the headings and code blocks. */
+html.is-embed .tool.is-fill .ds-output > .ds-when-filled:not([hidden], .md-preview, .md-pdf-preview) {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;

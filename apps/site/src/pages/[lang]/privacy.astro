@@ -1,0 +1,92 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Icon from "@/components/Icon.astro";
+import { getNamespace, t } from "@/i18n/messages";
+import { LOCALES, type LocaleCode } from "@/registry/locales";
+import { localizedPath } from "@/lib/url";
+
+export function getStaticPaths() {
+  return LOCALES.map(({ code }) => ({ params: { lang: code } }));
+}
+const lang = Astro.params.lang as LocaleCode;
+const label = (key: string) => t(lang, "privacy", key);
+const modes = [["lock", "Local"], ["desktop", "Agent"], ["globe", "Network"], ["download", "Offline"]] as const;
+const labels = {
+  ...getNamespace(lang, "privacy"),
+  Recent: t(lang, "common", "CommandPalette_RecentTitle"),
+  Favorites: t(lang, "common", "CommandPalette_FavoritesTitle"),
+  Language: t(lang, "common", "Language"),
+  Recipes: t(lang, "recipes", "SavedRecipes"),
+};
+---
+<BaseLayout locale={lang} path="privacy" title={label("Title")} description={label("Description")} footerPrivacy={label("Scope")}>
+  <main class="privacy" data-privacy>
+    <a href={localizedPath(lang)}>{t(lang, "common", "Nav_Home")}</a>
+    <h1>{label("Title")}</h1>
+    <p>{label("Description")}</p>
+    <dl class="modes">
+      {modes.map(([icon, mode]) => <div class="ds-panel">
+        <dt><Icon name={icon} size={18} />{label(mode)}</dt>
+        <dd>{label(`${mode}Info`)}</dd>
+      </div>)}
+    </dl>
+    <div class="bar">
+      <h2>{label("Stored")}</h2>
+      <button class="ds-btn ds-btn-small" type="button" data-refresh>{label("Refresh")}</button>
+    </div>
+    <p>{label("Scope")} {label("Sizes")}</p>
+    <p>{label("Warning")}</p>
+    <noscript>{t(lang, "common", "Common_NoJsBody")}</noscript>
+    <p role="status" data-status></p>
+    {(["localStorage", "sessionStorage", "IndexedDB", "CacheStorage"]).map((store) => (
+      <section class="ds-panel" data-store={store} aria-labelledby={`title-${store}`}>
+        <div class="bar">
+          <h3 id={`title-${store}`}>{label(store)}</h3>
+          <span data-total></span>
+        </div>
+        <ul></ul>
+      </section>
+    ))}
+    <template data-item>
+      <li>
+        <div><strong></strong><code></code></div>
+        <span data-size></span>
+        <button type="button" class="ds-btn ds-btn-small">{label("Delete")}</button>
+      </li>
+    </template>
+    <script type="application/json" is:inline data-privacy-labels set:html={JSON.stringify(labels)} />
+  </main>
+</BaseLayout>
+<script>
+  import "@/scripts/privacy-center";
+</script>
+<style>
+  .privacy {
+    margin-inline: auto;
+    width: min(60rem, 100% - 2rem);
+    padding-block: 2rem 4rem;
+    overflow-wrap: anywhere;
+  }
+  h1 { font: 750 clamp(1.7rem, 4vw, 2.5rem)/1.2 var(--mdt-font-display); margin: 1rem 0 .5rem; }
+  h2 { font-size: 1.4rem; }
+  h3, strong { font-size: 1rem; }
+  h2, h3, p, dd, ul { margin: 0; }
+  p, dd, code { color: var(--mdt-text-muted); }
+  p, dd { margin-top: .5rem; line-height: 1.55; }
+  .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .75rem; margin-block: 1.5rem 2rem; }
+  .ds-panel { padding: 1rem; }
+  dt { display: flex; align-items: center; gap: .5rem; font-weight: 650; }
+  dt :global(svg) { flex: none; color: var(--mdt-accent); }
+  dd, section, .bar + p, p + p { font-size: .9rem; }
+  .bar { display: flex; gap: .5rem 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  section { margin-top: 1rem; }
+  ul { list-style: none; padding: 0; }
+  li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .4rem 1rem; align-items: center; margin-top: .8rem; padding-top: .8rem; border-top: 1px solid var(--mdt-border); }
+  code { display: block; font: .78rem var(--mdt-font-mono); margin-top: .2rem; }
+  li button, .is-error { color: var(--mdt-danger); }
+  [data-total], [data-size] { font-variant-numeric: tabular-nums; }
+  @media (max-width: 34rem) {
+    li { grid-template-columns: minmax(0, 1fr) auto; }
+    li div { grid-column: 1 / -1; }
+  }
+</style>

@@ -1,0 +1,13 @@
+{
+  "Single": "单编辑器",
+  "Input": "输入",
+  "Result": "结果",
+  "Split": "分栏视图",
+  "Resize": "调整面板大小",
+  "Focus": "专注模式",
+  "Fullscreen": "全屏",
+  "Shortcuts": "键盘快捷键",
+  "Run": "执行主要操作",
+  "Empty": "执行转换后，结果将在此处显示。",
+  "CloseFullscreen": "退出全屏"
+}

@@ -1,0 +1,6 @@
+{
+  "Title": "浏览器扩展",
+  "Summary": "右键选择工具，点击工具栏按钮打开桌面。不会发送页面内容。",
+  "Chrome": "解压 ZIP，在 chrome://extensions 开启开发者模式并加载文件夹。",
+  "Firefox": "在 about:debugging#/runtime/this-firefox 临时加载 ZIP，重启后失效。"
+}

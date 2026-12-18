@@ -1,0 +1,154 @@
+/* Sticky rows use actual (localized, possibly wrapped) heights from ResizeObserver. */
+html:has(.ds-workspace) {
+  --workspace-top: calc(var(--workspace-header, 0px) + var(--workspace-height, 0px));
+  scroll-padding-top: calc(var(--workspace-top) + 4rem);
+  scroll-padding-bottom: 4rem;
+}
+.ds-workspace {
+  position: sticky;
+  top: var(--workspace-header, 0px);
+  z-index: 30;
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding-block: 0.3rem;
+  background: var(--mdt-surface);
+}
+.ds-workspace-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: auto;
+}
+.ds-workspace .ds-btn { min-height: 2.125rem; }
+.ds-workspace .seg { min-width: 0; }
+.ds-workspace .seg > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 0.35rem 0.65rem;
+  flex: auto;
+  overflow-wrap: anywhere;
+}
+.ds-workspace svg { flex: none; }
+.ds-workspace [data-workspace-fullscreen] > svg + svg,
+.is-tool-fullscreen .ds-workspace [data-workspace-fullscreen] > svg:first-child { display: none; }
+.is-tool-fullscreen .ds-workspace [data-workspace-fullscreen] > svg + svg { display: block; }
+.ds-workspace .ds-btn[aria-pressed="true"] {
+  color: var(--mdt-text);
+  border-color: var(--mdt-cat);
+  background: color-mix(in srgb, var(--mdt-cat) 14%, var(--mdt-surface));
+}
+.ds-workspace .ds-dialog {
+  margin: auto;
+  color: var(--mdt-text);
+  width: min(28rem, 95%);
+}
+.ds-workspace h2 { font-size: var(--mdt-fs-h3); }
+.ds-workspace dl { margin-block: 1rem; }
+.ds-workspace dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding-block: 0.4rem;
+  font-size: var(--mdt-fs-small);
+}
+.ds-workspace dd { margin: 0; }
+.ds-workspace kbd { font-family: var(--mdt-font-mono); }
+.ds-workspace form { text-align: end; }
+
+/* Keep the actual controller-bound actions in their panel, including busy,
+   cancellation and prerequisite states. Pin long forms from either direction. */
+.tool-body .ds-main-actions {
+  position: sticky;
+  top: var(--workspace-top);
+  bottom: 0;
+  z-index: 12;
+  background: var(--mdt-surface-raised);
+}
+.tool-body .ds-main-actions.ds-panel-head { bottom: auto; }
+.tool-body .ds-main-actions.ds-action-row { padding-block: 0.4rem; }
+.tool-body .ds-main-actions :is(.ds-btn, .ds-action-row-aside) { overflow-wrap: anywhere; }
+.tool-body .ds-main-actions .ds-btn { max-width: 100%; }
+.tool-body .ds-main-actions.ds-action-row > .ds-btn { min-width: 0; }
+
+/* In-place tools have a hidden result until split is selected. Normal paired
+   tools can inspect either panel alone without losing editor state. */
+html .tool .ds-workbench[data-editor-view]:not([data-editor-view="split"]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ds-editor-divider { display: none; }
+@media (min-width: 40rem) {
+  html .tool .ds-workbench[data-editor-view="split"] {
+    --split-at: clamp(18rem, var(--editor-share, 50%), 100% - 18rem);
+    grid-template-columns: minmax(0, calc(var(--split-at) - 0.6rem)) 1.2rem minmax(0, 1fr);
+    column-gap: 0;
+  }
+  .ds-editor-divider {
+    display: grid;
+    align-self: stretch;
+    justify-items: center;
+    cursor: col-resize;
+    touch-action: none;
+    user-select: none;
+    border-radius: var(--mdt-radius-sm);
+    color: var(--mdt-text-faint);
+    background: linear-gradient(var(--mdt-border), var(--mdt-border)) center / 1px 100% no-repeat;
+  }
+  .ds-editor-divider::after {
+    content: "";
+    position: sticky;
+    top: 45vh;
+    margin-block: 3rem;
+    width: 0.32rem;
+    height: 2.5rem;
+    border-radius: 1rem;
+    background: currentColor;
+  }
+  .ds-editor-divider:is(:hover, :focus-visible, :active) { color: var(--mdt-cat); }
+}
+@media (max-width: 48rem) {
+  .ds-workspace-tools .ds-btn { padding-inline: 0.5rem; }
+  .ds-workspace-tools .ds-btn span { display: none; }
+  .ds-workspace .seg > button { padding-inline: 0.4rem; }
+}
+
+/* Static explanations only: retain live statuses, dynamic warnings, diagnostic
+   panels and the tool's privacy indicator. */
+.tool.is-focused :is(.crumbs, .tool-desc, .browser-limits, .tool-seo, .related, .ds-related-hint, .ds-tip, .ds-empty-state-hint, .ds-hint[id$="-editor-hint"]),
+.tool.is-focused .ds-field-group > .ds-hint:not([aria-live], [role], .ds-hint-error),
+.is-tool-fullscreen :is(.browser-limits, .ds-hint[id$="-editor-hint"], .scroll-progress) { display: none; }
+.tool.is-focused .tool-title-row { row-gap: 0; }
+html.is-tool-fullscreen, html.is-tool-fullscreen body { overflow: hidden; }
+html.is-tool-fullscreen :is(.site-header, .site-footer, .tool-head, .tool-seo, .related) { visibility: hidden; }
+html.is-tool-fullscreen .tool-body {
+  --workspace-header: 0px;
+  --workspace-top: var(--workspace-height, 0px);
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  height: 100dvh;
+  margin: 0;
+  padding: 0 0.75rem 0.75rem;
+  background: var(--mdt-surface);
+  overflow: auto;
+  scroll-padding-top: calc(var(--workspace-top) + 4rem);
+  scroll-padding-bottom: 4rem;
+}
+html.is-tool-fullscreen .tool-body :is(.mdt-cm, textarea.ds-field-textarea, .md-preview, .md-pdf-preview) {
+  height: max(14rem, calc(100dvh - var(--workspace-top) - 7rem));
+  max-height: none;
+}
+
+/* Embedded HTTP uses every pixel of its own workbench; desktop chrome
+   already offers maximize. Other frames keep their editor controls. */
+html.is-embed:not(.is-tool-fullscreen) .tool-body:has([data-http-client]) > .ds-workspace { display: none; }
+@media (min-width: 40rem) {
+  html.is-embed .tool.is-fill .ds-main-actions { top: 0; }
+  html.is-embed .tool.is-fill .ds-workbench[data-editor-view] > .ds-card { scroll-padding-block: 4rem; }
+}

@@ -1,0 +1,107 @@
+---
+import Field from "@/components/tool/Field.astro";
+import StatusMessage from "@/components/tool/StatusMessage.astro";
+import { t } from "@/i18n/messages";
+import type { LocaleCode } from "@/registry/locales";
+
+interface Props { lang: LocaleCode }
+const { lang } = Astro.props;
+const example = `[
+  {"id": 1, "name": "Ada, A.", "user": {"city": "Lima"}},
+  {"id": 2, "name": "Lin", "user": {"city": "Seoul"}}
+]`;
+---
+
+<form class="ds-stack" data-json-guide autocomplete="off">
+  <Field label="JSON" for="guide-json">
+    <textarea id="guide-json" class="ds-field-textarea mono" rows="5" spellcheck="false">{example}</textarea>
+  </Field>
+  <Field label={t(lang, "tools/json-explorer", "ProjectionLabel")} for="guide-fields" hint={t(lang, "tools/json-explorer", "ProjectionHelp")}>
+    <textarea id="guide-fields" class="ds-field-textarea mono" rows="3" placeholder={"/id\n/name\n/user/city"} aria-describedby="guide-fields-hint" spellcheck="false"></textarea>
+  </Field>
+  <div class="ds-action-row">
+    <button type="submit" class="ds-btn ds-btn-primary">{t(lang, "guides", "Convert")}</button>
+    <button type="reset" class="ds-btn">{t(lang, "common", "Common_LoadExample")}</button>
+  </div>
+  <StatusMessage data-json-error>{t(lang, "guides", "InvalidJson")}</StatusMessage>
+  <StatusMessage data-field-error>{t(lang, "tools/json-explorer", "ErrorInvalidPath")}</StatusMessage>
+  <StatusMessage data-size-error>{t(lang, "guides", "SmallExample")}</StatusMessage>
+  <StatusMessage data-job-error>{t(lang, "common", "Common_ProcessingFailed")}</StatusMessage>
+  <div class="ds-stack" data-csv-result hidden>
+    <Field label="CSV" for="guide-result">
+      <textarea id="guide-result" class="ds-field-textarea mono" rows="5" readonly></textarea>
+    </Field>
+    <div><button type="button" class="ds-btn">{t(lang, "tools/json-explorer", "ExportCsv")}</button></div>
+  </div>
+</form>
+
+<script>
+  import { downloadText } from "@/scripts/codemirror-loader";
+  import { revealOutput } from "@/scripts/tool-ui";
+  import { JSON_EXPLORER_LIMITS } from "@/tools/json-explorer-core";
+  import { createJsonExplorerWorkerClient, JsonExplorerClientError } from "@/tools/json-explorer-worker-client";
+
+  const form = document.querySelector<HTMLFormElement>("[data-json-guide]");
+  if (form && !form.dataset.bound) {
+    form.dataset.bound = "true";
+    const input = form.querySelector<HTMLTextAreaElement>("#guide-json")!;
+    const fields = form.querySelector<HTMLTextAreaElement>("#guide-fields")!;
+    const output = form.querySelector<HTMLTextAreaElement>("#guide-result")!;
+    const result = form.querySelector<HTMLElement>("[data-csv-result]")!;
+    const submit = form.querySelector<HTMLButtonElement>("[type=submit]")!;
+    const reset = form.querySelector<HTMLButtonElement>("[type=reset]")!;
+    const sizeError = form.querySelector<HTMLElement>("[data-size-error]")!;
+    const messages = form.querySelectorAll<HTMLElement>("[role=alert]");
+    // Textarea values normalize line endings; download the original CRLF output.
+    let csv = "";
+    const clear = () => {
+      for (const message of messages) message.hidden = true;
+      result.hidden = true;
+      output.value = csv = "";
+    };
+    form.addEventListener("input", clear);
+    form.addEventListener("reset", clear);
+    result.querySelector("button")!.addEventListener("click", () => downloadText(csv, "records.csv", "text/csv;charset=utf-8"));
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      clear();
+      if (input.value.length + fields.value.length > 16_384) {
+        sizeError.hidden = false;
+        return;
+      }
+      const client = createJsonExplorerWorkerClient();
+      submit.disabled = reset.disabled = input.readOnly = fields.readOnly = true;
+      submit.setAttribute("aria-busy", "true");
+      try {
+        const opened = await client.open({ file: new File([input.value], "records.json"), format: "json", settings: JSON_EXPLORER_LIMITS });
+        if (!opened.sourceRows || opened.rootKind !== "array") {
+          form.querySelector<HTMLElement>("[data-json-error]")!.hidden = false;
+          return;
+        }
+        if (fields.value) {
+          await client.applyView({ projection: [fields.value], filter: { scope: "both", query: "", fieldPath: "", fieldValue: "", caseSensitive: false } });
+        } else if (opened.columnsTruncated) {
+          sizeError.hidden = false;
+          return;
+        }
+        const chunk = await client.exportChunk({ format: "csv", protectFormulas: true, maxBytes: JSON_EXPLORER_LIMITS.exportChunkBytes, cursor: null });
+        if (!chunk.done) {
+          sizeError.hidden = false;
+          return;
+        }
+        csv = new TextDecoder("utf-8", { ignoreBOM: true }).decode(chunk.bytes);
+        output.value = csv.slice(1);
+        result.hidden = false;
+        revealOutput(result);
+      } catch (error) {
+        const code = error instanceof JsonExplorerClientError ? error.diagnostic.code : null;
+        const target = code === "invalid-path" ? "field" : code === "field-limit" ? "size" : code ? "json" : "job";
+        form.querySelector<HTMLElement>(`[data-${target}-error]`)!.hidden = false;
+      } finally {
+        client.terminate();
+        submit.disabled = reset.disabled = input.readOnly = fields.readOnly = false;
+        submit.removeAttribute("aria-busy");
+      }
+    });
+  }
+</script>

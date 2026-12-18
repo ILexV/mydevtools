@@ -1,0 +1,14 @@
+{
+  "Desktops": "Escritorios virtuales",
+  "NewDesktop": "Nuevo escritorio",
+  "RenameDesktop": "Cambiar nombre del escritorio",
+  "RemoveDesktop": "Eliminar escritorio",
+  "RemoveDesktopHint": "Las ventanas abiertas se moverán a «{name}» sin perder su contenido.",
+  "MoveDesktop": "Mover la ventana a «{name}»",
+  "DesktopHint": "Elige un nombre único. Al cambiar de escritorio, las herramientas siguen funcionando. Al recargar se restaura la distribución, no los datos introducidos.",
+  "ExportWorkspace": "Exportar distribución",
+  "ImportWorkspace": "Importar distribución",
+  "ExportHint": "El JSON incluye el nombre de la distribución, posiciones y pestañas de hasta 16 herramientas distintas. No incluye datos introducidos, resultados ni archivos.",
+  "ImportInvalid": "Elige una distribución válida de MyDevTools (JSON de hasta 64 KB).",
+  "ImportedWorkspace": "«{name}» se añadió a las distribuciones guardadas."
+}

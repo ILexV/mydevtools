@@ -4,6 +4,7 @@
  * Mirrors the legacy `MetaTags.razor` structured-data contract:
  *  - Home page → WebSite + Organization.
  *  - Tool page → SoftwareApplication (free web dev tool) + BreadcrumbList.
+ *  - Guides, changelog and privacy → WebPage or CollectionPage + BreadcrumbList.
  *
  * All URLs are absolute (required by schema.org) and base-aware (GitHub Pages).
  * The objects are serialized to `<script type="application/ld+json">` by `Seo.astro`.
@@ -19,13 +20,13 @@ const SOURCE_URL = "https://github.com/ILexV/mydevtools";
 
 export interface SeoInput {
   locale: LocaleCode;
-  /** Tool slug, or empty string for the home page. */
+  /** Locale-relative path, or empty string for the home page. */
   path?: string;
   title: string;
   description: string;
   isHome: boolean;
   /**
-   * `Seo_HowToSteps` markdown ("### Step N: Title\nBody …"), tool pages only.
+   * How-to markdown ("### Step N: Title\nBody …") for tools and guides.
    * When it parses to at least one step, a HowTo schema is appended — mirrors
    * the legacy `MetaTags.razor` `HowToSteps` parameter.
    */
@@ -66,17 +67,20 @@ export function buildJsonLd(input: SeoInput): Record<string, unknown>[] {
     ];
   }
 
-  // Tool page.
-  const toolUrl = absoluteUrl(localizedPath(locale, path));
+  const url = absoluteUrl(localizedPath(locale, path));
   const homeUrl = absoluteUrl(localizedPath(locale));
-
-  const app: Record<string, unknown> = {
+  const isGuide = path.startsWith("guides/");
+  const pageType = path === "guides" || path === "changelog" ? "CollectionPage"
+    : isGuide || path === "privacy" ? "WebPage" : "SoftwareApplication";
+  const page: Record<string, unknown> = {
     "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
+    "@type": pageType,
     name: title,
     description,
-    url: toolUrl,
+    url,
     inLanguage,
+  };
+  if (pageType === "SoftwareApplication") Object.assign(page, {
     applicationCategory: "DeveloperApplication",
     operatingSystem: path === "http-client" || path === "path-trace" || path === "dns-lookup" || path === "tcp-connect" || path === "tls-inspect" || path === "whois-lookup" || path === "asn-lookup" || path === "port-scanner" || path === "network-scanner" ? "Windows 10, Windows 11" : "Web Browser",
     isAccessibleForFree: true,
@@ -85,17 +89,18 @@ export function buildJsonLd(input: SeoInput): Record<string, unknown>[] {
       price: "0",
       priceCurrency: "USD",
     },
-  };
+  });
 
-  // Home → tool. The category has no page of its own (only a home anchor), and a
-  // crumb that repeats the home URL is reported as an invalid item by Google.
   const crumbs: Record<string, unknown>[] = [
     { "@type": "ListItem", position: 1, name: t(locale, "common", "Nav_Home"), item: homeUrl },
-    { "@type": "ListItem", position: 2, name: title, item: toolUrl },
   ];
+  if (isGuide) {
+    crumbs.push({ "@type": "ListItem", position: 2, name: t(locale, "guides", "Guides"), item: absoluteUrl(localizedPath(locale, "guides")) });
+  }
+  crumbs.push({ "@type": "ListItem", position: crumbs.length + 1, name: title, item: url });
 
   const schemas: Record<string, unknown>[] = [
-    app,
+    page,
     {
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",

@@ -411,6 +411,7 @@ function init() {
     if (actions && items.some((it) => it.bytes)) {
       attachResultOpenWith(actions, "images.zip", "application/zip", () =>
         storedZip(items.filter((it) => it.bytes && it.row.outputName).map((it) => ({ name: it.row.outputName, bytes: it.bytes! }))),
+        { buildOnDemand: true },
       );
     }
     if (ctrl.signal.aborted) {

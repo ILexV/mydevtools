@@ -38,11 +38,22 @@ export interface DeskWindow {
   z: number;
 }
 
-export interface DeskState {
+export interface WindowSet {
   windows: DeskWindow[];
   activeId: string | null;
   /** "Show desktop" hides frames without unmounting them. Not persisted. */
   concealed: boolean;
+}
+
+export interface VirtualDesktop extends WindowSet {
+  name: string;
+}
+
+export const MAX_DESKTOPS = 16;
+
+/** The selected desktop stays at the root so window operations only see its tools. */
+export interface DeskState extends WindowSet {
+  virtual?: { name: string; index: number; others: VirtualDesktop[] };
 }
 
 export const emptyDesk: DeskState = { windows: [], activeId: null, concealed: false };

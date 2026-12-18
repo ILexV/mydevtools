@@ -1,0 +1,121 @@
+---
+import Field from "@/components/tool/Field.astro";
+import FileButton from "@/components/tool/FileButton.astro";
+import StatusMessage from "@/components/tool/StatusMessage.astro";
+import { t } from "@/i18n/messages";
+import type { LocaleCode } from "@/registry/locales";
+
+interface Props { lang: LocaleCode }
+const { lang } = Astro.props;
+const label = (key: string) => t(lang, "tools/csv-explorer", key);
+const sample = `id;city;total
+1;Lima;125
+2;Seoul;90
+3;Berlin;170`;
+---
+
+<div data-csv-guide class="ds-stack">
+  <pre class="mono">{sample}</pre>
+  <Field label={label("DelimiterLabel")} for="guide-delimiter">
+    <select class="ds-field-select" id="guide-delimiter">
+      <option value="auto">{label("DelimiterAuto")}</option>
+      <option value=",">{label("DelimiterComma")}</option>
+      <option value=";">{label("DelimiterSemicolon")}</option>
+      <option value={"\t"}>{label("DelimiterTab")}</option>
+      <option value="|">{label("DelimiterPipe")}</option>
+    </select>
+  </Field>
+  <FileButton label={label("DropButton")} accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values">
+    <button class="ds-btn" type="button">{t(lang, "common", "Common_LoadExample")}</button>
+  </FileButton>
+  <StatusMessage data-csv-error>{t(lang, "guides", "CsvError")}</StatusMessage>
+  <StatusMessage data-file-error>{label("ErrorGeneric")}</StatusMessage>
+  <p class="ds-hint" role="status"></p>
+  <div class="preview" tabindex="0" role="region" aria-label={label("ResultsTitle")} hidden>
+    <table class="mono"><tbody></tbody></table>
+  </div>
+</div>
+
+<script>
+  import { previewCsvSample } from "@/lib/guide-csv";
+  import { csvSampleBytes, CsvParserError, type CsvDelimiter } from "@/tools/csv-explorer";
+
+  const root = document.querySelector<HTMLElement>("[data-csv-guide]");
+  if (root && !root.dataset.bound) {
+    root.dataset.bound = "true";
+    const source = root.querySelector("pre")!;
+    const input = root.querySelector("input")!;
+    const name = root.querySelector<HTMLElement>(".ds-file-name")!;
+    const select = root.querySelector("select")!;
+    const info = root.querySelector<HTMLElement>("[role=status]")!;
+    const body = root.querySelector("tbody")!;
+    const preview = root.querySelector<HTMLElement>(".preview")!;
+    const error = root.querySelector<HTMLElement>("[data-csv-error]")!;
+    const readError = root.querySelector<HTMLElement>("[data-file-error]")!;
+    const sample = new TextEncoder().encode(source.textContent!);
+    let bytes = sample;
+    let atEnd = true;
+
+    const render = () => {
+      body.replaceChildren();
+      info.textContent = "";
+      error.hidden = preview.hidden = true;
+      try {
+        const { rows, encoding, delimiter } = previewCsvSample(bytes, atEnd, select.value as CsvDelimiter | "auto");
+        if (!rows.length) {
+          error.hidden = false;
+          return;
+        }
+        info.textContent = `${encoding.toUpperCase()} · ${Array.from(select.options).find((option) => option.value === delimiter)!.text}`;
+        for (const row of rows) {
+          const tr = body.insertRow();
+          for (const value of row) tr.insertCell().textContent = value;
+        }
+        preview.hidden = false;
+      } catch (cause) {
+        if (!(cause instanceof CsvParserError)) throw cause;
+        error.hidden = false;
+      }
+    };
+    const load = async () => {
+      const file = input.files?.[0];
+      name.textContent = file?.name ?? "";
+      source.hidden = !!file;
+      select.value = "auto";
+      preview.hidden = error.hidden = readError.hidden = true;
+      info.textContent = "";
+      if (file) {
+        select.disabled = true;
+        let buffer: ArrayBuffer;
+        try {
+          buffer = await file.slice(0, csvSampleBytes(file.size)).arrayBuffer();
+        } catch {
+          if (input.files?.[0] === file) readError.hidden = false;
+          return;
+        }
+        if (input.files?.[0] !== file) return;
+        bytes = new Uint8Array(buffer);
+        atEnd = file.size === bytes.length;
+      } else {
+        bytes = sample;
+        atEnd = true;
+      }
+      select.disabled = false;
+      render();
+    };
+    input.addEventListener("change", load);
+    select.addEventListener("change", render);
+    root.querySelector("button")!.addEventListener("click", () => {
+      input.value = "";
+      void load();
+    });
+    void load();
+  }
+</script>
+
+<style>
+  pre, .preview { overflow: auto; font-size: var(--mdt-fs-meta); }
+  table { border-collapse: collapse; width: 100%; }
+  tbody :global(td) { padding: .5rem .75rem; border: 1px solid var(--mdt-border); white-space: pre; }
+  tbody :global(tr:nth-child(odd)) { background: var(--mdt-surface-inset); }
+</style>

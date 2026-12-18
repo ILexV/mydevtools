@@ -10,7 +10,7 @@ import type { LocaleCode } from "@/registry/locales";
 import { buildCatalog, categoryLabel } from "@/registry/catalog";
 import { CATEGORY_IDS } from "@/registry/categories";
 import Icon, { ICONS } from "./Icon.astro";
-import { t } from "@/i18n/messages";
+import { getNamespace, t } from "@/i18n/messages";
 
 interface Props {
   locale: LocaleCode;
@@ -29,7 +29,7 @@ const indexJson = JSON.stringify(index);
 const iconsJson = JSON.stringify(Object.fromEntries(CATEGORY_IDS.map((id) => [id, ICONS[id]])));
 
 const searchLabel = t(locale, "common", "Common_Search");
-const placeholder = t(locale, "common", "CommandPalette_SearchPlaceholder");
+const placeholder = t(locale, "palette", "Placeholder");
 ---
 
 <div
@@ -42,6 +42,8 @@ const placeholder = t(locale, "common", "CommandPalette_SearchPlaceholder");
   data-label-recent={t(locale, "common", "CommandPalette_RecentTitle")}
   data-label-popular={t(locale, "common", "CommandPalette_PopularTitle")}
   data-icons={iconsJson}
+  data-palette-strings={JSON.stringify(getNamespace(locale, "palette"))}
+  data-popup-blocked={t(locale, "transfer", "PopupBlocked")}
 >
   <div class="palette-backdrop" data-palette-close></div>
   <div class="palette-panel" role="dialog" aria-modal="true" aria-label={searchLabel}>
@@ -63,6 +65,7 @@ const placeholder = t(locale, "common", "CommandPalette_SearchPlaceholder");
       <kbd class="palette-esc" aria-hidden="true">Esc</kbd>
     </div>
     <div class="palette-results" id="palette-results" data-palette-results role="listbox" aria-label={searchLabel}></div>
+    <p class="palette-empty" data-palette-warning role="alert" hidden></p>
     <div class="palette-foot" aria-hidden="true">
       <span><kbd>↑</kbd><kbd>↓</kbd> {t(locale, "common", "CommandPalette_HintNavigate")}</span>
       <span><kbd>↵</kbd> {t(locale, "common", "CommandPalette_HintOpen")}</span>

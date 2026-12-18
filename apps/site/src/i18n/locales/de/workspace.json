@@ -1,0 +1,13 @@
+{
+  "Single": "Ein Editor",
+  "Input": "Eingabe",
+  "Result": "Ergebnis",
+  "Split": "Geteilte Ansicht",
+  "Resize": "Bereichsgröße ändern",
+  "Focus": "Fokusmodus",
+  "Fullscreen": "Vollbild",
+  "Shortcuts": "Tastenkürzel",
+  "Run": "Hauptaktion ausführen",
+  "Empty": "Nach der Umwandlung erscheint hier das Ergebnis.",
+  "CloseFullscreen": "Vollbild beenden"
+}

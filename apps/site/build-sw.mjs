@@ -15,6 +15,7 @@ import { readFile, writeFile, readdir, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { resolve, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { offlinePageWriter } from "./scripts/offline-assets.mjs";
 
 const LOCALES = ["en", "ru", "es", "de", "pt", "zh", "fr", "ja", "ko", "hi"];
 const IMG_EXT = new Set([".png", ".svg", ".ico", ".webp"]);
@@ -82,9 +83,15 @@ await addIfExists("manifest.webmanifest");
 await addIfExists("offline/index.html");
 for (const l of LOCALES) await addIfExists(`${l}/index.html`);
 
-// All non-_astro images anywhere in dist.
+// Attach each tool's lazy dependency list without precaching those assets.
+const writeOfflinePage = await offlinePageWriter(DIST, base);
 for await (const abs of walk(DIST)) {
   const rel = toPosix(abs.slice(DIST.length + 1)); // dist-relative posix
+  if (/^[a-z]{2}\/[^/]+\/index\.html$/.test(rel)) {
+    await writeOfflinePage(abs);
+    continue;
+  }
+  // All non-_astro images anywhere in dist.
   if (rel.startsWith("_astro/")) continue;
   // Social share cards (og/<lang>/<slug>.png, ~240 × ~45 KB, plus the static
   // fallback) are fetched by crawlers, never by the app offline — don't precache.

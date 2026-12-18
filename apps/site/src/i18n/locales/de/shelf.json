@@ -1,0 +1,15 @@
+{
+  "Title": "Dateien und Aufgaben",
+  "Tasks": "Hintergrundaufgaben",
+  "Idle": "Keine aktiven Aufgaben",
+  "Files": "Dateien",
+  "Add": "Hinzufügen",
+  "Clear": "Leeren",
+  "Hint": "Dateien und Ergebnisse bleiben bis zum Entfernen oder Neuladen in diesem Tab. Ziehen Sie eine Datei in ein Fenster oder wählen Sie über den Dateinamen ein Werkzeug.",
+  "Drag": "In ein Werkzeugfenster ziehen",
+  "Open": "Öffnen mit…",
+  "Input": "Eingabe",
+  "Result": "Ergebnis",
+  "Download": "Herunterladen",
+  "Remove": "Aus der Liste entfernen"
+}

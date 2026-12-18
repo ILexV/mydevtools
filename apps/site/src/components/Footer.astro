@@ -6,7 +6,7 @@
  */
 import { LOCALES, type LocaleCode } from "@/registry/locales";
 import { buildCatalog } from "@/registry/catalog";
-import { localizedPath } from "@/lib/url";
+import { localizedPath, withBase } from "@/lib/url";
 import { t } from "@/i18n/messages";
 import Icon from "@/components/Icon.astro";
 
@@ -40,6 +40,20 @@ const year = new Date().getUTCFullYear();
         <strong>{brand}</strong>
       </a>
       <p class="privacy">{privacy}</p>
+      <a class="footer-source" href={localizedPath(locale, "privacy")}>{t(locale, "privacy", "Nav")}</a>
+      <a class="footer-source" href={localizedPath(locale, "recipes")}>{t(locale, "recipes", "Nav")}</a>
+      <a class="footer-source" href={localizedPath(locale, "guides")}>{t(locale, "guides", "Guides")}</a>
+      <a class="footer-source" href={localizedPath(locale, "changelog")}>{t(locale, "guides", "Changelog")}</a>
+      <details class="extension">
+        <summary>{t(locale, "extension", "Title")}</summary>
+        <p>{t(locale, "extension", "Summary")}</p>
+        {["Chrome", "Firefox"].map(browser => (
+          <p>
+            <a href={withBase(`extensions/${browser.toLowerCase()}.zip`)} download={`mydevtools-${browser.toLowerCase()}.zip`}>{browser} ZIP</a>
+            {" — "}{t(locale, "extension", browser)}
+          </p>
+        ))}
+      </details>
       <a class="footer-source" href="https://github.com/ILexV/mydevtools" rel="noopener">
         <Icon name="encoding" size={14} />
         <span>{sourceLabel}</span>
@@ -133,6 +147,9 @@ const year = new Date().getUTCFullYear();
     text-decoration: none;
   }
   .footer-source:hover { color: var(--mdt-text); }
+  .extension { font-size: var(--mdt-fs-meta); color: var(--mdt-text-muted); overflow-wrap: anywhere; }
+  .extension summary { cursor: pointer; }
+  .extension p { margin-block: 0.5rem; }
   .footer-title {
     font-size: var(--mdt-fs-label);
     font-weight: 600;

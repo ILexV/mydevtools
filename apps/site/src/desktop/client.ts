@@ -6,6 +6,9 @@
  */
 
 import "@/scripts/favorites.ts";
+import { downloadText } from "@/scripts/codemirror-loader";
+import { createDesktopShelf } from "./shelf.ts";
+import { bindPalettePaste, paletteMatcher } from "@/scripts/palette-search";
 import { cascadeBounds, clampBounds, denormalizeBounds, dockBounds, dragBounds, fitContentHeight, resizeBounds, restoreUnderPointer, snapTarget } from "./bounds.ts";
 import { trackUserInput } from "./dirty.ts";
 import {
@@ -14,6 +17,9 @@ import {
   PREFS_KEY,
   SKIP_KEY,
   WINDOW_BOUNDS_KEY,
+  WORKSPACE_FILE_LIMIT,
+  parseWorkspace,
+  serializeWorkspace,
   defaultPrefs,
   parseLayout,
   parsePrefs,
@@ -23,7 +29,7 @@ import {
   serializeWindowBounds,
   type DeskPrefs,
 } from "./persistence.ts";
-import { desktopReducer } from "./reducer.ts";
+import { desktopReducer, orderedDesktops } from "./reducer.ts";
 import { deskUndoOverflow } from "./shortcut-history.ts";
 import { arrangeShortcuts, cellSize, moveShortcut, packedPositions, stripColumns } from "./shortcuts.ts";
 import { cycleWindow, isEditableTarget, isMacPlatform, shellCommand, type ShellCommand } from "./shell-keys.ts";
@@ -37,7 +43,7 @@ import { addLink, dropWindows, incoming, linkProblem, outgoing, type WindowLink 
 import { STRUCTURED_TARGETS, TARGETS, TEXT_TARGETS, canReceive, isTransferMediaType, resultTargets } from "@/scripts/transfer-specs";
 import { createTaskPreview } from "./task-preview.ts";
 import type { Bounds, DeskSize, DeskState, DeskWindow, Dock, ResizeEdge, ShortcutCell } from "./types.ts";
-import { emptyDesk } from "./types.ts";
+import { emptyDesk, MAX_DESKTOPS } from "./types.ts";
 import { clearWallpaperBlob, loadWallpaperBlob, prepareWallpaper, saveWallpaperBlob } from "./wallpaper.ts";
 import { trackDeskEvent, windowCountBucket } from "@/scripts/analytics/desk-events.ts";
 import {
@@ -75,6 +81,7 @@ interface CategoryInfo {
 interface Payload {
   tools: ToolInfo[];
   categories: CategoryInfo[];
+  palette: Record<string, string>;
   strings: Record<string, string>;
   icons: Record<string, string>;
 }
@@ -176,6 +183,8 @@ export function bootDesktop(): void {
   const widgetHost = must<HTMLElement>("[data-desk-widgets]");
   const iconHost = must<HTMLElement>("[data-desk-icons]");
   const windowHost = must<HTMLElement>("[data-desk-windows]");
+  const parkedIds = new Set<string>();
+  let parkedDesktops: DeskState["virtual"];
   const taskHost = must<HTMLElement>("[data-desk-tasks]");
   const frameInput = new WeakMap<HTMLIFrameElement, () => boolean>();
   const readyFrames = new WeakSet<HTMLIFrameElement>();
@@ -203,12 +212,26 @@ export function bootDesktop(): void {
   /** Shortcut id whose folder popover is open, or null. */
   let popFor: string | null = null;
   const catalogDialog = must<HTMLDialogElement>("[data-catalog-dialog]");
+  const catalogInput = must<HTMLInputElement>("[data-catalog-input]");
+  const paste = bindPalettePaste(catalogInput, payload.palette, () => {
+    catalogScope = "all";
+    fillCatalog("");
+  });
+  catalogDialog.addEventListener("close", () => {
+    paste.clear();
+    catalogInput.value = "";
+  });
   const settingsDialog = must<HTMLDialogElement>("[data-settings-dialog]");
   const overviewDialog = must<HTMLDialogElement>("[data-overview-dialog]");
   const discardDialog = must<HTMLDialogElement>("[data-discard-dialog]");
   const helpDialog = must<HTMLDialogElement>("[data-help-dialog]");
   const folderDialog = must<HTMLDialogElement>("[data-folder-dialog]");
   const tileDialog = must<HTMLDialogElement>("[data-tile-dialog]");
+  const shelf = createDesktopShelf({
+    toolActivity, showOpenWith, handFiles, frameFor, acceptedMediaType, deliverTo,
+    activate: (id) => dispatch({ type: "activate", id }),
+  });
+  const desktopPicker = must<HTMLButtonElement>("[data-desktops]");
   const taskPreview = createTaskPreview(taskHost, {
     strings: payload.strings,
     describe(id) {
@@ -318,7 +341,7 @@ export function bootDesktop(): void {
   });
   window.addEventListener("beforeunload", (event) => {
     if (ready) flushSave();
-    if (dirtyIds(state.windows.map((record) => record.id)).length === 0) return;
+    if (dirtyIds([...windowHost.querySelectorAll<HTMLIFrameElement>("iframe[data-tool-id]")].map((frame) => frame.dataset.toolId!)).length === 0) return;
     event.preventDefault();
     event.returnValue = "";
   });
@@ -328,6 +351,7 @@ export function bootDesktop(): void {
   wireSettings();
   wireOverview();
   wireTile();
+  wireDesktopPicker();
   wireWorkspaces();
   wireFolders();
   wireStarters();
@@ -398,7 +422,7 @@ export function bootDesktop(): void {
     }
     if (message.type === "mdt:link-update") {
       for (const link of outgoing(links, sourceId)) {
-        const target = state.windows.find((record) => record.id === link.targetId);
+        const target = liveWindow(link.targetId);
         const targetFrame = frameFor(link.targetId);
         if (target && targetFrame) deliverTo(targetFrame, linkDelivery(link.id, target.slug, message));
       }
@@ -466,9 +490,26 @@ export function bootDesktop(): void {
     }
   }
 
+  function liveWindow(id: string): DeskWindow | undefined {
+    const current = state.windows.find((record) => record.id === id);
+    if (current) return current;
+    for (const desk of state.virtual?.others ?? []) {
+      const record = desk.windows.find((item) => item.id === id);
+      if (record) return record;
+    }
+    return undefined;
+  }
+
   function dispatch(action: Parameters<typeof desktopReducer>[1]): void {
-    const next = desktopReducer(state, action);
+    let next = desktopReducer(state, action);
     if (next === state) return;
+    if (next.virtual !== state.virtual && action.type !== "rename-desktop") {
+      // Inactive desktops keep their original geometry until they become visible.
+      next = desktopReducer(next, { type: "clamp", desk: deskSize() });
+      recentlyClosed = [];
+      window.clearTimeout(closeNoticeTimer);
+      must<HTMLElement>("[data-close-notice]").hidden = true;
+    }
     if (action.type === "apply-workspace") pendingInitialFit.clear();
     else if ("id" in action && !["activate", "open-tool", "open-folder"].includes(action.type)) {
       pendingInitialFit.delete(action.id);
@@ -509,6 +550,10 @@ export function bootDesktop(): void {
 
   /** Frames, taskbar and shell status: enough for move, activate, minimize, dock. */
   function renderWindowLayer(): void {
+    const name = state.virtual?.name || text("Title");
+    desktopPicker.querySelector("span")!.textContent = name;
+    desktopPicker.title = `${text("Desktops")}: ${name}`;
+    desktopPicker.setAttribute("aria-label", desktopPicker.title);
     renderWindows();
     renderTasks();
     for (const id of selectedShortcuts) if (!prefs.shortcuts.includes(id)) selectedShortcuts.delete(id);
@@ -662,8 +707,15 @@ export function bootDesktop(): void {
   }
 
   function renderWindows(): void {
-    const liveIds = new Set(state.windows.map((record) => record.id));
-    for (const id of pendingInitialFit) if (!liveIds.has(id)) pendingInitialFit.delete(id);
+    if (parkedDesktops !== state.virtual) {
+      parkedDesktops = state.virtual;
+      parkedIds.clear();
+      for (const desk of parkedDesktops?.others ?? []) {
+        for (const record of desk.windows) parkedIds.add(record.id);
+      }
+    }
+    const currentIds = new Set(state.windows.map((record) => record.id));
+    for (const id of pendingInitialFit) if (!currentIds.has(id)) pendingInitialFit.delete(id);
     const groups = new Map<string, DeskWindow[]>();
     for (const record of state.windows) {
       const key = record.groupId ?? record.id;
@@ -683,9 +735,17 @@ export function bootDesktop(): void {
       }
     }
     for (const node of windowHost.querySelectorAll<HTMLElement>(".desk-window[data-window-id]")) {
-      if (!liveIds.has(node.dataset.windowId || "")) {
+      const windowId = node.dataset.windowId!;
+      if (currentIds.has(windowId)) continue;
+      if (parkedIds.has(windowId)) {
+        // Reparenting an iframe reloads it. Park the whole article in place instead.
+        node.hidden = true;
+        node.inert = true;
+        node.classList.remove("is-active");
+      } else {
         for (const frame of node.querySelectorAll<HTMLIFrameElement>("iframe")) {
           pendingTransfers.delete(frame);
+          pendingFiles.delete(frame);
           const id = frame.closest<HTMLElement>("[data-tab-id]")?.dataset.tabId;
           if (id) toolActivity.delete(id);
         }
@@ -751,7 +811,9 @@ export function bootDesktop(): void {
       max,
       layouts,
       winButton("Close", glyph("close"), () => {
-        const ids = [...node.querySelectorAll<HTMLElement>(".desk-window-tab[data-tab-id]")].map((tab) => tab.dataset.tabId!).filter(Boolean);
+        const owner = state.windows.find((record) => record.id === id);
+        if (!owner) return;
+        const ids = owner.groupId ? state.windows.filter((item) => item.groupId === owner.groupId).map((item) => item.id) : [id];
         void closeWindows(ids);
       }, "data-close"),
     );
@@ -772,6 +834,18 @@ export function bootDesktop(): void {
     const tabs = document.createElement("div");
     tabs.className = "desk-window-tabs";
     tabs.setAttribute("role", "tablist");
+    tabs.addEventListener("keydown", (event) => {
+      if (!(event.target instanceof HTMLElement) || event.target.role !== "tab") return;
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      const ids = [...tabs.querySelectorAll<HTMLElement>("[data-tab-id]")].map((tab) => tab.dataset.tabId!);
+      const index = ids.indexOf(node.dataset.activeId!);
+      const next = event.key === "Home" ? 0 : event.key === "End" ? ids.length - 1
+        : (index + (event.key === "ArrowLeft" ? -1 : 1) + ids.length) % ids.length;
+      event.preventDefault();
+      event.stopPropagation();
+      dispatch({ type: "activate", id: ids[next]! });
+      windowHost.querySelector<HTMLElement>('.desk-window.is-active [role="tab"][aria-selected="true"]')?.focus();
+    });
     const body = document.createElement("div");
     body.className = "desk-window-body";
     node.append(header, tabs, body);
@@ -888,6 +962,12 @@ export function bootDesktop(): void {
       toolActivity.delete(stale.dataset.tabId!);
       stale.remove();
     }
+    // Only the visible owner needs a tab strip, even when a group has many live frames.
+    tabs.hidden = node.hidden || members.length < 2;
+    if (tabs.hidden) {
+      if (tabs.childElementCount) tabs.replaceChildren();
+      return;
+    }
     // Tabs are rebuilt on every render; keyboard focus returns to the same tab.
     const focusedTab = tabs.contains(document.activeElement)
       ? document.activeElement?.closest<HTMLElement>("[data-tab-id]")?.dataset.tabId
@@ -904,14 +984,18 @@ export function bootDesktop(): void {
       select.className = "desk-window-tab-select";
       select.role = "tab";
       select.setAttribute("aria-selected", String(record.id === activeId));
+      select.tabIndex = record.id === activeId ? 0 : -1;
       select.textContent = windowTitle(record, info.label);
-      select.addEventListener("click", () => dispatch({ type: "activate", id: record.id }));
+      select.title = select.textContent;
+      select.addEventListener("click", () => {
+        dispatch({ type: "activate", id: record.id });
+        windowHost.querySelector<HTMLElement>('.desk-window.is-active [role="tab"][aria-selected="true"]')?.focus();
+      });
       const close = winButton("CloseTab", glyph("close", 12), () => void closeWindows([record.id]));
       tab.append(select, close);
       tabs.append(tab);
       if (record.id === focusedTab) (focusedClose ? close : select).focus({ preventScroll: true });
     }
-    tabs.hidden = members.length < 2;
   }
 
   function toolFrame(record: DeskWindow): HTMLElement {
@@ -978,6 +1062,7 @@ export function bootDesktop(): void {
     const doc = frame.contentDocument;
     if (!doc || attachedDocs.has(doc) || !doc.querySelector("main.tool")) return;
     attachedDocs.add(doc);
+    shelf.attach(frame, doc, id);
     frame.dataset.attached = "";
     frameInput.set(frame, trackUserInput(doc));
     doc.defaultView?.addEventListener("keydown", (event) => onFrameKey(event, id), true);
@@ -1027,7 +1112,7 @@ export function bootDesktop(): void {
     const record = state.windows.find((item) => item.id === id);
     const content = doc.querySelector<HTMLElement>(".tool");
     const node = frame.closest<HTMLElement>(".desk-window");
-    if (!record || record.mode !== "normal" || record.dock || !content || !node) return;
+    if (!record || record.mode !== "normal" || record.dock || record.groupId || !content || !node || node.hidden) return;
     const chromeHeight = node.getBoundingClientRect().height - frame.getBoundingClientRect().height;
     const bounds = fitContentHeight(record.bounds, content.getBoundingClientRect().height, chromeHeight, deskSize());
     // Automatic sizing is not a user preference and must not replace remembered geometry.
@@ -1059,6 +1144,7 @@ export function bootDesktop(): void {
   }
 
   function renderTasks(): void {
+    shelf.sync();
     taskPreview.hide();
     taskHost.replaceChildren();
     for (const id of prefs.pinned) {
@@ -1356,6 +1442,7 @@ export function bootDesktop(): void {
     state = desktopReducer(state, {
       type: "hydrate",
       state: {
+        virtual: state.virtual,
         windows: [...state.windows, ...restored],
         activeId: restored.at(-1)?.id ?? state.activeId,
         concealed: false,
@@ -1416,6 +1503,7 @@ export function bootDesktop(): void {
     const grab = titleBox.width > 0 ? (event.clientX - titleBox.left) / titleBox.width : 0.5;
     let dragging = false;
     let current = origin;
+    let tabTarget: HTMLElement | null = null;
     const stageBox = () => stage.getBoundingClientRect();
     const onMove = (ev: PointerEvent) => {
       if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 4) return;
@@ -1440,13 +1528,33 @@ export function bootDesktop(): void {
         node.style.width = `${current.width}px`;
         node.style.height = `${current.height}px`;
       }
-      showSnap(snapTarget(pointerX, pointerY, deskSize()));
+      const snapSide = snapTarget(pointerX, pointerY, deskSize());
+      const under = !snapSide && document.elementsFromPoint(ev.clientX, ev.clientY)
+        .find((el) => !node?.contains(el) && el.closest(".desk-window"));
+      const target = under && under.closest(".desk-window-title, .desk-window-tabs")
+        ? under.closest<HTMLElement>(".desk-window") : null;
+      if (tabTarget !== target) {
+        tabTarget?.classList.remove("is-tab-target");
+        tabTarget = target;
+        tabTarget?.classList.add("is-tab-target");
+      }
+      showSnap(snapSide);
     };
     const onUp = (ev: PointerEvent) => {
       header.removeEventListener("pointermove", onMove);
       header.removeEventListener("pointerup", onUp);
+      header.removeEventListener("pointercancel", onUp);
+      tabTarget?.classList.remove("is-tab-target");
       snap.hidden = true;
       if (!dragging) return;
+      if (ev.type === "pointercancel") {
+        renderWindowLayer();
+        return;
+      }
+      if (tabTarget?.dataset.activeId) {
+        dispatch({ type: "group", id, targetId: tabTarget.dataset.activeId });
+        return;
+      }
       const box = stageBox();
       const target = snapTarget(ev.clientX - box.left, ev.clientY - box.top, deskSize());
       if (target === "max") dispatch({ type: "maximize", id });
@@ -1455,6 +1563,7 @@ export function bootDesktop(): void {
     };
     header.addEventListener("pointermove", onMove);
     header.addEventListener("pointerup", onUp);
+    header.addEventListener("pointercancel", onUp);
   }
 
   function startResize(event: PointerEvent, id: string, edge: ResizeEdge): void {
@@ -1956,7 +2065,11 @@ export function bootDesktop(): void {
       button.append(name, count);
       button.addEventListener("click", () => {
         catalogScope = entry.id;
-        fillCatalog(catalogDialog.querySelector<HTMLInputElement>("[data-catalog-input]")?.value || "");
+        if (paste.current) {
+          paste.clear();
+          catalogInput.value = "";
+        }
+        fillCatalog(catalogInput.value);
         catalogDialog.querySelector<HTMLElement>("[data-catalog-results]")?.scrollTo({ top: 0 });
       });
       nav.append(button);
@@ -1969,6 +2082,11 @@ export function bootDesktop(): void {
     if (!host) return;
     host.replaceChildren();
     const needle = query.trim().toLowerCase();
+    if (paste.current) {
+      appendCommandResults(host, "");
+      return;
+    }
+    const matchesTask = paletteMatcher(payload.palette, needle);
     let hits = catalogScope === "all" ? appendCommandResults(host, needle) : 0;
     for (const category of payload.categories) {
       if (catalogScope !== "all" && catalogScope !== "desk" && catalogScope !== category.id) continue;
@@ -1977,7 +2095,7 @@ export function bootDesktop(): void {
         if (tool.category !== category.id) return false;
         if (catalogScope === "desk" && !folderPinned && !prefs.shortcuts.includes(toolShortcut(tool.slug))) return false;
         if (!needle) return true;
-        return `${tool.title} ${tool.description} ${tool.slug} ${category.label}`.toLowerCase().includes(needle);
+        return matchesTask(tool.slug, `${tool.title} ${tool.description} ${category.label}`);
       });
       if (inCategory.length === 0) continue;
       hits += inCategory.length;
@@ -2029,7 +2147,7 @@ export function bootDesktop(): void {
     const section = document.createElement("section");
     section.className = "desk-command-group";
     const heading = document.createElement("h3");
-    heading.textContent = text("Commands");
+    heading.textContent = paste.current?.title ?? text("Commands");
     section.append(heading);
     let hits = 0;
     const add = (label: string, detail: string, run: () => void) => {
@@ -2049,6 +2167,20 @@ export function bootDesktop(): void {
       section.append(button);
       hits += 1;
     };
+    if (paste.current) {
+      for (const slug of paste.current.slugs) {
+        add(payload.palette[slug], toolInfo(slug).label, () => {
+          const delivery = paste.delivery(slug);
+          if (!delivery) return;
+          // Never replace the input of a tool that is already open.
+          const id = openTool(slug, true);
+          const frame = id && frameFor(id);
+          if (frame) deliverTo(frame, delivery);
+        });
+      }
+      host.append(section);
+      return hits;
+    }
     for (const record of [...state.windows].sort((a, b) => b.z - a.z)) {
       const label = windowTitle(record, toolInfo(record.slug).label);
       add(label, text(record.mode === "minimized" ? "Minimized" : record.id === state.activeId ? "ActiveWindow" : "WindowOpen"), () => {
@@ -2276,9 +2408,7 @@ export function bootDesktop(): void {
   }
 
   function wireSettings(): void {
-    catalogDialog.querySelector<HTMLInputElement>("[data-catalog-input]")?.addEventListener("input", (event) => {
-      fillCatalog((event.target as HTMLInputElement).value);
-    });
+    catalogInput.addEventListener("input", () => fillCatalog(catalogInput.value));
     catalogDialog.addEventListener("keydown", (event) => {
       if (event.isComposing) return;
       const input = catalogDialog.querySelector<HTMLInputElement>("[data-catalog-input]");
@@ -2704,8 +2834,18 @@ export function bootDesktop(): void {
       if (resultTargets(record.slug).some((slug) => TARGETS[slug]) || outgoing(links, record.id).length > 0 || incoming(links, record.id)) {
         items.push({ kind: "item", label: text("LinkResult"), icon: "link", run: () => openLinkMenu(record.id, x, y) });
       }
+      if (state.virtual?.others.length) {
+        for (const [index, desk] of orderedDesktops(state).entries()) {
+          if (index === state.virtual.index) continue;
+          items.push({
+            kind: "item", icon: "desktop", label: fill("MoveDesktop", { name: desk.name || text("Title") }),
+            run: () => dispatch({ type: "move-to-desktop", index, id }),
+          });
+        }
+      }
       const seenGroups = new Set<string>();
       for (const other of [...state.windows].sort((a, b) => b.z - a.z)) {
+        if (other.groupId && !other.tabActive) continue;
         const key = other.groupId ?? other.id;
         if (other.kind !== "tool" || key === (record.groupId ?? record.id) || seenGroups.has(key)) continue;
         seenGroups.add(key);
@@ -3190,7 +3330,8 @@ export function bootDesktop(): void {
         id: `tool-${window.slug}-ws-${crypto.randomUUID()}`,
         slug: window.slug,
         instance: 1,
-        groupId: window.groupId ? `workspace-${workspace.id}-${window.groupId}-${nonce}` : undefined,
+        groupId: window.groupId ? `workspace-${window.groupId}-${nonce}` : undefined,
+        tabActive: window.tabActive,
         bounds: denormalizeBounds(window.bounds, deskSize()),
         mode: window.mode,
       })),
@@ -3203,6 +3344,71 @@ export function bootDesktop(): void {
     if (dialog?.open) dialog.close();
   }
 
+  function wireDesktopPicker(): void {
+    const dialog = must<HTMLDialogElement>("[data-desktop-name-dialog]");
+    const title = must<HTMLElement>("[data-desktop-name-title]");
+    const input = must<HTMLInputElement>("[data-desktop-name]");
+    const apply = must<HTMLButtonElement>("[data-desktop-apply]");
+    let edit: "new-desktop" | "rename-desktop" = "new-desktop";
+    function changeName(mode: typeof edit): void {
+      edit = mode;
+      title.textContent = text(mode === "new-desktop" ? "NewDesktop" : "RenameDesktop");
+      input.value = mode === "new-desktop" ? "" : state.virtual?.name || text("Title");
+      apply.disabled = true;
+      showDeskDialog(dialog);
+      input.select();
+    }
+    input.addEventListener("input", () => {
+      const name = input.value.trim();
+      apply.disabled = !isWorkspaceName(name) || orderedDesktops(state).some((desk) => (desk.name || text("Title")) === name);
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.isComposing) apply.click();
+    });
+    apply.addEventListener("click", () => {
+      dispatch({ type: edit, name: input.value.trim() });
+      dialog.close();
+      desktopPicker.focus();
+    });
+    desktopPicker.addEventListener("click", () => {
+      const desktops = orderedDesktops(state);
+      const current = state.virtual?.index ?? 0;
+      const items: MenuEntry[] = [{ kind: "label", label: text("Desktops") }];
+      for (const [index, desk] of desktops.entries()) {
+        items.push({
+          kind: "item", checked: index === current, icon: "desktop",
+          label: `${desk.name || text("Title")} · ${desk.windows.length}`,
+          run: () => {
+            dispatch({ type: "switch-desktop", index });
+            desktopPicker.focus();
+          },
+        });
+      }
+      items.push({ kind: "separator" });
+      if (desktops.length < MAX_DESKTOPS) {
+        items.push({ kind: "item", icon: "plus", label: text("NewDesktop"), run: () => changeName("new-desktop") });
+      }
+      items.push({ kind: "item", label: text("RenameDesktop"), run: () => changeName("rename-desktop") });
+      if (desktops.length > 1) {
+        const destination = desktops[current > 0 ? current - 1 : 1]!;
+        items.push({
+          kind: "item", icon: "close", label: text("RemoveDesktop"),
+          run: async () => {
+            const confirmed = await askDiscard(false, {
+              title: text("RemoveDesktop"),
+              body: fill("RemoveDesktopHint", { name: destination.name || text("Title") }),
+              confirm: text("RemoveDesktop"),
+            });
+            if (confirmed) dispatch({ type: "remove-desktop" });
+            desktopPicker.focus();
+          },
+        });
+      }
+      const box = desktopPicker.getBoundingClientRect();
+      showMenu(items, box.left, box.bottom + 4);
+    });
+  }
+
   function wireWorkspaces(): void {
     const dialog = must<HTMLDialogElement>("[data-workspaces-dialog]");
     const renameDialog = must<HTMLDialogElement>("[data-workspace-rename]");
@@ -3211,6 +3417,30 @@ export function bootDesktop(): void {
     const renameInput = must<HTMLInputElement>("[data-workspace-rename-name]");
     let renameId: string | null = null;
     let deleteId: string | null = null;
+    const importFile = must<HTMLInputElement>("[data-workspace-import]");
+    const status = must<HTMLElement>("[data-workspace-status]");
+    const exportCurrent = must<HTMLButtonElement>("[data-workspace-export]");
+    function exportLayout(workspace: Pick<SavedWorkspace, "name" | "windows">): void {
+      downloadText(serializeWorkspace(workspace), "mydevtools.workspace.json", "application/json");
+    }
+    exportCurrent.addEventListener("click", () => {
+      exportLayout({ name: nameInput.value.trim() || state.virtual?.name || text("Title"), windows: captureWorkspace(state.windows, deskSize()) });
+    });
+    importFile.addEventListener("change", async () => {
+      const file = importFile.files?.[0];
+      if (!file) return;
+      importFile.value = "";
+      const raw = file.size <= WORKSPACE_FILE_LIMIT ? await file.text().catch(() => "") : "";
+      const workspace = parseWorkspace(raw, slugs);
+      if (!workspace || workspaceListFull(prefs.workspaces.length)) {
+        status.textContent = text(workspace ? "WorkspaceLimit" : "ImportInvalid");
+        return;
+      }
+      prefs = { ...prefs, workspaces: [...prefs.workspaces, workspace] };
+      scheduleSave();
+      renderWorkspaceList();
+      status.textContent = fill("ImportedWorkspace", { name: workspace.name });
+    });
 
     nameInput.addEventListener("input", () => updateWorkspaceSave());
     nameInput.addEventListener("keydown", (event) => {
@@ -3253,6 +3483,7 @@ export function bootDesktop(): void {
 
     function openWorkspaces(): void {
       nameInput.value = "";
+      status.textContent = "";
       renderWorkspaceList();
       showDeskDialog(dialog);
       nameInput.focus();
@@ -3296,6 +3527,7 @@ export function bootDesktop(): void {
       nothing.hidden = windows.length > 0;
       limit.hidden = !workspaceListFull(prefs.workspaces.length);
       save.disabled = !isWorkspaceName(nameInput.value.trim()) || windows.length === 0 || workspaceListFull(prefs.workspaces.length);
+      exportCurrent.disabled = windows.length === 0 || (!!nameInput.value.trim() && !isWorkspaceName(nameInput.value.trim()));
     }
 
     function workspaceCard(workspace: SavedWorkspace): HTMLElement {
@@ -3311,6 +3543,7 @@ export function bootDesktop(): void {
       actions.append(
         workspaceButton("AddToOpen", () => void activateSavedWorkspace(workspace, false), true),
         workspaceButton("ReplaceDesk", () => void activateSavedWorkspace(workspace, true), false),
+        workspaceButton("ExportWorkspace", () => exportLayout(workspace), false),
         workspaceButton("RenameWorkspace", () => {
           renameId = workspace.id;
           renameInput.value = workspace.name;
@@ -3512,6 +3745,7 @@ export function bootDesktop(): void {
 
   let openWithGeneration = 0;
   function showOpenWith(files: File[], x: number, y: number): void {
+    shelf.addInputs(files);
     const generation = ++openWithGeneration;
     // Sniff .pem armor before the menu so a certificate and a private key disagree.
     void toolsForFileList(files, slugs).then((matches) => {
@@ -3678,19 +3912,18 @@ export function bootDesktop(): void {
   /** Closed windows take their links with them; a source left without followers stops watching. */
   function pruneLinks(): void {
     if (links.length === 0) return;
-    const live = new Set(state.windows.map((record) => record.id));
-    const gone = links.flatMap((link) => [link.sourceId, link.targetId]).filter((id) => !live.has(id));
+    const gone = links.flatMap((link) => [link.sourceId, link.targetId]).filter((id) => !liveWindow(id));
     if (gone.length === 0) return;
     const before = links;
     links = dropWindows(links, gone);
-    for (const link of before) if (live.has(link.sourceId) && !links.includes(link)) sendLinkWatch(link.sourceId);
+    for (const link of before) if (!links.includes(link) && liveWindow(link.sourceId)) sendLinkWatch(link.sourceId);
   }
 
   function linkSummary(id: string): string {
     const parts: string[] = [];
     const from = incoming(links, id);
     const name = (otherId: string) => {
-      const other = state.windows.find((record) => record.id === otherId);
+      const other = liveWindow(otherId);
       return other ? windowTitle(other, toolInfo(other.slug).label) : "";
     };
     if (from) parts.push(fill("LinkedFrom", { name: name(from.sourceId) }));

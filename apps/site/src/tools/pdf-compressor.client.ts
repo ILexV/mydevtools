@@ -368,12 +368,12 @@ function init() {
 
   bindDropzone(zone, input, addFiles);
   if (levelEl) {
-    levelEl.addEventListener("change", () => {
+    levelEl.addEventListener("change", (event) => {
       const next = parseCompressLevel(levelEl.value);
       levelEl.value = next;
       if (compressing || next === level) return;
       level = next;
-      writeStoredLevel(next);
+      if (event.isTrusted) writeStoredLevel(next);
       // Rows that already have a size are skipped, so drop them before the next run.
       invalidateResults();
     });

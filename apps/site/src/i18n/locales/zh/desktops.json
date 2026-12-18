@@ -1,0 +1,14 @@
+{
+  "Desktops": "虚拟桌面",
+  "NewDesktop": "新建桌面",
+  "RenameDesktop": "重命名桌面",
+  "RemoveDesktop": "删除桌面",
+  "RemoveDesktopHint": "所有打开的窗口都会移至“{name}”，并保留窗口内容。",
+  "MoveDesktop": "将窗口移至“{name}”",
+  "DesktopHint": "请选择未使用的名称。切换桌面时工具会继续运行。刷新页面后只恢复布局，不恢复输入内容。",
+  "ExportWorkspace": "导出布局",
+  "ImportWorkspace": "导入布局",
+  "ExportHint": "JSON 文件包含布局名称以及最多 16 种工具的窗口位置和标签页，不包含输入内容、结果或文件。",
+  "ImportInvalid": "请选择有效的 MyDevTools 布局文件（JSON，最大 64 KB）。",
+  "ImportedWorkspace": "已将“{name}”添加到已保存的布局。"
+}

@@ -220,6 +220,21 @@ body.desk {
   font-size: 0.68rem;
 }
 
+.desk-desktops {
+  max-width: min(14rem, 18vw);
+}
+
+.desk-desktops > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desk-desktops > svg {
+  flex: none;
+}
+
 .desk-top-spacer {
   flex: 1;
 }
@@ -872,6 +887,11 @@ body.desk[data-density="compact"] .desk-taskbar {
 
 .desk-window.is-active .desk-window-title {
   background: color-mix(in srgb, var(--mdt-accent) 7%, var(--mdt-surface-raised));
+}
+
+.desk-window.is-tab-target .desk-window-title {
+  background: color-mix(in srgb, var(--mdt-accent) 22%, var(--mdt-surface-raised));
+  box-shadow: inset 0 0 0 2px var(--mdt-accent);
 }
 
 .desk-window-title:active {
@@ -1615,6 +1635,12 @@ body.desk[data-density="compact"] .desk-taskbar {
   font-size: 0.875rem;
   text-align: start;
   cursor: pointer;
+}
+
+.desk-menu-item > span,
+.desk-workspace-card h3,
+[data-workspace-status] {
+  overflow-wrap: anywhere;
 }
 
 .desk-menu-icon {
@@ -2543,6 +2569,13 @@ dialog.desk-settings {
 }
 
 /* Keep the shell usable in a narrow desktop window without changing its window model. */
+@media (max-width: 960px) {
+  .desk-desktops > span,
+  .desk-desktops > svg:last-child {
+    display: none;
+  }
+}
+
 @media (max-width: 760px) {
   .desk-brand > span:last-child,
   .desk-exit > span,

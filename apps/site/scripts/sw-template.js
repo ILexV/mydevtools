@@ -47,6 +47,8 @@ const OFFLINE_URL = __OFFLINE_URL__;
 const PRECACHE = "mdt-sw-precache-" + CACHE_VERSION;
 const RUNTIME_PAGES = "mdt-sw-pages";
 const RUNTIME_ASSETS = "mdt-sw-assets";
+// Workers may fetch their own WASM; the window's resource timings miss it.
+const offlineUpdates = typeof BroadcastChannel === "function" ? new BroadcastChannel("mdt-offline") : null;
 const PRIVATE_PAGE_PATH = new URL(
   "../admin/analytics",
   new URL(OFFLINE_URL, self.location.origin)
@@ -146,7 +148,7 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     // Network-first with cache + offline fallback. Any thrown error degrades
     // to a plain network fetch so navigation never breaks.
-    event.respondWith(handleNavigation(request).catch(() => fetch(request)));
+    event.respondWith(handleNavigation(request, event).catch(() => fetch(request)));
   } else {
     // Stale-while-revalidate for same-origin static assets.
     event.respondWith(handleAsset(request, event).catch(() => fetch(request)));
@@ -154,18 +156,20 @@ self.addEventListener("fetch", (event) => {
 });
 
 /** Network-first for HTML navigations, with offline-shell fallback. */
-async function handleNavigation(request) {
+async function handleNavigation(request, event) {
   const pagesCache = await caches.open(RUNTIME_PAGES);
 
   try {
     const networkResponse = await fetch(request);
     if (networkResponse && networkResponse.ok) {
-      pagesCache.put(request, networkResponse.clone());
+      // All public pages are static. The desktop's ?embed=1 and one-shot
+      // handoff parameters do not need separate (or sensitive) cache keys.
+      event.waitUntil(pagesCache.put(cleanUrl(request), networkResponse.clone()).catch(() => {}));
     }
     return networkResponse;
   } catch (err) {
     // Offline or network error → fall through the cache chain.
-    let cached = await pagesCache.match(request);
+    let cached = await pagesCache.match(cleanUrl(request));
     if (!cached) {
       const precache = await caches.open(PRECACHE);
       cached = (await precache.match(request)) || (await precache.match(cleanUrl(request)));
@@ -186,8 +190,11 @@ async function handleNavigation(request) {
 async function handleAsset(request, event) {
   const assetsCache = await caches.open(RUNTIME_ASSETS);
   const precache = await caches.open(PRECACHE);
+  // Module/font requests may carry Origin even when the offline save did not.
+  // Only these public build artifacts have a single representation per URL.
+  const options = /\/(?:_astro|lib)\//.test(new URL(request.url).pathname) ? { ignoreVary: true } : undefined;
   const cached =
-    (await assetsCache.match(request)) || (await precache.match(request));
+    (await assetsCache.match(request, options)) || (await precache.match(request, options));
 
   const fetchAndCache = async () => {
     try {
@@ -195,6 +202,7 @@ async function handleAsset(request, event) {
       // Only cache successful, same/cross-origin (basic/cors) responses.
       if (response && response.ok && (response.type === "basic" || response.type === "cors")) {
         await assetsCache.put(request, response.clone());
+        if (!cached && offlineUpdates) offlineUpdates.postMessage(new URL(request.url).pathname);
       }
       return response;
     } catch (_) {

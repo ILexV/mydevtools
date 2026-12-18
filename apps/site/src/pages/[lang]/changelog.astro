@@ -1,0 +1,41 @@
+---
+import GuideLayout from "@/layouts/GuideLayout.astro";
+import { t } from "@/i18n/messages";
+import { localizedPath } from "@/lib/url";
+import { LOCALES, type LocaleCode } from "@/registry/locales";
+
+export function getStaticPaths() {
+  return LOCALES.map(({ code }) => ({ params: { lang: code } }));
+}
+const lang = Astro.params.lang as LocaleCode;
+const label = (key: string) => t(lang, "guides", key);
+const dates = new Intl.DateTimeFormat(lang, { dateStyle: "long", timeZone: "UTC" });
+const changes = [
+  { date: "2026-12-18", path: "guides", title: label("Guides"), note: label("NewGuides") },
+  { date: "2026-11-28", path: "hash-calculator", title: t(lang, "tools/hash-calculator", "Title"), note: label("NewProgress") },
+  { date: "2026-10-23", path: "desktop", title: t(lang, "desktop", "Title"), note: label("NewDesktop") },
+  { date: "2026-10-22", path: "csv-explorer", title: t(lang, "tools/csv-explorer", "Title"), note: label("NewCsv") },
+  { date: "2026-10-09", path: "json-explorer", title: t(lang, "tools/json-explorer", "Title"), note: label("NewJson") },
+];
+---
+
+<GuideLayout lang={lang} path="changelog" title={label("Changelog")} description={label("ChangesIntro")}>
+  {changes.map(({ date, path, title, note }) => (
+    <article>
+      <time datetime={date}>{dates.format(new Date(date))}</time>
+      <div>
+        <h2><a href={localizedPath(lang, path)}>{title}</a></h2>
+        <p>{note}</p>
+      </div>
+    </article>
+  ))}
+</GuideLayout>
+
+<style>
+  article { display: grid; gap: .5rem; border-top: 1px solid var(--mdt-border); padding-top: 1.25rem; }
+  time { padding-top: .25rem; font-size: .875rem; color: var(--mdt-text-muted); }
+  h2 { font-size: 1.15rem; margin-bottom: .35rem; }
+  a { text-decoration: underline; text-underline-offset: .2em; text-decoration-color: var(--mdt-accent); }
+  a:hover { color: var(--mdt-accent); }
+  @media (min-width: 44rem) { article { grid-template-columns: 13rem minmax(0, 1fr); } }
+</style>

@@ -1,0 +1,14 @@
+{
+  "Desktops": "가상 데스크톱",
+  "NewDesktop": "새 데스크톱",
+  "RenameDesktop": "데스크톱 이름 변경",
+  "RemoveDesktop": "데스크톱 삭제",
+  "RemoveDesktopHint": "열려 있는 모든 창을 내용과 함께 “{name}”(으)로 옮깁니다.",
+  "MoveDesktop": "창을 “{name}”(으)로 이동",
+  "DesktopHint": "중복되지 않는 이름을 입력하세요. 데스크톱을 전환해도 도구가 계속 실행됩니다. 새로고침하면 레이아웃만 복원되고 입력 내용은 복원되지 않습니다.",
+  "ExportWorkspace": "레이아웃 내보내기",
+  "ImportWorkspace": "레이아웃 가져오기",
+  "ExportHint": "JSON에는 레이아웃 이름과 최대 16가지 도구의 창 위치 및 탭이 포함됩니다. 입력 내용, 결과, 파일은 포함되지 않습니다.",
+  "ImportInvalid": "올바른 MyDevTools 레이아웃을 선택하세요(JSON, 최대 64KB).",
+  "ImportedWorkspace": "저장된 레이아웃에 “{name}”을 추가했습니다."
+}

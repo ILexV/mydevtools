@@ -1,0 +1,98 @@
+---
+import Icon from "@/components/Icon.astro";
+import { t } from "@/i18n/messages";
+import type { LocaleCode } from "@/registry/locales";
+
+interface Props { lang: LocaleCode }
+const { lang } = Astro.props;
+const label = (key: string) => t(lang, "shelf", key);
+const close = t(lang, "desktop", "Close");
+---
+
+<button type="button" class="desk-tray-btn" data-desk-shelf aria-label={label("Title")} title={label("Title")} aria-controls="desk-shelf" aria-expanded="false">
+  <Icon name="folder" size={18} />
+  <span class="desk-count" data-shelf-count hidden></span>
+</button>
+<aside id="desk-shelf" class="desk-shelf" aria-labelledby="desk-shelf-title" data-shelf-panel hidden>
+  <div class="shelf-head">
+    <h2 id="desk-shelf-title">{label("Title")}</h2>
+    <button type="button" class="desk-win-btn" data-shelf-close aria-label={close} title={close}><Icon name="close" size={16} /></button>
+  </div>
+  <section>
+    <h3>{label("Tasks")} <span data-shelf-running></span></h3>
+    <p class="desk-muted" data-shelf-idle>{label("Idle")}</p>
+    <ul data-shelf-tasks></ul>
+  </section>
+  <section>
+    <div class="shelf-head">
+      <h3>{label("Files")} <span data-shelf-total></span></h3>
+      <button type="button" class="ds-btn ds-btn-small" data-shelf-add><Icon name="plus" size={14} />{label("Add")}</button>
+      <input type="file" multiple hidden data-shelf-picker />
+      <button type="button" class="ds-btn ds-btn-small ds-btn-ghost" data-shelf-clear disabled>{label("Clear")}</button>
+    </div>
+    <p class="desk-muted">{label("Hint")}</p>
+    <p role="status" data-shelf-error hidden>{t(lang, "desktop", "FileNotAccepted")}</p>
+    <ul data-shelf-files></ul>
+  </section>
+  <template data-shelf-file>
+    <li draggable="true" class="shelf-file" title={label("Drag")}>
+      <button type="button" class="shelf-name" data-file-open title={label("Open")}>
+        <bdi></bdi>
+        <small><span data-file-input>{label("Input")}</span><span data-file-result>{label("Result")}</span> · <span data-file-size></span></small>
+      </button>
+      <button type="button" class="desk-win-btn" data-file-download aria-label={label("Download")} title={label("Download")}><Icon name="download" size={16} /></button>
+      <button type="button" class="desk-win-btn" data-file-remove aria-label={label("Remove")} title={label("Remove")}><Icon name="close" size={16} /></button>
+    </li>
+  </template>
+  <template data-shelf-task>
+    <li class="shelf-task">
+      <button type="button" class="shelf-name" data-task-activate>
+        <bdi></bdi>
+        <small data-task-label></small>
+      </button>
+      <span data-task-percent></span>
+      <button type="button" class="ds-btn ds-btn-small" data-task-cancel>{t(lang, "desktop", "Cancel")}</button>
+      <progress max="100"></progress>
+    </li>
+  </template>
+</aside>
+
+<style>
+  [data-desk-shelf][aria-expanded="true"], [data-desk-shelf].is-running { color: var(--mdt-accent); background: var(--desk-press); }
+  .desk-shelf {
+    position: absolute;
+    inset-inline-end: 0;
+    inset-block-end: calc(100% + .5rem);
+    width: min(25rem, calc(100vw - 1.5rem));
+    max-height: calc(100dvh - 8rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: .9rem;
+    border: 1px solid var(--desk-glass-line);
+    border-radius: 1rem;
+    background: var(--desk-glass-strong);
+    color: var(--mdt-text);
+    box-shadow: var(--desk-shadow-pop);
+    font-size: .85rem;
+  }
+  .desk-shelf.is-dragging { opacity: 0; pointer-events: none; }
+  .shelf-head, li { display: flex; align-items: center; gap: .4rem; }
+  h2, h3 { margin: 0; margin-inline-end: auto; font-size: 1rem; overflow-wrap: anywhere; }
+  h3 { font-size: .9rem; }
+  h3 span { color: var(--mdt-text-muted); font-variant-numeric: tabular-nums; }
+  section { margin-block-start: .65rem; padding-block-start: .7rem; border-top: 1px solid var(--mdt-border-soft); }
+  p { margin: .4rem 0 0; font-size: .8rem; line-height: 1.45; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { margin-block-start: .45rem; padding: .35rem .45rem; border-radius: .55rem; background: var(--desk-hover); }
+  .shelf-file { cursor: grab; }
+  .shelf-file:active { cursor: grabbing; }
+  .shelf-task { flex-wrap: wrap; }
+  .shelf-name { flex: 1; min-width: 0; padding: .2rem; background: none; border: 0; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+  .shelf-name:hover { color: var(--mdt-accent); }
+  bdi, small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  bdi { font-weight: 600; }
+  small { color: var(--mdt-text-muted); font-size: .75rem; }
+  [data-file-result] { color: var(--mdt-accent); }
+  progress { flex-basis: 100%; height: .35rem; accent-color: var(--mdt-accent); }
+  [data-task-percent] { font-variant-numeric: tabular-nums; }
+</style>

@@ -59,6 +59,18 @@ export function randomUuidBytes(version: UuidVersion, now: number = Date.now()):
 /** Canonical (any case) hyphenated UUID with RFC 9562 variant and version 1–8. */
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+/** Accept the generator's four notations, plus the RFC nil and max UUIDs. */
+export function canonicalUuid(input: string): string | null {
+  let value = input.trim().toLowerCase();
+  if (value.startsWith("urn:uuid:")) value = value.slice(9);
+  else if (value.startsWith("{") && value.endsWith("}")) value = value.slice(1, -1);
+  else if (/^[0-9a-f]{32}$/.test(value)) {
+    value = `${value.slice(0, 8)}-${value.slice(8, 12)}-${value.slice(12, 16)}-${value.slice(16, 20)}-${value.slice(20)}`;
+  }
+  return UUID_RE.test(value) || value === "00000000-0000-0000-0000-000000000000"
+    || value === "ffffffff-ffff-ffff-ffff-ffffffffffff" ? value : null;
+}
+
 /** Unix-ms timestamp embedded in a v7 UUID (any supported format), or null. */
 export function v7Timestamp(uuid: string): number | null {
   const hex = uuid.replace(/^urn:uuid:|[{}-]/gi, "");

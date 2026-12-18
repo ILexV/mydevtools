@@ -1,13 +1,13 @@
 /**
  * Color Converter client. Picker ↔ manual input (hex/rgb/hsl/cmyk, auto-detected
- * by `parseColor`) → formats list + tint/shade swatches (click copies HEX) +
+ * by `parseInputColor`) → formats list + tint/shade swatches (click copies HEX) +
  * preview; separate WCAG contrast checker whose fg/bg change only through their
  * pickers, Swap or the explicit "use converted colour" buttons (converting never
  * overwrites the pair). Alpha input is blended only onto the opaque background.
  * All math in `color.ts`; DOM built with ds-* classes.
  */
+import { parseInputColor } from "@/tools/css-color";
 import {
-  parseColor,
   parseHex,
   toHex,
   toRgbString,
@@ -234,7 +234,7 @@ function init(): void {
   /** Live typing: update on valid input, flag invalid without an alert. */
   function onType(): void {
     if (!input) return;
-    const parsed = parseColor(input.value);
+    const parsed = parseInputColor(input.value);
     if (parsed) apply(parsed.rgb, parsed.alpha);
     else {
       setInvalid(input.value.trim().length > 0);
@@ -245,7 +245,7 @@ function init(): void {
   /** Explicit convert (button / Enter): invalid or empty → visible error. */
   function convert(): void {
     if (!input) return;
-    const parsed = parseColor(input.value);
+    const parsed = parseInputColor(input.value);
     if (!parsed) {
       setInvalid(true);
       setResultVisible(false);
@@ -375,7 +375,7 @@ function init(): void {
   // The markup pre-fills DEFAULT_HEX; an input the browser restored as empty starts with empty states.
   if (input && !input.value.trim()) setResultVisible(false);
   else {
-    const initial = parseColor(input?.value || DEFAULT_HEX) ?? parseColor(DEFAULT_HEX)!;
+    const initial = parseInputColor(input?.value || DEFAULT_HEX) ?? parseInputColor(DEFAULT_HEX)!;
     apply(initial.rgb, initial.alpha);
   }
   renderContrast();

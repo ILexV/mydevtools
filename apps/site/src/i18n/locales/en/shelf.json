@@ -1,0 +1,15 @@
+{
+  "Title": "Files and tasks",
+  "Tasks": "Background tasks",
+  "Idle": "No active tasks",
+  "Files": "Files",
+  "Add": "Add files",
+  "Clear": "Clear",
+  "Hint": "Files and results stay in this tab until you remove them or reload. Drag a file into a window or select its name to choose a tool.",
+  "Drag": "Drag into a tool window",
+  "Open": "Open with…",
+  "Input": "Input",
+  "Result": "Result",
+  "Download": "Download",
+  "Remove": "Remove from panel"
+}

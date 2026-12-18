@@ -23,6 +23,7 @@ const s = {
   kindUlid: t(lang, ns, "KindUlid"),
   kindNanoid: t(lang, ns, "KindNanoid"),
   versionLabel: t(lang, ns, "VersionLabel"),
+  invalidUuid: t(lang, "palette", "InvalidUuid"),
   v4: t(lang, ns, "Version4"),
   v7: t(lang, ns, "Version7"),
   formatLabel: t(lang, ns, "FormatLabel"),
@@ -93,6 +94,11 @@ const stringsJson = JSON.stringify(s);
       <button type="button" class="ds-btn ds-btn-primary" data-uuid-generate>{s.generate}</button>
     </div>
     <StatusMessage kind="error" data-uuid-error />
+    <details class="ds-field-group">
+      <summary class="ds-label">{t(lang, "palette", "uuid-generator")}</summary>
+      <input class="ds-field mono" id="uuid-inspect" data-uuid-inspect aria-label={s.kindUuid} autocomplete="off" spellcheck="false" />
+      <output class="ds-hint" for="uuid-inspect" data-uuid-info></output>
+    </details>
   </ToolPanel>
 
   <OutputPanel panel label={s.outputLabel} emptyHint={s.outputPlaceholder} data-uuid-output>

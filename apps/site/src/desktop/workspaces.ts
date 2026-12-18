@@ -60,6 +60,7 @@ export interface WorkspaceWindow {
   mode: "normal" | "maximized";
   /** Stable only inside this saved layout; matching values restore grouped tabs. */
   groupId?: string;
+  tabActive?: boolean;
 }
 
 export interface SavedWorkspace {
@@ -140,7 +141,12 @@ export function captureWorkspace(windows: readonly DeskWindow[], desk: DeskSize)
         groupIds.set(window.groupId, groupId);
       }
     }
-    result.push({ slug: window.slug, bounds, mode: maximized ? "maximized" : "normal", ...(groupId ? { groupId } : {}) });
+    result.push({
+      slug: window.slug,
+      bounds,
+      mode: maximized ? "maximized" : "normal",
+      ...(groupId ? { groupId, tabActive: window.tabActive } : {}),
+    });
   }
   return result;
 }

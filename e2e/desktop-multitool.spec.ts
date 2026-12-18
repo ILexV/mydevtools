@@ -100,6 +100,31 @@ test("a file dropped on the wallpaper opens in the chosen tool", async ({ page }
   expect(errors).toEqual([]);
 });
 
+test("the file panel reuses decoded binary bytes after the source is cleared, without a download", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("download", (download) => errors.push(`Unexpected download: ${download.suggestedFilename()}`));
+  await openDesk(page, errors);
+  await launch(page, "Base64", "base64-encoder");
+  const source = page.frameLocator('iframe[data-tool-slug="base64-encoder"]');
+  await source.locator("[data-b64-file]").setInputFiles({
+    name: "sample.b64", mimeType: "text/plain", buffer: Buffer.from("AP8B"),
+  });
+  await source.locator("[data-b64-decode]").click();
+  await expect(source.locator("[data-b64-download]")).toBeEnabled();
+  await source.locator("[data-b64-clear]").click();
+
+  await page.locator("[data-desk-shelf]").click();
+  const files = page.locator("[data-shelf-files]");
+  await expect(files).toContainText("sample.b64");
+  await files.locator("[data-file-open]", { hasText: "sample.bin" }).click();
+  await page.locator(".desk-menu-item", { hasText: "Hex Encoder" }).click();
+  const target = page.frameLocator('iframe[data-tool-slug="hex-encoder"]');
+  await expect(target.locator("[data-hex-filename]")).toContainText("sample.bin");
+  await target.locator("[data-hex-encode]").click();
+  await expect(target.locator("[data-hex-output]")).toHaveValue(/^00ff01$/i);
+  expect(errors).toEqual([]);
+});
+
 test("copies made in windows land in the desk clipboard and paste into another window", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const errors: string[] = [];

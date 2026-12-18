@@ -1,0 +1,6 @@
+{
+  "Title": "Browser extension",
+  "Summary": "Right-click to open a tool. The toolbar button opens the desktop. No page content is sent.",
+  "Chrome": "Unzip and load the folder in developer mode at chrome://extensions.",
+  "Firefox": "Temporary install: open about:debugging#/runtime/this-firefox and load the ZIP until restart."
+}

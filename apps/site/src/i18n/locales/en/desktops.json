@@ -1,0 +1,14 @@
+{
+  "Desktops": "Virtual desktops",
+  "NewDesktop": "New desktop",
+  "RenameDesktop": "Rename desktop",
+  "RemoveDesktop": "Remove desktop",
+  "RemoveDesktopHint": "All open windows will move to “{name}” without losing their contents.",
+  "MoveDesktop": "Move window to “{name}”",
+  "DesktopHint": "Choose a unique name. Switching keeps tools running. Reloading restores the layout, not your input.",
+  "ExportWorkspace": "Export layout",
+  "ImportWorkspace": "Import layout",
+  "ExportHint": "The JSON file contains the layout name, positions and tabs for up to 16 distinct tools. No input, results or files are included.",
+  "ImportInvalid": "Choose a valid MyDevTools layout (JSON, up to 64 KB).",
+  "ImportedWorkspace": "“{name}” added to saved layouts."
+}

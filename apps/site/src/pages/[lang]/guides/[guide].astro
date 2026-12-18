@@ -1,0 +1,49 @@
+---
+import GuideLayout from "@/layouts/GuideLayout.astro";
+import JsonToCsv from "@/components/guides/JsonToCsv.astro";
+import CsvPreview from "@/components/guides/CsvPreview.astro";
+import { t } from "@/i18n/messages";
+import { GUIDES } from "@/lib/guides";
+import { parseHowToSteps } from "@/lib/markdown";
+import { localizedPath } from "@/lib/url";
+import { LOCALES, type LocaleCode } from "@/registry/locales";
+
+export function getStaticPaths() {
+  return LOCALES.flatMap(({ code }) => GUIDES.map((guide) => ({
+    params: { lang: code, guide: guide.slug }, props: { guide },
+  })));
+}
+interface Props { guide: (typeof GUIDES)[number] }
+const lang = Astro.params.lang as LocaleCode;
+const { slug, key, tool } = Astro.props.guide;
+const label = (suffix: string) => t(lang, "guides", `${key}${suffix}`);
+const steps = label("Steps");
+const Example = { Json: JsonToCsv, Csv: CsvPreview }[key];
+---
+
+<GuideLayout lang={lang} path={`guides/${slug}`} title={label("Title")} description={label("Intro")} howToSteps={steps}>
+  <ol class="ds-stack">
+    {parseHowToSteps(steps).map(({ name, text }) => (
+      <li><h2>{name}</h2><p>{text}</p></li>
+    ))}
+  </ol>
+  <section class="ds-card ds-stack" aria-labelledby="example-heading">
+    <h2 id="example-heading">{t(lang, "guides", "Try")}</h2>
+    <p>{label("Hint")}</p>
+    <noscript>{t(lang, "common", "Common_NoJsBody")}</noscript>
+    <Example lang={lang} />
+  </section>
+  <p>{label("Note")}</p>
+  <div class="ds-actions">
+    <a class="ds-btn ds-btn-primary" href={localizedPath(lang, tool)}>{t(lang, `tools/${tool}`, "Title")}</a>
+    <a class="ds-btn" href={`${localizedPath(lang, "desktop")}?open=${encodeURIComponent(tool)}`}>{t(lang, "desktop", "OpenToolOnDesktop")}</a>
+  </div>
+</GuideLayout>
+
+<style>
+  ol { padding-left: 1.5rem; }
+  li::marker { font-weight: 700; color: var(--mdt-accent); }
+  h2 { font-size: 1.1rem; }
+  p { color: var(--mdt-text-muted); }
+  .ds-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+</style>

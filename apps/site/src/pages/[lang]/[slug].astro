@@ -15,6 +15,9 @@ import ToolCard from "@/components/ToolCard.astro";
 import ToolSeoContent from "@/components/ToolSeoContent.astro";
 import Icon from "@/components/Icon.astro";
 import ToolTransfer from "@/components/tool/ToolTransfer.astro";
+import ToolPrivacy from "@/components/tool/ToolPrivacy.astro";
+import ToolWorkspace from "@/components/tool/ToolWorkspace.astro";
+import { shareOptions } from "@/scripts/share-options";
 import { LOCALES, type LocaleCode } from "@/registry/locales";
 import { TOOLS, resolveTool, toolNamespace } from "@/registry/tools";
 import { assertRegistryValid } from "@/registry/validate";
@@ -127,13 +130,16 @@ const deskFileLabel = t(lang, "desktop", "OpenFileOnDesktop");
 const deskFileTooLarge = t(lang, "desktop", "OpenFileTooLarge");
 const deskHref = `${localizedPath(lang, "desktop")}?open=${encodeURIComponent(slug)}`;
 const favLabel = t(lang, "common", "Badge_Favorite");
-const shareLabel = t(lang, "common", "Common_Share");
+const options = shareOptions[slug];
+const shareLabel = options ? t(lang, "share", "ShareSettings") : t(lang, "common", "Common_Share");
 const copiedLabel = t(lang, "common", "Common_LinkCopied");
 // Mixed categories → generic "Related tools"; all siblings → the category name.
 const relatedMixed = related.some((rel) => rel.category !== tool.category);
 const relatedLabel = relatedMixed ? t(lang, "common", "Common_RelatedTools") : catLabel;
 const homeLabel = t(lang, "common", "Nav_Home");
-const privacyLabel = slug === "http-client" || slug === "path-trace" || slug === "dns-lookup" || slug === "tcp-connect" || slug === "tls-inspect" || slug === "whois-lookup" || slug === "asn-lookup" || slug === "port-scanner" || slug === "network-scanner" ? t(lang, namespace, "PrivacyShort") : t(lang, "common", "NoDataSent");
+const privacyLabel = slug === "markdown-preview" ? t(lang, "privacy", "RemoteImages")
+  : ["http-client", "path-trace", "dns-lookup", "tcp-connect", "tls-inspect", "whois-lookup", "asn-lookup", "port-scanner", "network-scanner"].includes(slug)
+    ? t(lang, namespace, "PrivacyShort") : t(lang, "common", "NoDataSent");
 const limitIds = browserLimits(tool);
 const limitSummary = limitIds.map((id) => t(lang, "common", browserLimitMessageKey(id, "short"))).join(" · ");
 
@@ -239,7 +245,7 @@ const catalogJson = JSON.stringify(Object.fromEntries(
         <span class="mono" data-len={monoLen} aria-hidden="true" style={`view-transition-name: tool-icon-${slug}`}>{tool.monogram}</span>
         <h1 style={`view-transition-name: tool-title-${slug}`}>{title}</h1>
         <p class="tool-desc">{description}</p>
-        <p class="privacy-note"><Icon name="lock" size={13} /><span>{privacyLabel}</span></p>
+        <ToolPrivacy lang={lang} tool={tool} />
         <div class="tool-actions">
           <a class="ds-btn ds-btn-small desk-open" href={deskHref}>
             <Icon name="desktop" size={14} />
@@ -271,6 +277,7 @@ const catalogJson = JSON.stringify(Object.fromEntries(
             type="button"
             class="ds-icon-btn share-btn"
             data-share
+            data-share-options={options}
             data-copied-label={copiedLabel}
             aria-label={shareLabel}
             title={shareLabel}
@@ -300,6 +307,7 @@ const catalogJson = JSON.stringify(Object.fromEntries(
         </details>
       )}
       <p class="ds-hint desk-open" data-desk-open-file-note hidden></p>
+      <ToolWorkspace lang={lang} />
       {ActiveTool && <ActiveTool lang={lang} />}
       <ToolTransfer lang={lang} slug={slug} />
     </div>
@@ -329,7 +337,7 @@ const catalogJson = JSON.stringify(Object.fromEntries(
   .tool {
     max-width: var(--mdt-content-max);
     margin: 0 auto;
-    padding: clamp(1.5rem, 4vw, 2.25rem) 1.25rem 3rem;
+    padding: 0.75rem 1.25rem 3rem;
     /* Tool page accent = category accent (spec §2): brand stays in site chrome. */
     --mdt-accent: var(--mdt-cat);
   }
@@ -350,7 +358,7 @@ const catalogJson = JSON.stringify(Object.fromEntries(
     font-family: var(--mdt-font-mono);
     font-size: var(--mdt-fs-micro);
     color: var(--mdt-text-faint);
-    margin-bottom: 1.1rem;
+    margin-bottom: 0.35rem;
     flex-wrap: wrap;
   }
   .crumbs a { color: var(--mdt-text-faint); text-decoration: none; }
@@ -363,7 +371,7 @@ const catalogJson = JSON.stringify(Object.fromEntries(
   .tool-head {
     position: relative;
     isolation: isolate;
-    padding-bottom: 1.35rem;
+    padding-bottom: 0.6rem;
     --head-glow: 11%;
   }
   :global(:root[data-theme="dark"]) .tool-head { --head-glow: 17%; }
@@ -402,37 +410,36 @@ const catalogJson = JSON.stringify(Object.fromEntries(
   /* Desktop: tile | title + description + privacy | actions. */
   .tool-title-row {
     display: grid;
-    grid-template-columns: 46px minmax(0, 1fr) auto;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
     grid-template-areas:
       "tile title actions"
-      ".    desc  actions"
-      ".    priv  actions";
-    column-gap: 0.95rem;
+      ".    desc  priv";
+    column-gap: 0.7rem;
+    row-gap: 0.25rem;
     align-items: start;
   }
-  /* Per-tool monogram tile — ToolCard's `.mono` scaled ×1.4375 (32 → 46px). */
   .mono {
     grid-area: tile;
-    width: 46px;
-    height: 46px;
-    margin-top: 0.1rem;
+    width: 34px;
+    height: 34px;
+    align-self: center;
     display: grid;
     place-items: center;
-    border-radius: 13px;
+    border-radius: 9px;
     background: color-mix(in srgb, var(--mdt-cat) 13%, transparent);
     border: 1px solid color-mix(in srgb, var(--mdt-cat) 28%, transparent);
     color: var(--mdt-cat);
     font-family: var(--mdt-font-mono);
     font-weight: 700;
-    font-size: 23px;
+    font-size: 17px;
     line-height: 1;
     letter-spacing: -0.04em;
     white-space: nowrap;
     overflow: hidden;
   }
-  .mono[data-len="2"] { font-size: 20px; }
-  .mono[data-len="3"] { font-size: 17px; letter-spacing: -0.06em; }
-  .mono[data-len="4"] { font-size: 14px; letter-spacing: -0.07em; }
+  .mono[data-len="2"] { font-size: 15px; }
+  .mono[data-len="3"] { font-size: 12px; letter-spacing: -0.06em; }
+  .mono[data-len="4"] { font-size: 11px; letter-spacing: -0.07em; }
   h1 {
     grid-area: title;
     min-width: 0;
@@ -442,7 +449,7 @@ const catalogJson = JSON.stringify(Object.fromEntries(
     justify-self: start;
     font-family: var(--mdt-font-display);
     font-weight: 700;
-    font-size: clamp(1.45rem, 3vw, 1.9rem);
+    font-size: clamp(1.2rem, 2vw, 1.5rem);
     letter-spacing: -0.03em;
     line-height: 1.15;
     overflow-wrap: anywhere;
@@ -452,34 +459,28 @@ const catalogJson = JSON.stringify(Object.fromEntries(
     min-width: 0;
     color: var(--mdt-text-muted);
     font-size: var(--mdt-fs-small);
-    max-width: 65ch;
-    margin-top: 0.35rem;
+    line-height: 1.4;
   }
-  /* Quiet privacy note (was a mono pill): lock + localized text, wraps freely. */
-  .privacy-note {
+  .tool-title-row > :global(.privacy-note) {
     grid-area: priv;
+    justify-self: end;
     min-width: 0;
-    display: flex;
-    align-items: flex-start;
-    gap: 0.4rem;
-    margin-top: 0.6rem;
-    font-size: var(--mdt-fs-label, 0.8125rem);
-    line-height: 1.35;
-    color: var(--mdt-text-faint);
-  }
-  .privacy-note :global(svg) {
-    flex-shrink: 0;
-    margin-top: 0.1em;
-    color: var(--mdt-success);
+    max-width: 28rem;
+    margin-top: 0;
+    overflow-wrap: anywhere;
   }
   .tool-actions {
     grid-area: actions;
+    justify-self: end;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: end;
+    max-width: 30rem;
     gap: 0.5rem;
   }
   /* Phone and tablet widths have no desk layout, so the launch link stays off. */
-  .desk-open { white-space: nowrap; }
+  .desk-open { overflow-wrap: anywhere; }
   @media (max-width: 1024px) {
     .desk-open { display: none; }
   }
@@ -490,13 +491,13 @@ const catalogJson = JSON.stringify(Object.fromEntries(
   .share-btn.copied { border-color: var(--mdt-success); color: var(--mdt-success); }
   .share-btn:hover svg { transform: none; }
 
-  .tool-body { margin-top: 1.5rem; }
+  .tool-body { margin-top: 0.45rem; }
   /* One collapsed line in the tool body, so a desktop window still shows it
      after the page header is hidden. The summary names the limits; the list
      is the explanation. */
   .browser-limits {
     flex: 0 0 auto;
-    margin: 0 0 0.85rem;
+    margin: 0 0 0.35rem;
     max-width: 72ch;
     min-width: 0;
     color: var(--mdt-text-faint);
@@ -546,12 +547,17 @@ const catalogJson = JSON.stringify(Object.fromEntries(
   .related-item { display: grid; min-width: 0; }
   .related-item > :global(*) { min-width: 0; }
 
+  @media (max-width: 900px) {
+    .tool-title-row {
+      grid-template-areas: "tile title actions" ". desc desc" ". priv priv";
+    }
+    .tool-title-row > :global(.privacy-note) { justify-self: start; }
+  }
   @media (max-width: 640px) {
-    .tool { padding: 1.25rem 1rem 2.5rem; }
-    .crumbs { margin-bottom: 0.85rem; }
+    .tool { padding: 0.55rem 1rem 2.5rem; }
     /* Mobile: small tile inline with H1, full-width description, then one
        compact row with the privacy note and 44px favorite/share targets. */
-    .tool-head { padding-bottom: 1rem; }
+    .tool-head { padding-bottom: 0.35rem; }
     .tool-title-row {
       grid-template-columns: 32px minmax(0, 1fr) auto;
       grid-template-areas:
@@ -565,12 +571,8 @@ const catalogJson = JSON.stringify(Object.fromEntries(
     .mono[data-len="2"] { font-size: 14px; }
     .mono[data-len="3"] { font-size: 12px; }
     .mono[data-len="4"] { font-size: 10px; }
-    /* At 22px the desktop -0.03em tracking shrinks Manrope's word space to
-       ~3px ("decassedetexte" in fr/de/es): relax tracking, widen spaces. */
-    h1 { font-size: 1.4rem; letter-spacing: -0.02em; word-spacing: 0.06em; }
-    .tool-desc { margin-top: 0.6rem; }
-    .privacy-note { align-self: center; margin-top: 0.75rem; }
-    .tool-actions { margin-top: 0.75rem; }
+    h1 { letter-spacing: -0.02em; word-spacing: 0.06em; }
+    .tool-title-row > :global(.privacy-note) { align-self: center; }
     .tool-actions .ds-icon-btn { width: 44px; height: 44px; border-radius: 11px; }
     /* Related tools: horizontal scroll-snap rail, bleeding to the screen edge
        inside .tool's 1rem gutter (negative margin = gutter, so no page overflow). */

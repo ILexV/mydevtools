@@ -1,0 +1,144 @@
+---
+import Icon from "@/components/Icon.astro";
+import CopyButton from "@/components/tool/CopyButton.astro";
+import Field from "@/components/tool/Field.astro";
+import FileButton from "@/components/tool/FileButton.astro";
+import FileDrop from "@/components/tool/FileDrop.astro";
+import Progress from "@/components/tool/Progress.astro";
+import StatusMessage from "@/components/tool/StatusMessage.astro";
+import ToolPanel from "@/components/tool/ToolPanel.astro";
+import { getNamespace, t } from "@/i18n/messages";
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import { LOCALES, type LocaleCode } from "@/registry/locales";
+
+export function getStaticPaths() {
+  return LOCALES.map((locale) => ({ params: { lang: locale.code } }));
+}
+
+const { lang } = Astro.params as { lang: LocaleCode };
+const label = (key: string) => t(lang, "recipes", key);
+const batch = (key: string) => t(lang, "tools/image-batch", key);
+const common = (key: string) => t(lang, "common", `Common_${key}`);
+const strings = {
+  ...getNamespace(lang, "recipes"),
+  Download: common("Download"), Copied: common("Copied"),
+  QueueMeta: batch("QueueMeta"), Quality: batch("Quality"),
+};
+---
+
+<BaseLayout locale={lang} path="recipes" title={label("Title")} description={label("Description")}>
+  <main class="recipe-page ds-stack" data-recipes>
+    <header>
+      <h1>{label("Title")}</h1>
+      <p>{label("Description")}</p>
+    </header>
+    <noscript>{common("NoJsBody")}</noscript>
+    <div class="recipe-bar">
+      <Field for="recipe-preset" label={label("Library")}>
+        <select id="recipe-preset" class="ds-field-select">
+          <option value="text">{label("TextPreset")}</option>
+          <option value="images">{label("PhotoPreset")}</option>
+          <option id="recipe-draft" value="draft" disabled hidden>{label("Draft")}</option>
+          <optgroup id="recipe-saved" label={label("SavedRecipes")} hidden></optgroup>
+        </select>
+      </Field>
+      <Field for="recipe-name" label={label("Name")}>
+        <input id="recipe-name" class="ds-field" maxlength="80" autocomplete="off" />
+      </Field>
+      <div class="ds-action-row">
+        <button class="ds-btn" type="button" id="recipe-save">{label("Save")}</button>
+        <button class="ds-btn" type="button" id="recipe-delete" hidden>{label("Delete")}</button>
+        <FileButton label={label("Import")} accept=".json,application/json" inputProps={{ id: "recipe-import" }} />
+        <button class="ds-btn" type="button" id="recipe-export">{label("Export")}</button>
+      </div>
+    </div>
+    <p class="ds-hint">{label("Privacy")}</p>
+    <StatusMessage kind="info" id="recipe-note" />
+    <StatusMessage id="recipe-error" />
+    <div class="recipe-grid">
+      <ToolPanel title={label("Input")} class="recipe-source">
+        <Fragment slot="actions">
+          <button type="button" class="ds-btn ds-btn-small ds-btn-ghost" id="recipe-example">{common("LoadExample")}</button>
+          <button type="button" class="ds-btn ds-btn-small ds-btn-ghost" id="recipe-clear">{batch("Clear")}</button>
+        </Fragment>
+        <textarea id="recipe-input" rows="5" class="ds-field-textarea mono" aria-label={label("Input")} placeholder={common("EmptyHint")} spellcheck="false" autocomplete="off"></textarea>
+        <div id="recipe-photos" class="ds-stack" hidden>
+          <FileDrop id="recipe-drop" multiple title={batch("DropZoneTitle")} buttonLabel={batch("ChooseFiles")} changeLabel={batch("AddFiles")}
+            sub={label("PhotoLimit")} accept="image/jpeg,image/png,image/webp" inputProps={{ id: "recipe-files" }} />
+          <p class="ds-hint" id="recipe-queue" aria-live="polite"></p>
+        </div>
+      </ToolPanel>
+      <ToolPanel title={label("Steps")} class="recipe-chain">
+        <button slot="actions" type="button" id="recipe-run" class="ds-btn ds-btn-primary"><Icon name="zap" size={16} />{label("Run")}</button>
+        <Progress id="recipe-progress" title={batch("ProgressTitle")} cancelLabel={batch("Cancel")} cancelProps={{ id: "recipe-cancel" }}
+          barProps={{ id: "recipe-bar" }} fillProps={{ id: "recipe-fill" }} labelProps={{ id: "recipe-progress-label" }} />
+        <p class="ds-hint">{label("Reorder")}</p>
+        <ol id="recipe-steps"></ol>
+        <div class="recipe-add">
+          <select id="recipe-operation" class="ds-field-select" aria-label={label("Add")}></select>
+          <button type="button" id="recipe-add" class="ds-btn"><Icon name="plus" size={16} />{label("Add")}</button>
+        </div>
+        <template id="recipe-step">
+          <li draggable="true" class="recipe-step">
+            <div class="recipe-row">
+              <span class="recipe-grip" aria-hidden="true"><Icon name="menu" size={15} /></span>
+              <span class="recipe-title"></span>
+              <button type="button" class="ds-icon-btn" data-up title={label("Up")} aria-label={label("Up")}><Icon name="chevron" size={16} /></button>
+              <button type="button" class="ds-icon-btn" data-down title={label("Down")} aria-label={label("Down")}><Icon name="chevron" size={16} /></button>
+              <button type="button" class="ds-icon-btn" data-remove title={batch("Remove")} aria-label={batch("Remove")}><Icon name="close" size={16} /></button>
+            </div>
+            <label class="ds-field-group" hidden>
+              <span class="ds-label"></span>
+              <input class="ds-field" autocomplete="off" spellcheck="false" />
+            </label>
+          </li>
+        </template>
+      </ToolPanel>
+      <ToolPanel title={label("Preview")} class="recipe-preview">
+        <CopyButton slot="actions" id="recipe-copy" ghost label={common("Copy")} copiedLabel={strings.Copied} failedLabel={common("CopyFailed")} hidden />
+        <p id="recipe-empty" class="ds-empty">{label("Empty")}</p>
+        <select id="recipe-stage" class="ds-field-select" aria-label={label("Preview")} hidden></select>
+        <textarea id="recipe-output" class="ds-field-textarea mono" aria-label={common("Output")} rows="9" readonly hidden></textarea>
+        <img id="recipe-image" alt="" hidden />
+        <p class="ds-hint" id="recipe-details" hidden></p>
+        <a class="ds-btn" id="recipe-download" hidden><Icon name="download" size={16} />{strings.Download}</a>
+        <ul id="recipe-entries" class="ds-file-list" hidden></ul>
+      </ToolPanel>
+    </div>
+    <script is:inline type="application/json" id="recipe-strings" set:html={JSON.stringify(strings)} />
+  </main>
+</BaseLayout>
+<script>import "@/tools/recipes.client.ts";</script>
+
+<style>
+  .recipe-page {
+    width: min(var(--mdt-content-max), calc(100% - 2rem));
+    margin: 0 auto;
+    padding: 1.75rem 0 4rem;
+    overflow-wrap: anywhere;
+  }
+  h1 { font-size: clamp(1.6rem, 4vw, 2.3rem); letter-spacing: -0.035em; }
+  header p { color: var(--mdt-text-muted); margin-top: 0.25rem; }
+  .recipe-bar { display: flex; align-items: end; flex-wrap: wrap; gap: 0.75rem; }
+  .recipe-bar > :global(.ds-field-group) { flex: 1 1 15rem; min-width: 0; }
+  .recipe-grid { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
+  @media (min-width: 900px) {
+    .recipe-grid { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); grid-template-rows: auto 1fr; }
+    .recipe-grid > :global(.recipe-chain) { grid-column: 1; grid-row: 1 / 3; }
+  }
+  #recipe-steps { display: grid; gap: 0.5rem; padding: 0; list-style: none; }
+  .recipe-step { min-width: 0; border: 1px solid var(--mdt-border); border-radius: var(--mdt-radius); padding: 0.45rem 0.65rem; cursor: grab; }
+  .recipe-step.is-target { border-color: var(--mdt-accent); }
+  .recipe-row, .recipe-add { display: flex; align-items: center; gap: 0.35rem; }
+  .recipe-add { flex-wrap: wrap; }
+  .recipe-add select { flex: 1 1 9rem; min-width: 0; }
+  .recipe-title { flex: 1; font-size: 0.9rem; font-weight: 600; }
+  .recipe-grip { display: inline-flex; color: var(--mdt-text-muted); }
+  .recipe-step label { margin-block: 0.25rem; cursor: auto; }
+  [data-up] :global(svg) { transform: rotate(-90deg); }
+  [data-down] :global(svg) { transform: rotate(90deg); }
+  #recipe-image { max-width: 100%; max-height: 17rem; object-fit: contain; }
+  #recipe-download { align-self: start; }
+  #recipe-entries { overflow: auto; max-height: 18rem; }
+  select { min-width: 0; max-width: 100%; }
+</style>

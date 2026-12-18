@@ -1,0 +1,6 @@
+{
+  "Title": "Extensão do navegador",
+  "Summary": "Clique com o botão direito para escolher a ferramenta. O botão da barra abre a área de trabalho. O conteúdo da página não é enviado.",
+  "Chrome": "Extraia o ZIP e carregue a pasta no modo de desenvolvedor em chrome://extensions.",
+  "Firefox": "Carregue o ZIP temporariamente em about:debugging#/runtime/this-firefox até reiniciar."
+}

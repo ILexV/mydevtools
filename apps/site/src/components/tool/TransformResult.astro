@@ -1,0 +1,17 @@
+---
+import OutputPanel from "@/components/tool/OutputPanel.astro";
+import { t } from "@/i18n/messages";
+import type { LocaleCode } from "@/registry/locales";
+
+interface Props { lang: LocaleCode; plain?: boolean }
+const { lang, plain } = Astro.props;
+const label = t(lang, "workspace", "Result");
+---
+
+<OutputPanel panel label={label} emptyHint={t(lang, "workspace", "Empty")} data-transform-panel hidden>
+  {plain ? (
+    <textarea class="ds-field-textarea mono ds-when-filled" data-transform-result aria-label={label} rows="12" readonly></textarea>
+  ) : (
+    <div class="ds-when-filled" data-transform-result role="group" aria-label={label}></div>
+  )}
+</OutputPanel>

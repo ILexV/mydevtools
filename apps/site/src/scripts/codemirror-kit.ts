@@ -296,10 +296,13 @@ const diagnosticField = StateField.define<DiagnosticState | null>({
   ],
 });
 
-/** Keep scrolled-to ranges (Go to error, cursor) clear of the sticky site header. */
-const stickyHeaderMargin = EditorView.scrollMargins.of(() => {
+/** Keep scrolled-to ranges (Go to error, cursor) clear of sticky controls. */
+const stickyHeaderMargin = EditorView.scrollMargins.of((view) => {
+  const bar = document.querySelector<HTMLElement>(".ds-workspace");
   const header = document.querySelector<HTMLElement>("header.site-header");
-  const bottom = header?.getBoundingClientRect().bottom ?? 0;
+  const actions = view.dom.closest(".ds-card")?.querySelector<HTMLElement>(".ds-panel-head.ds-main-actions");
+  const top = document.documentElement.classList.contains("is-tool-fullscreen") ? 0 : header?.offsetHeight ?? 0;
+  const bottom = top + (bar?.offsetHeight ?? 0) + (actions?.offsetHeight ?? 0);
   return bottom > 0 ? { top: bottom + 8 } : null;
 });
 

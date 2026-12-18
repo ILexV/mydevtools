@@ -1,0 +1,13 @@
+{
+  "Single": "One editor",
+  "Input": "Input",
+  "Result": "Result",
+  "Split": "Split view",
+  "Resize": "Resize panels",
+  "Focus": "Focus mode",
+  "Fullscreen": "Full screen",
+  "Shortcuts": "Keyboard shortcuts",
+  "Run": "Run the main action",
+  "Empty": "Run a transformation to see the result here.",
+  "CloseFullscreen": "Exit full screen"
+}

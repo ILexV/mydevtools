@@ -1,0 +1,6 @@
+{
+  "Title": "브라우저 확장 프로그램",
+  "Summary": "우클릭으로 도구를 선택하고 도구 모음 버튼으로 데스크톱을 엽니다. 페이지 내용은 전송하지 않습니다.",
+  "Chrome": "ZIP을 풀고 chrome://extensions 개발자 모드에서 폴더를 로드하세요.",
+  "Firefox": "about:debugging#/runtime/this-firefox 에서 다시 시작할 때까지 ZIP을 임시로 로드하세요."
+}

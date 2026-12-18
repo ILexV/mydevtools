@@ -14,6 +14,46 @@ export const TRANSFER_MEDIA_TYPES: ReadonlySet<string> = new Set([
   "application/cron",
 ]);
 
+/** Local to a same-origin tool document. Never sent over postMessage or persisted. */
+export interface FrameFileOffer {
+  host: HTMLDetailsElement;
+  name: string;
+  type: string;
+  getBlob: () => Blob;
+  getHandle?: () => FileSystemFileHandle | null;
+  /** A derived export (e.g. a ZIP) that is expensive to construct. */
+  buildOnDemand?: boolean;
+}
+
+// Most tools put cancel inside Progress. Some expose it before the first
+// progress event, or run a request without a measurable total.
+export const ACTIVITY_CONTROLS = [
+  ".ds-progress-block", "[data-hash-cancel]", "[data-json-explorer-cancel]",
+  "[data-http-runner-stop]", "[data-http-cancel]", "[data-trace-stop]",
+  "[data-nscan-stop]", "[data-pscan-stop]",
+].join(", ");
+
+export function frameActivity(controls: Iterable<HTMLElement>): {
+  block: HTMLElement | null;
+  bar: HTMLElement | null;
+  cancel: HTMLButtonElement | null;
+} | null {
+  let block: HTMLElement | null = null;
+  let cancel: HTMLButtonElement | null = null;
+  for (const control of controls) {
+    if (control.hidden) continue;
+    if (control.matches("button")) cancel ??= control as HTMLButtonElement;
+    else if (!block) block = control;
+  }
+  const bar = block?.querySelector<HTMLElement>("[role=progressbar]");
+  const localCancel = block?.querySelector<HTMLButtonElement>(".ds-progress-head button:not([hidden])");
+  cancel = localCancel ?? cancel;
+  // A hidden bar with a visible cancel button means the worker is loading;
+  // a hidden bar on its own is a completed job's final status.
+  if ((!bar || bar.hidden) && !cancel) return null;
+  return { block, bar: bar && !bar.hidden ? bar : null, cancel };
+}
+
 export type FrameMessage =
   | { type: "mdt:frame-interactive" }
   | { type: "mdt:transfer-ready" }

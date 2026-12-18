@@ -1,6 +1,6 @@
 ---
 /**
- * XML Beautifier (structured data, pure JS). Single CodeMirror 6 editor
+ * XML Beautifier (structured data, pure JS). CodeMirror 6 editor with optional result pane
  * (`@codemirror/lang-xml`; shared theme in `styles/codemirror.css`), format (2/4/tab indent), compact mode (minify),
  * open/save .xml files, drag & drop onto the editor, copy, clear. Formatting
  * is DOMParser + the pure serializer in `xml-format.ts`. Input is NEVER
@@ -14,6 +14,7 @@ import EmptyState from "@/components/tool/EmptyState.astro";
 import Field from "@/components/tool/Field.astro";
 import StatusMessage from "@/components/tool/StatusMessage.astro";
 import ToolPanel from "@/components/tool/ToolPanel.astro";
+import TransformResult from "@/components/tool/TransformResult.astro";
 import "@/styles/codemirror.css";
 
 interface Props {
@@ -52,13 +53,16 @@ const stringsJson = JSON.stringify({
 <div class="ds-workbench ds-workbench-single" data-xml-tool>
   <ToolPanel title={s.inputLabel}>
     <Fragment slot="actions">
+      <button type="button" class="ds-btn ds-btn-small ds-btn-primary" data-xml-format>{s.formatButton}</button>
       <label class="ds-btn ds-btn-small ds-btn-ghost ds-file-btn">
         <input type="file" accept=".xml,application/xml,text/xml" data-xml-file />
         {s.openButton}
       </label>
-      <button type="button" class="ds-btn ds-btn-small ds-btn-ghost" data-xml-save disabled>{s.saveButton}</button>
-      <CopyButton ghost label={s.copyButton} copiedLabel={s.copied} failedLabel={s.copyFailed} data-xml-copy disabled />
       <button type="button" class="ds-btn ds-btn-small ds-btn-ghost" data-xml-clear>{s.clearButton}</button>
+      <span class="ds-panel-actions" data-result-actions>
+        <button type="button" class="ds-btn ds-btn-small ds-btn-ghost" data-xml-save disabled>{s.saveButton}</button>
+        <CopyButton ghost label={s.copyButton} copiedLabel={s.copied} failedLabel={s.copyFailed} data-xml-copy disabled />
+      </span>
     </Fragment>
 
     <div class="ds-editor is-empty" data-xml-editor-host>
@@ -85,13 +89,10 @@ const stringsJson = JSON.stringify({
       </div>
     </div>
 
-    <div class="ds-action-row">
-      <button type="button" class="ds-btn ds-btn-primary" data-xml-format>{s.formatButton}</button>
-    </div>
-
     <!-- Parse-error panel (codemirror-kit setDiagnostic): no live role — errors are announced once on Format. -->
     <StatusMessage kind="error" role="none" class="mdt-diag" id="xml-editor-error" data-xml-error />
   </ToolPanel>
+  <TransformResult lang={lang} />
 </div>
 
 <script is:inline type="application/json" data-xml-strings set:html={stringsJson} />

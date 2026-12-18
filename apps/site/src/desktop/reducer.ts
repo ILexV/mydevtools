@@ -7,7 +7,8 @@
 
 import { clampBounds, dockBounds, splitPair } from "./bounds.ts";
 import type { Bounds, DeskSize, DeskState, DeskWindow, Dock, SplitRatio } from "./types.ts";
-import { emptyDesk } from "./types.ts";
+import { emptyDesk, MAX_DESKTOPS, type VirtualDesktop, type WindowSet } from "./types.ts";
+import { isWorkspaceName } from "./workspaces.ts";
 
 export type OpenTool = {
   type: "open-tool";
@@ -26,6 +27,10 @@ export type OpenFolder = {
 };
 
 export type DeskAction =
+  | { type: "new-desktop" | "rename-desktop"; name: string }
+  | { type: "switch-desktop"; index: number }
+  | { type: "remove-desktop" }
+  | { type: "move-to-desktop"; index: number; id: string }
   | OpenTool
   | OpenFolder
   | { type: "activate"; id: string }
@@ -48,7 +53,7 @@ export type DeskAction =
       type: "apply-workspace";
       /** When true, other frames close. When false, an open tool keeps its iframe and only moves. */
       replace: boolean;
-      windows: { id: string; slug: string; instance: number; bounds: Bounds; mode: "normal" | "maximized"; groupId?: string }[];
+      windows: { id: string; slug: string; instance: number; bounds: Bounds; mode: "normal" | "maximized"; groupId?: string; tabActive?: boolean }[];
     };
 
 function normalize(windows: readonly DeskWindow[]): DeskWindow[] {
@@ -166,11 +171,95 @@ function activateRecord(windows: DeskWindow[], id: string): DeskWindow[] {
   });
 }
 
+export function orderedDesktops(state: DeskState): VirtualDesktop[] {
+  const others = state.virtual?.others.slice() ?? [];
+  const { windows, activeId, concealed } = state;
+  others.splice(state.virtual?.index ?? 0, 0, { name: state.virtual?.name ?? "", windows, activeId, concealed });
+  return others;
+}
+
+/** Consumes the temporary ordered list, parking every desktop except the selected one. */
+function selectDesktop(desktops: VirtualDesktop[], index: number): DeskState {
+  const { name, windows, activeId, concealed } = desktops.splice(index, 1)[0]!;
+  return { windows, activeId, concealed, virtual: { name, index, others: desktops } };
+}
+
+/** Move windows without changing their iframe ids. Copies may have the same instance on different desktops. */
+function mergeDesktop(target: VirtualDesktop, incoming: DeskWindow[], activeId: string | null): VirtualDesktop {
+  const top = highest(target.windows);
+  const instances = new Map<string, number>();
+  for (const window of target.windows) {
+    instances.set(window.slug, Math.max(instances.get(window.slug) ?? 0, window.instance));
+  }
+  const moved = incoming.map((window) => {
+    const instance = Math.max(window.instance, (instances.get(window.slug) ?? 0) + 1);
+    instances.set(window.slug, instance);
+    return { ...window, instance, z: top + window.z };
+  });
+  return { name: target.name, ...withWindows([...target.windows, ...moved], activeId ?? target.activeId, false) };
+}
+
 export function desktopReducer(state: DeskState, action: DeskAction): DeskState {
+  const index = state.virtual?.index ?? 0;
   switch (action.type) {
-    case "hydrate": {
-      return withWindows(cleanSingleTabGroups(action.state.windows), action.state.activeId, false);
+    case "new-desktop":
+    case "rename-desktop": {
+      const desktops = orderedDesktops(state);
+      if (!isWorkspaceName(action.name) || desktops.some((desk) => desk.name === action.name)) return state;
+      if (action.type === "rename-desktop") {
+        desktops[index]!.name = action.name;
+        return selectDesktop(desktops, index);
+      }
+      if (desktops.length >= MAX_DESKTOPS) return state;
+      desktops.push({ ...emptyDesk, name: action.name });
+      return selectDesktop(desktops, desktops.length - 1);
     }
+    case "switch-desktop":
+    case "move-to-desktop": {
+      const desktops = orderedDesktops(state);
+      const target = desktops[action.index];
+      if (!target || index === action.index) return state;
+      if (action.type === "move-to-desktop") {
+        const ids = groupIds(state.windows, action.id);
+        if (!ids.size) return state;
+        const moving = state.windows.filter((window) => ids.has(window.id));
+        desktops[index] = { name: desktops[index]!.name, ...reduceWindows(state, { type: "close-many", ids: [...ids] }) };
+        desktops[action.index] = mergeDesktop(target, moving, action.id);
+      }
+      return selectDesktop(desktops, action.index);
+    }
+    case "remove-desktop": {
+      if (!state.virtual?.others.length) return state;
+      const desktops = state.virtual.others.slice();
+      const next = Math.max(0, index - 1);
+      desktops[next] = mergeDesktop(desktops[next]!, state.windows, state.activeId);
+      return selectDesktop(desktops, next);
+    }
+    case "activate": {
+      if (!state.virtual || state.windows.some((window) => window.id === action.id)) break;
+      const desktops = orderedDesktops(state);
+      const owner = desktops.findIndex((desk) => desk.windows.some((window) => window.id === action.id));
+      if (owner < 0) return state;
+      state = selectDesktop(desktops, owner);
+      break;
+    }
+    case "hydrate": {
+      const virtual = action.state.virtual;
+      const active = withWindows(cleanSingleTabGroups(action.state.windows), action.state.activeId, false);
+      if (!virtual) return active;
+      const others = virtual.others.map((desk) => ({
+        name: desk.name,
+        ...withWindows(cleanSingleTabGroups(desk.windows), desk.activeId, false),
+      }));
+      return { ...active, virtual: { ...virtual, others } };
+    }
+  }
+  const next = reduceWindows(state, action);
+  return next === state || !state.virtual ? next : { ...next, virtual: state.virtual };
+}
+
+function reduceWindows(state: DeskState, action: DeskAction): WindowSet {
+  switch (action.type) {
     case "conceal":
       return state.concealed ? state : { ...state, concealed: true };
     case "reveal":
@@ -215,7 +304,15 @@ export function desktopReducer(state: DeskState, action: DeskAction): DeskState 
       if (!source || !target || groupKey(source) === groupKey(target)) return state;
       const sourceIds = groupIds(state.windows, source.id);
       const targetIds = groupIds(state.windows, target.id);
-      const groupId = target.groupId ?? `group-${target.id}`;
+      let groupId = target.groupId ?? `group-${target.id}`;
+      if (!target.groupId) {
+        // A detached tab can leave its old group behind, even on another desktop.
+        const used = new Set<string>();
+        for (const desk of orderedDesktops(state)) {
+          for (const member of desk.windows) if (member.groupId) used.add(member.groupId);
+        }
+        for (let suffix = 2; used.has(groupId); suffix++) groupId = `group-${target.id}-${suffix}`;
+      }
       const top = highest(state.windows) + 1;
       const windows = state.windows.map((window) => {
         if (!sourceIds.has(window.id) && !targetIds.has(window.id)) return window;
@@ -225,8 +322,8 @@ export function desktopReducer(state: DeskState, action: DeskAction): DeskState 
           tabActive: window.id === source.id,
           bounds: target.bounds,
           previousBounds: target.previousBounds,
-          mode: target.mode,
-          modeBeforeMinimize: target.modeBeforeMinimize,
+          mode: target.mode === "minimized" ? (target.modeBeforeMinimize ?? "normal") : target.mode,
+          modeBeforeMinimize: undefined,
           dock: target.dock,
           z: top,
         };
@@ -366,7 +463,7 @@ export function desktopReducer(state: DeskState, action: DeskAction): DeskState 
       const windows = cleanSingleTabGroups(state.windows.filter((window) => !drop.has(window.id)));
       const activeId = windows.some((window) => window.id === state.activeId)
         ? state.activeId
-        : (windows.filter((window) => window.mode !== "minimized").sort((a, b) => b.z - a.z)[0]?.id ?? null);
+        : (windows.filter((window) => window.mode !== "minimized" && (!window.groupId || window.tabActive)).sort((a, b) => b.z - a.z)[0]?.id ?? null);
       return withWindows(windows, activeId, state.concealed);
     }
     case "apply-workspace": {
@@ -381,6 +478,7 @@ export function desktopReducer(state: DeskState, action: DeskAction): DeskState 
           slug: incoming.slug,
           instance: existing?.instance ?? incoming.instance,
           groupId: incoming.groupId,
+          tabActive: incoming.tabActive,
           bounds: incoming.bounds,
           previousBounds: incoming.mode === "maximized" ? incoming.bounds : undefined,
           mode: incoming.mode,
@@ -392,7 +490,10 @@ export function desktopReducer(state: DeskState, action: DeskAction): DeskState 
         else windows.push(next);
         activeId = next.id;
       }
-      return withWindows(cleanSingleTabGroups(windows), activeId, false);
+      const cleaned = cleanSingleTabGroups(windows);
+      const group = cleaned.find((window) => window.id === activeId)?.groupId;
+      if (group) activeId = cleaned.find((window) => window.groupId === group && window.tabActive)!.id;
+      return withWindows(cleaned, activeId, false);
     }
     case "clamp": {
       const windows = state.windows.map((window) => {

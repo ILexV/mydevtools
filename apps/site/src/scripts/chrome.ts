@@ -8,6 +8,8 @@
  * `favorites.ts` (loaded where tool cards / tool pages render).
  */
 
+import { restoreToolOptions, toolShareUrl } from "./share-link";
+
 // ── Theme ───────────────────────────────────────────────────────────────────
 function initTheme() {
   const root = document.documentElement;
@@ -101,7 +103,6 @@ function initLangSwitcher() {
 
 // ── Share / copy-link (tool pages) ──────────────────────────────────────────
 // navigator.share where available (mobile), clipboard copy otherwise.
-// URL is location.href — always includes locale and Pages base.
 const CHECK_SVG =
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 
@@ -122,10 +123,16 @@ function flashCopied(btn: HTMLButtonElement): void {
 }
 
 function initShare() {
-  document.addEventListener("click", async (e) => {
-    const btn = (e.target as HTMLElement)?.closest?.("[data-share]") as HTMLButtonElement | null;
-    if (!btn) return;
-    const url = window.location.href;
+  const btn = document.querySelector<HTMLButtonElement>("[data-share]");
+  if (!btn) return;
+  const options = btn.dataset.shareOptions;
+  if (options && location.hash) {
+    // Apply after tool modules have restored local preferences and bound handlers.
+    if (document.readyState === "complete") restoreToolOptions(options);
+    else window.addEventListener("DOMContentLoaded", () => restoreToolOptions(options), { once: true });
+  }
+  btn.addEventListener("click", async () => {
+    const url = toolShareUrl(options);
     // navigator.share only on coarse-pointer (mobile) devices — its system
     // sheet is the right UX there; on desktop copy-link is the expectation.
     const preferShare =

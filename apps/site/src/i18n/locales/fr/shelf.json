@@ -1,0 +1,15 @@
+{
+  "Title": "Fichiers et tâches",
+  "Tasks": "Tâches en arrière-plan",
+  "Idle": "Aucune tâche en cours",
+  "Files": "Fichiers",
+  "Add": "Ajouter",
+  "Clear": "Vider",
+  "Hint": "Les fichiers et résultats restent dans cet onglet tant que vous ne les retirez pas et ne rechargez pas la page. Faites glisser un fichier dans une fenêtre ou cliquez sur son nom pour choisir un outil.",
+  "Drag": "Glisser dans la fenêtre d’un outil",
+  "Open": "Ouvrir avec…",
+  "Input": "Entrée",
+  "Result": "Résultat",
+  "Download": "Télécharger",
+  "Remove": "Retirer du panneau"
+}

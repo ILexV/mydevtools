@@ -1,4 +1,7 @@
+import { ACTIVITY_CONTROLS, frameActivity, type TransferDelivery } from "@/desktop/frame-bridge";
 import { linkPayloadTooLarge, SOURCES, STRUCTURED_TARGETS, TARGETS, type SourceSpec, type TargetSpec, type TransferMediaType } from "@/scripts/transfer-specs";
+import { deliverFiles } from "@/desktop/file-delivery";
+import { openTransferWindow, PALETTE_INPUT } from "./transfer-window.ts";
 
 interface TransferTarget {
   slug: string;
@@ -24,15 +27,21 @@ interface TransferRequest {
   payload: string;
 }
 
-interface TransferDelivery {
-  type: "mdt:transfer-deliver";
-  requestId: string;
-  targetSlug: string;
-  mediaType: TransferMediaType;
-  payload: string;
-  /** Live window link: replace the input quietly, without focus or an announcement. */
-  live?: boolean;
-}
+/** Paste actions are opt-in and do not expand the set of permitted live links. */
+const PALETTE_TARGETS: Record<string, TargetSpec> = {
+  "json-beautifier": TARGETS["json-beautifier"],
+  "json-to-typescript": TARGETS["json-to-typescript"],
+  "jsonpath-query": { root: "[data-jsonpath-tool]", input: "[data-jsonpath-document]", write: "value" },
+  "data-format-converter": { root: "[data-converter-tool]", input: "[data-converter-file]", write: "value", action: "[data-converter-open]" },
+  "jwt-decoder": TARGETS["jwt-decoder"],
+  "base64-encoder": { ...TARGETS["base64-encoder"], action: "[data-b64-decode]" },
+  "url-encoder": TARGETS["url-encoder"],
+  "qr-code-generator": { root: "[data-qrg-tool]", input: "[data-qrg-content]", write: "value" },
+  "date-converter": { root: "[data-date-tool]", input: "[data-date-input]", write: "value", action: "[data-date-convert]" },
+  "xml-beautifier": TARGETS["xml-beautifier"],
+  "color-converter": { root: "[data-color-tool]", input: "[data-color-hex]", write: "value" },
+  "uuid-generator": { root: "[data-uuid-tool]", input: "[data-uuid-inspect]", write: "value" },
+};
 
 const LINK_DEBOUNCE_MS = 250;
 /** Tools set result fields through `.value`, which no DOM event reports: a followed result is also re-read this often. */
@@ -70,7 +79,7 @@ function init(strings: TransferStrings): void {
   const source = SOURCES[strings.slug];
   const target = TARGETS[strings.slug];
   const transferToken = new URLSearchParams(window.location.search).get("transfer");
-  const pendingWindows = new Map<string, { window: Window; request: TransferRequest }>();
+  const receiver = target ?? PALETTE_TARGETS[strings.slug];
   const live = document.createElement("p");
   live.className = "visually-hidden";
   live.setAttribute("role", "status");
@@ -90,37 +99,26 @@ function init(strings: TransferStrings): void {
 
   const onMessage = (event: MessageEvent<unknown>) => {
     if (event.origin !== exactOrigin || !isObject(event.data)) return;
-    if (event.data.type === "mdt:transfer-ready") {
-      const requestId = stringField(event.data, "requestId");
-      const pending = requestId ? pendingWindows.get(requestId) : undefined;
-      if (!pending || event.source !== pending.window || stringField(event.data, "slug") !== pending.request.targetSlug) return;
-      pending.window.postMessage({
-        type: "mdt:transfer-deliver",
-        requestId: pending.request.requestId,
-        targetSlug: pending.request.targetSlug,
-        mediaType: pending.request.mediaType,
-        payload: pending.request.payload,
-      } satisfies TransferDelivery, exactOrigin);
-      pendingWindows.delete(pending.request.requestId);
-      return;
-    }
     if (event.data.type === "mdt:link-watch") {
       if (shell && event.source === shell) linkWatch?.(event.data.watching === true);
       return;
     }
     if (event.data.type !== "mdt:transfer-deliver") return;
     const delivery = parseDelivery(event.data, strings.slug);
-    if (!delivery || !target) return;
+    if (!delivery) return;
     const trustedDesktop = Boolean(shell) && event.source === shell;
     const trustedPopup = Boolean(transferToken && event.source === window.opener && delivery.requestId === transferToken);
     if (!trustedDesktop && !trustedPopup) return;
     const live = trustedDesktop && delivery.live === true;
-    if (applyTransfer(target, delivery.payload, live) && !live) announce(strings.received);
+    const applied = delivery.mediaType === PALETTE_INPUT
+      ? applyPaletteInput(strings.slug, delivery.payload)
+      : applyTransfer(target, delivery.payload, live);
+    if (applied && !live) announce(strings.received);
   };
   window.addEventListener("message", onMessage);
 
-  if (target) {
-    whenTargetReady(target, () => {
+  if (receiver) {
+    whenTargetReady(receiver, () => {
       const postReady = () => {
         const ready = { type: "mdt:transfer-ready", slug: strings.slug, requestId: transferToken ?? undefined };
         if (shell) shell.postMessage(ready, exactOrigin);
@@ -145,7 +143,11 @@ function init(strings: TransferStrings): void {
     const panel = document.querySelector<HTMLElement>(spec.panel);
     const valueNode = document.querySelector<HTMLElement>(spec.value);
     if (!panel || !valueNode) return;
-    let actions = spec.actions ? document.querySelector<HTMLElement>(spec.actions) : panel.querySelector<HTMLElement>(".ds-panel-actions, .ds-actions");
+    const workbench = panel.closest<HTMLElement>(".ds-workbench");
+    const result = workbench?.querySelector<HTMLElement>("[data-transform-result]");
+    const activeValue = () => result && workbench?.dataset.editorView === "split" ? result : valueNode;
+    let actions = workbench?.querySelector<HTMLElement>("[data-result-actions]")
+      ?? (spec.actions ? document.querySelector<HTMLElement>(spec.actions) : panel.querySelector<HTMLElement>(".ds-panel-actions, .ds-actions"));
     if (!actions) {
       const head = panel.querySelector<HTMLElement>(".ds-panel-head, .ds-output-head");
       if (!head) return;
@@ -174,7 +176,7 @@ function init(strings: TransferStrings): void {
       button.className = "mdt-transfer-option";
       button.textContent = option.title;
       button.addEventListener("click", () => {
-        const payload = readSource(spec, valueNode);
+        const payload = readSource(spec, activeValue());
         if (!payload) return;
         details.open = false;
         send(option, spec.mediaType, payload);
@@ -195,7 +197,7 @@ function init(strings: TransferStrings): void {
       grip.title = strings.dragResult;
       grip.setAttribute("aria-label", strings.dragResult);
       grip.addEventListener("dragstart", (event) => {
-        const payload = readSource(spec, valueNode);
+        const payload = readSource(spec, activeValue());
         if (!payload || !event.dataTransfer) {
           event.preventDefault();
           return;
@@ -215,7 +217,8 @@ function init(strings: TransferStrings): void {
         timer = 0;
         if (!watching) return;
         // An empty result (cleared or not computed yet) never wipes the follower's input.
-        const payload = hasSourceValue(spec, valueNode) ? readSource(spec, valueNode) : "";
+        const node = activeValue();
+        const payload = hasSourceValue(spec, node) ? readSource(spec, node) : "";
         if (!payload || payload === lastSent || linkPayloadTooLarge(payload.length)) return;
         lastSent = payload;
         shell.postMessage({ type: "mdt:link-update", slug: strings.slug, mediaType: spec.mediaType, payload }, exactOrigin);
@@ -234,8 +237,12 @@ function init(strings: TransferStrings): void {
         if (next) schedulePush();
       };
       const linkObserver = new MutationObserver(schedulePush);
-      linkObserver.observe(valueNode, { attributes: true, childList: true, characterData: true, subtree: true });
-      valueNode.addEventListener("input", schedulePush);
+      const changes = { attributes: true, childList: true, characterData: true, subtree: true };
+      linkObserver.observe(valueNode, changes);
+      if (result) {
+        linkObserver.observe(result, changes);
+        workbench?.addEventListener("mdt:editor-view", schedulePush);
+      }
       panel.addEventListener("input", schedulePush);
       shell.postMessage({ type: "mdt:link-source-ready", slug: strings.slug }, exactOrigin);
     }
@@ -243,7 +250,7 @@ function init(strings: TransferStrings): void {
     let syncScheduled = false;
     const sync = () => {
       syncScheduled = false;
-      const disabled = !hasSourceValue(spec, valueNode);
+      const disabled = !hasSourceValue(spec, activeValue());
       if (summary.getAttribute("aria-disabled") !== String(disabled)) {
         summary.setAttribute("aria-disabled", String(disabled));
       }
@@ -263,11 +270,20 @@ function init(strings: TransferStrings): void {
       sync();
       if (summary.getAttribute("aria-disabled") === "true") event.preventDefault();
     });
-    panel.addEventListener("input", scheduleSync);
-    panel.addEventListener("click", scheduleSync);
+    // Other panels' actions can set a textarea's .value without an input event.
+    // Async tools also change the availability of their copy/download actions.
+    const tool = panel.closest(".tool-body") ?? panel;
+    tool.addEventListener("input", scheduleSync);
+    tool.addEventListener("click", scheduleSync);
     const observer = new MutationObserver(scheduleSync);
     observer.observe(panel, { attributes: true, attributeFilter: ["class", "hidden"] });
-    observer.observe(valueNode, { attributes: true, childList: true, characterData: true, subtree: true });
+    observer.observe(actions, { attributes: true, subtree: true, attributeFilter: ["disabled"] });
+    const changes = { attributes: true, childList: true, characterData: true, subtree: true };
+    observer.observe(valueNode, changes);
+    if (result) {
+      observer.observe(result, changes);
+      workbench?.addEventListener("mdt:editor-view", scheduleSync);
+    }
     sync();
   }
 
@@ -284,14 +300,9 @@ function init(strings: TransferStrings): void {
       shell.postMessage(request, exactOrigin);
       return;
     }
-    const url = new URL(option.href, window.location.href);
-    url.searchParams.set("transfer", request.requestId);
-    const opened = window.open(url.href, "_blank");
-    if (!opened) {
-      announce(strings.popupBlocked);
-      return;
-    }
-    pendingWindows.set(request.requestId, { window: opened, request });
+    if (!openTransferWindow(option.href, {
+      type: "mdt:transfer-deliver", requestId: request.requestId, targetSlug: option.slug, mediaType, payload,
+    })) announce(strings.popupBlocked);
   }
 }
 
@@ -320,6 +331,28 @@ function readSource(spec: SourceSpec, node: HTMLElement): string {
   const detail: EditorReadDetail = { includeValue: true };
   node.dispatchEvent(new CustomEvent<EditorReadDetail>("mdt:transfer-read", { detail }));
   return detail.value ?? "";
+}
+
+function applyPaletteInput(slug: string, payload: string): boolean {
+  const spec = PALETTE_TARGETS[slug];
+  if (slug === "data-format-converter") {
+    document.dispatchEvent(new Event("mdt:transferred-input"));
+    const file = new File([payload], "input.json", { type: "application/json" });
+    if (!deliverFiles(document, [file])) return false;
+    document.querySelector<HTMLButtonElement>(spec.action!)!.click();
+    return true;
+  }
+  if (slug === "base64-encoder") {
+    document.querySelector<HTMLSelectElement>("[data-b64-alphabet]")!.value = /[-_]/.test(payload) ? "urlsafe" : "standard";
+    document.querySelector<HTMLSelectElement>("[data-b64-padding]")!.value = "optional";
+  }
+  const applied = applyTransfer(spec, payload);
+  if (applied && slug === "jsonpath-query") {
+    const expression = document.querySelector<HTMLInputElement>("[data-jsonpath-expression]")!;
+    expression.value = "$";
+    expression.focus();
+  }
+  return applied;
 }
 
 function applyTransfer(spec: TargetSpec, payload: string, live = false): boolean {
@@ -371,11 +404,13 @@ function whenTargetReady(spec: TargetSpec, apply: () => void): void {
 function parseDelivery(value: Record<string, unknown>, targetSlug: string): TransferDelivery | null {
   const requestId = stringField(value, "requestId");
   const slug = stringField(value, "targetSlug");
-  const mediaType = stringField(value, "mediaType") as TransferMediaType | null;
+  const mediaType = stringField(value, "mediaType");
   const payload = stringField(value, "payload");
   if (!requestId || slug !== targetSlug || !mediaType || payload === null) return null;
-  if (!(mediaType in STRUCTURED_TARGETS)) return null;
-  if (!STRUCTURED_TARGETS[mediaType].includes(targetSlug)) return null;
+  if (mediaType === PALETTE_INPUT) {
+    if (!PALETTE_TARGETS[targetSlug] || value.live) return null;
+  } else if (!Object.hasOwn(STRUCTURED_TARGETS, mediaType) ||
+    !STRUCTURED_TARGETS[mediaType as TransferMediaType].includes(targetSlug)) return null;
   return { type: "mdt:transfer-deliver", requestId, targetSlug: slug, mediaType, payload, live: value.live === true };
 }
 
@@ -396,36 +431,34 @@ function stringField(value: Record<string, unknown>, key: string): string | null
 }
 
 function observeProgress(slug: string, exactOrigin: string): void {
-  const blocks = [...document.querySelectorAll<HTMLElement>(".ds-progress-block")];
-  if (blocks.length === 0) return;
-  let scheduled = false;
+  const controls = document.querySelectorAll<HTMLElement>(ACTIVITY_CONTROLS);
+  if (!controls.length) return;
+  let timer = 0;
   let previous = "";
   const publish = () => {
-    scheduled = false;
-    const block = blocks.find((item) => {
-      if (item.hidden) return false;
-      const progressbar = item.querySelector<HTMLElement>("[role='progressbar']");
-      return !progressbar || !progressbar.hidden;
-    });
-    const bar = block?.querySelector<HTMLElement>("[role='progressbar']");
-    const raw = bar?.getAttribute("aria-valuenow") ?? block?.querySelector<HTMLElement>(".ds-progress > i")?.style.width ?? "";
-    const parsed = Number.parseFloat(raw);
+    timer = 0;
+    const task = frameActivity(controls);
+    const bar = task?.bar;
+    const raw = bar && !bar.classList.contains("is-indeterminate")
+      ? bar.getAttribute("aria-valuenow") ?? bar.querySelector("i")?.style.width
+      : undefined;
+    const parsed = Number.parseFloat(raw ?? "");
     const value = Number.isFinite(parsed) ? Math.max(0, Math.min(100, parsed)) : null;
-    const label = block?.querySelector<HTMLElement>(".ds-progress-title")?.textContent?.trim() ?? "";
-    const message = { type: "mdt:tool-activity", slug, active: Boolean(block), value, label };
+    const label = task?.block?.querySelector<HTMLElement>(".ds-progress-title")?.textContent?.trim() ?? "";
+    const message = { type: "mdt:tool-activity", slug, active: Boolean(task), value, label, cancellable: Boolean(task?.cancel && !task.cancel.disabled) };
     const serialized = JSON.stringify(message);
     if (serialized === previous) return;
     previous = serialized;
     window.parent.postMessage(message, exactOrigin);
   };
   const schedule = () => {
-    if (scheduled) return;
-    scheduled = true;
-    requestAnimationFrame(publish);
+    // A minimized iframe can stop receiving animation frames entirely.
+    if (!timer) timer = window.setTimeout(publish, 50);
   };
   const observer = new MutationObserver(schedule);
-  for (const block of blocks) observer.observe(block, { attributes: true, attributeFilter: ["hidden", "aria-valuenow", "style"], childList: true, characterData: true, subtree: true });
+  for (const control of controls) observer.observe(control, { attributeFilter: ["hidden", "disabled", "aria-valuenow", "style", "class"], childList: true, characterData: true, subtree: true });
   window.addEventListener("pagehide", () => {
+    window.clearTimeout(timer);
     window.parent.postMessage({ type: "mdt:tool-activity", slug, active: false, value: null, label: "" }, exactOrigin);
   }, { once: true });
   schedule();

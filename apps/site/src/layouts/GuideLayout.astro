@@ -1,0 +1,44 @@
+---
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import { t } from "@/i18n/messages";
+import { localizedPath } from "@/lib/url";
+import type { LocaleCode } from "@/registry/locales";
+
+interface Props {
+  lang: LocaleCode;
+  path: string;
+  title: string;
+  description: string;
+  howToSteps?: string;
+}
+const { lang, path, title, description, howToSteps } = Astro.props;
+---
+
+<BaseLayout locale={lang} path={path} title={title} description={description} howToSteps={howToSteps}>
+  <main class="reading ds-stack">
+    <nav>
+      <a href={localizedPath(lang)}>{t(lang, "common", "Nav_Home")}</a>
+      {path.startsWith("guides/") && <><span aria-hidden="true">/</span><a href={localizedPath(lang, "guides")}>{t(lang, "guides", "Guides")}</a></>}
+    </nav>
+    <header>
+      <h1>{title}</h1>
+      <p>{description}</p>
+    </header>
+    <slot />
+  </main>
+</BaseLayout>
+
+<style>
+  .reading {
+    width: min(100% - 2rem, 54rem);
+    margin: 2rem auto 4rem;
+    gap: 1.5rem;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+  nav { display: flex; flex-wrap: wrap; gap: .6rem; font-size: .875rem; }
+  nav, header p { color: var(--mdt-text-muted); }
+  nav a:hover { color: var(--mdt-accent); }
+  h1 { font-size: clamp(1.65rem, 4vw, 2.4rem); line-height: 1.2; letter-spacing: -.03em; }
+  header p { margin-top: .65rem; font-size: 1.05rem; }
+</style>

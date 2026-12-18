@@ -14,6 +14,7 @@ import { startToolOperation } from "@/scripts/analytics/instrumentation";
 import { bindEditorFileDrop, downloadText, loadEditorKit, type MdtEditor } from "@/scripts/codemirror-loader";
 import { forgetZoneFiles, rememberZoneFiles } from "@/scripts/page-files";
 import { attachResultOpenWith } from "@/scripts/result-open-with";
+import { bindTransformResult } from "@/scripts/transform-result";
 import { bindLoadExample, copyWithFeedback, syncEmptyState } from "@/scripts/tool-ui";
 import { locateJsonError } from "@/tools/json-diagnostics";
 import { formatJson } from "@/tools/json-format";
@@ -90,6 +91,14 @@ async function init() {
   const emptyHost = root.querySelector<HTMLElement>("[data-json-editor-host]");
   const exampleBtn = root.querySelector<HTMLButtonElement>("[data-json-example]");
 
+  // Restore before lazy editor loading so a shared configuration wins.
+  const savedIndent = storageGet(KEYS.indent);
+  if (savedIndent && indentSelect && [...indentSelect.options].some((o) => o.value === savedIndent)) {
+    indentSelect.value = savedIndent;
+  }
+  if (sortKeys) sortKeys.checked = storageGet(KEYS.sort) === "true";
+  if (compact) compact.checked = storageGet(KEYS.compact) === "true";
+
   let editor: MdtEditor;
   try {
     const kit = await loadEditorKit();
@@ -108,15 +117,10 @@ async function init() {
     return;
   }
 
-  /**
-   * Empty-state overlay follows the document (typing, Open, drop, Clear).
-   * Save/Copy stay disabled while the editor is empty (no 0-byte formatted.json).
-   */
+  const result = bindTransformResult(root, editor, { language: "json", phrases: str.phrases });
   function syncEmpty() {
-    const empty = editor.getValue() === "";
-    if (emptyHost) syncEmptyState(emptyHost, empty);
-    if (saveBtn) saveBtn.disabled = empty;
-    if (copyBtn) copyBtn.disabled = empty;
+    if (emptyHost) syncEmptyState(emptyHost, !editor.view.state.doc.length);
+    result.invalidate();
   }
   syncEmpty();
   if (exampleBtn) {
@@ -125,14 +129,6 @@ async function init() {
       forgetZoneFiles(editorHost);
     }, editor.view.contentDOM);
   }
-
-  // Restore saved settings (input text persistence intentionally dropped — privacy).
-  const savedIndent = storageGet(KEYS.indent);
-  if (savedIndent && indentSelect && [...indentSelect.options].some((o) => o.value === savedIndent)) {
-    indentSelect.value = savedIndent;
-  }
-  if (sortKeys) sortKeys.checked = storageGet(KEYS.sort) === "true";
-  if (compact) compact.checked = storageGet(KEYS.compact) === "true";
 
   /** Non-parse failures (file read): message without a location. */
   function setError(message: string) {
@@ -151,7 +147,7 @@ async function init() {
     const operation = announce ? startToolOperation("json-beautifier") : null;
     try {
       const formatted = formatJson(input, { indent, sortKeys: Boolean(sortKeys?.checked), compact: Boolean(compact?.checked) });
-      editor.setValue(formatted);
+      result.write(formatted);
       // Keep the editor's own indentation in line with the chosen style.
       if (!compact?.checked) editor.setIndent(indent === "tab" ? "tab" : Number.parseInt(indent, 10) || 4);
       setError("");
@@ -189,7 +185,7 @@ async function init() {
   formatBtn.addEventListener("click", () => formatAction(true));
   clearBtn?.addEventListener("click", clearAll);
   copyBtn?.addEventListener("click", () => {
-    void copyWithFeedback(copyBtn, editor.getValue(), str.copied, undefined, { failedLabel: str.copyFailed });
+    void copyWithFeedback(copyBtn, result.read(), str.copied, undefined, { failedLabel: str.copyFailed });
   });
   fileInput?.addEventListener("change", () => {
     const file = fileInput.files?.[0];
@@ -198,7 +194,7 @@ async function init() {
   });
   saveBtn?.addEventListener("click", () => {
     if (!saveBtn) return;
-    const text = editor.getValue();
+    const text = result.read();
     const blob = new Blob([text], { type: "application/json" });
     const host = saveBtn.parentElement;
     // formatted.json is a real JSON file. Offer json explorer / converter / playground.

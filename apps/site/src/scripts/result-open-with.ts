@@ -5,7 +5,7 @@
  * The file is not written to localStorage.
  */
 
-import { resultHandoffKind } from "@/desktop/frame-bridge";
+import { resultHandoffKind, type FrameFileOffer } from "@/desktop/frame-bridge";
 import { fileExtension, openWithVisibleCount, PEM_ARMOR_PEEK_BYTES, pemArmorKind, toolsForFiles, type PemArmor } from "@/desktop/file-routes";
 import { TOOLS } from "@/registry/tools";
 import { HANDOFF_MAX_BLOB_BYTES, handoffBlobTooLarge, parkHandoff } from "@/scripts/file-handoff";
@@ -40,13 +40,7 @@ function toolTitle(slug: string): string {
   return catalog()[slug]?.title || slug;
 }
 
-interface ResultSource {
-  name: string;
-  type: string;
-  getBlob: () => Blob;
-  /** Set when the result was saved through the file picker, so the hand-off keeps the handle. */
-  getHandle?: () => FileSystemFileHandle | null;
-}
+type ResultSource = Omit<FrameFileOffer, "host">;
 
 const sources = new WeakMap<HTMLDetailsElement, ResultSource>();
 const menuGeneration = new WeakMap<HTMLDetailsElement, number>();
@@ -100,7 +94,7 @@ export function attachResultOpenWith(
   name: string,
   type: string,
   getBlob: () => Blob,
-  getHandle?: () => FileSystemFileHandle | null,
+  options?: Pick<FrameFileOffer, "getHandle" | "buildOnDemand">,
 ): void {
   let details = container.querySelector<HTMLDetailsElement>("[data-result-open-with]");
   let menu = details?.querySelector<HTMLElement>(".mdt-transfer-menu") ?? null;
@@ -117,6 +111,13 @@ export function attachResultOpenWith(
     container.append(details);
     const host = details;
     const list = menu;
+    if (window.parent !== window && document.documentElement.classList.contains("is-embed")) {
+      // The parent may attach after the first offer (e.g. an initial QR code).
+      host.addEventListener("mdt:collect-result", () => {
+        const source = sources.get(host);
+        if (source) document.dispatchEvent(new CustomEvent<FrameFileOffer>("mdt:file-result", { detail: { host, ...source } }));
+      });
+    }
     host.addEventListener("toggle", () => {
       if (!host.open) return;
       const source = sources.get(host);
@@ -127,7 +128,8 @@ export function attachResultOpenWith(
       void fillResultMenu(host, list, source, generation);
     });
   }
-  sources.set(details, { name, type, getBlob, getHandle });
+  sources.set(details, { name, type, getBlob, ...options });
+  if (window.parent !== window) details.dispatchEvent(new Event("mdt:collect-result"));
 }
 
 /**
@@ -152,7 +154,7 @@ export function offerSavedFile(
   if (!host) return;
   if (saved.handle) {
     const handle = saved.handle;
-    attachResultOpenWith(host, name, type, () => new Blob([], { type }), () => handle);
+    attachResultOpenWith(host, name, type, () => new Blob([], { type }), { getHandle: () => handle });
     return;
   }
   if (saved.blob) {

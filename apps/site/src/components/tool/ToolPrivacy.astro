@@ -1,0 +1,71 @@
+---
+import Icon from "@/components/Icon.astro";
+import { t } from "@/i18n/messages";
+import { localizedPath } from "@/lib/url";
+import type { LocaleCode } from "@/registry/locales";
+import type { Tool } from "@/registry/tools";
+
+interface Props { lang: LocaleCode; tool: Tool }
+const { lang, tool } = Astro.props;
+const label = (key: string) => t(lang, "privacy", key);
+// The subnet calculator is pure WASM. ASN uses the agent's bundled prefix
+// snapshot, unlike the other agent tools that contact a network destination.
+const agent = tool.category === "networking" && tool.slug !== "ip-subnet-calculator";
+const network = agent && tool.slug !== "asn-lookup";
+const images = tool.slug === "markdown-preview";
+---
+<div class="privacy-note" data-processing={agent ? "agent" : "local"}>
+  <a href={localizedPath(lang, "privacy")} title={label(agent ? "AgentInfo" : "LocalInfo")}>
+    <Icon name={agent ? "desktop" : "lock"} size={14} />
+    {label(agent ? "Agent" : "Local")}
+  </a>
+  {(network || images) && <span data-network title={label(images ? "RemoteImages" : "NetworkInfo")}>
+    <Icon name="globe" size={14} />{label(images ? "Images" : "Network")}
+  </span>}
+  {!agent && <span
+    data-offline-assets="pending"
+    data-offline-editor={tool.capabilities.codeEditor || undefined}
+    data-ready={label("Ready")}
+    data-save={label("Save")}
+    data-loading={label("Saving")}
+    data-retry={label("Retry")}
+    data-unavailable={label("NotReady")}
+    title={label("OfflineInfo")}
+    aria-live="polite"
+  >
+    <span>{label("NotReady")}</span>
+    <button type="button" hidden></button>
+  </span>}
+</div>
+<script>
+  import "@/scripts/tool-offline";
+</script>
+<style>
+  .privacy-note {
+    grid-area: priv;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .3rem .85rem;
+    margin-top: .6rem;
+    line-height: 1.4;
+    color: var(--mdt-text-muted);
+    font-size: var(--mdt-fs-label, .8125rem);
+  }
+  .privacy-note > * { display: inline-flex; align-items: center; gap: .3rem; }
+  .privacy-note :global(svg) { flex: none; }
+  .privacy-note a { color: inherit; text-underline-offset: .2em; }
+  [data-processing="local"] a :global(svg), .is-ready { color: var(--mdt-success); }
+  .privacy-note button {
+    padding: 0;
+    border: none;
+    background: transparent;
+    font: inherit;
+    text-align: start;
+    text-decoration: underline dotted;
+    text-underline-offset: .2em;
+    cursor: pointer;
+    color: inherit;
+  }
+</style>

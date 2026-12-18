@@ -14,6 +14,7 @@
 import { startToolOperation } from "@/scripts/analytics/instrumentation";
 import { bindEditorFileDrop, downloadText, loadEditorKit, type MdtEditor } from "@/scripts/codemirror-loader";
 import { forgetZoneFiles, rememberZoneFiles } from "@/scripts/page-files";
+import { bindTransformResult } from "@/scripts/transform-result";
 import { bindLoadExample, copyWithFeedback, syncEmptyState } from "@/scripts/tool-ui";
 import { presentDiagnostic, shiftDiagnostic, type DiagnosticStrings, type ParseDiagnostic } from "@/tools/parse-diagnostics";
 import { locateXmlError, xmlEngineDiagnostic } from "@/tools/xml-diagnostics";
@@ -69,6 +70,17 @@ async function init(): Promise<void> {
   const emptyHost = root.querySelector<HTMLElement>("[data-xml-editor-host]");
   const exampleBtn = root.querySelector<HTMLButtonElement>("[data-xml-example]");
 
+  // Restore before lazy editor loading so a shared configuration wins.
+  try {
+    const savedIndent = localStorage.getItem("xml-beautifier-indent");
+    if (savedIndent && indentSelect && [...indentSelect.options].some((o) => o.value === savedIndent)) {
+      indentSelect.value = savedIndent;
+    }
+    if (compactCheckbox) compactCheckbox.checked = localStorage.getItem("xml-beautifier-compact-mode") === "true";
+  } catch {
+    /* storage unavailable */
+  }
+
   let editor: MdtEditor;
   try {
     const kit = await loadEditorKit();
@@ -87,15 +99,10 @@ async function init(): Promise<void> {
     return;
   }
 
-  /**
-   * Empty-state overlay follows the document (typing, Open, drop, Clear).
-   * Save/Copy stay disabled while the editor is empty (no 0-byte formatted.xml).
-   */
+  const result = bindTransformResult(root, editor, { language: "xml", phrases: strings.phrases });
   function syncEmpty() {
-    const empty = editor.getValue() === "";
-    if (emptyHost) syncEmptyState(emptyHost, empty);
-    if (saveBtn) saveBtn.disabled = empty;
-    if (copyBtn) copyBtn.disabled = empty;
+    if (emptyHost) syncEmptyState(emptyHost, !editor.view.state.doc.length);
+    result.invalidate();
   }
   syncEmpty();
   if (exampleBtn) {
@@ -103,17 +110,6 @@ async function init(): Promise<void> {
       editor.setValue(EXAMPLE);
       forgetZoneFiles(editorHost);
     }, editor.view.contentDOM);
-  }
-
-  // Settings persistence (parity). Input text is intentionally NOT persisted.
-  try {
-    const savedIndent = localStorage.getItem("xml-beautifier-indent");
-    if (savedIndent && indentSelect && [...indentSelect.options].some((o) => o.value === savedIndent)) {
-      indentSelect.value = savedIndent;
-    }
-    if (compactCheckbox) compactCheckbox.checked = localStorage.getItem("xml-beautifier-compact-mode") === "true";
-  } catch {
-    /* storage unavailable */
   }
 
   /** Non-parse failures (file read): message without a location. */
@@ -133,7 +129,7 @@ async function init(): Promise<void> {
     const compact = compactCheckbox?.checked ?? false;
     const operation = announce ? startToolOperation("xml-beautifier") : null;
     try {
-      editor.setValue(formatXml(input, indentValue, compact));
+      result.write(formatXml(input, indentValue, compact));
       if (!compact) editor.setIndent(indentValue === "\t" ? "tab" : indentValue);
       setError("");
       operation?.complete();
@@ -177,14 +173,14 @@ async function init(): Promise<void> {
   formatBtn.addEventListener("click", () => formatAction(true));
   clearBtn?.addEventListener("click", clearAll);
   copyBtn?.addEventListener("click", () => {
-    void copyWithFeedback(copyBtn, editor.getValue(), strings.copied, undefined, { failedLabel: strings.copyFailed });
+    void copyWithFeedback(copyBtn, result.read(), strings.copied, undefined, { failedLabel: strings.copyFailed });
   });
   fileInput?.addEventListener("change", () => {
     const file = fileInput.files?.[0];
     if (file) void loadFile(file);
     fileInput.value = "";
   });
-  saveBtn?.addEventListener("click", () => downloadText(editor.getValue(), "formatted.xml", "application/xml"));
+  saveBtn?.addEventListener("click", () => downloadText(result.read(), "formatted.xml", "application/xml"));
 
   indentSelect?.addEventListener("change", () => {
     saveSetting("xml-beautifier-indent", indentSelect.value);

@@ -106,6 +106,26 @@ test("normal public navigation remains available offline and no-store fetches by
   assert.equal(intercepted, false);
 });
 
+test("the desktop and standalone tool share one offline page without handoff parameters", async () => {
+  const { handlers, stores, goOffline } = harness();
+  const path = origin + "/en/hash-calculator/";
+  const navigate = async (query: string) => {
+    const request = new Request(path + query);
+    Object.defineProperty(request, "mode", { value: "navigate" });
+    let response: Promise<Response> | undefined;
+    let cached: Promise<unknown> | undefined;
+    handlers.get("fetch")!({ request, respondWith(value) { response = value; }, waitUntil(value) { cached = value; } });
+    const page = await response!;
+    await cached;
+    return page.text();
+  };
+  assert.equal(await navigate("?embed=1&file=temporary"), "network page");
+  assert.deepEqual([...stores.get("mdt-sw-pages")!.keys()], [path]);
+  goOffline();
+  assert.equal(await navigate(""), "network page");
+  assert.equal(await navigate("?embed=1"), "network page");
+});
+
 test("native release downloads bypass stale cached binaries even while offline", async () => {
   for (const base of ["/", "/mydevtools/"]) {
     const { handlers, cacheApi, goOffline } = harness(base);

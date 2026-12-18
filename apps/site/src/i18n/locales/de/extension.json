@@ -1,0 +1,6 @@
+{
+  "Title": "Browser-Erweiterung",
+  "Summary": "Rechtsklick zur Werkzeugauswahl. Die Schaltfläche öffnet den Desktop. Seiteninhalte werden nicht übertragen.",
+  "Chrome": "ZIP entpacken und Ordner im Entwicklermodus unter chrome://extensions laden.",
+  "Firefox": "ZIP unter about:debugging#/runtime/this-firefox bis zum Neustart temporär laden."
+}

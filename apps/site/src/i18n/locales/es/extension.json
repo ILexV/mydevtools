@@ -1,0 +1,6 @@
+{
+  "Title": "Extensión del navegador",
+  "Summary": "Clic derecho para elegir una herramienta. El botón abre el escritorio. No se envía contenido de la página.",
+  "Chrome": "Descomprime el ZIP y carga la carpeta en modo desarrollador en chrome://extensions.",
+  "Firefox": "Carga el ZIP temporalmente en about:debugging#/runtime/this-firefox hasta reiniciar."
+}

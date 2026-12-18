@@ -160,8 +160,8 @@ function init() {
     void copyWithFeedback(copyBtn, output.value, strings.copied, undefined, { failedLabel: strings.copyFailed });
   });
 
-  dateFormatSelect.addEventListener("change", () => {
-    saveDateFormat(dateFormatSelect.value);
+  dateFormatSelect.addEventListener("change", (event) => {
+    if (event.isTrusted) saveDateFormat(dateFormatSelect.value);
     // Presentation only: re-render the same snapshot, no re-evaluation.
     timeline.setFormat(dateFormatSelect.value);
   });

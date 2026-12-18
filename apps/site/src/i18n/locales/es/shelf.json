@@ -1,0 +1,15 @@
+{
+  "Title": "Archivos y tareas",
+  "Tasks": "Tareas en segundo plano",
+  "Idle": "No hay tareas activas",
+  "Files": "Archivos",
+  "Add": "Añadir",
+  "Clear": "Vaciar",
+  "Hint": "Los archivos y resultados se conservan en esta pestaña hasta que los quites o recargues la página. Arrastra un archivo a una ventana o pulsa su nombre para elegir una herramienta.",
+  "Drag": "Arrastrar a la ventana de una herramienta",
+  "Open": "Abrir con…",
+  "Input": "Entrada",
+  "Result": "Resultado",
+  "Download": "Descargar",
+  "Remove": "Quitar del panel"
+}

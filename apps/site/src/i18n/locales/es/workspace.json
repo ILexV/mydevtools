@@ -1,0 +1,13 @@
+{
+  "Single": "Un editor",
+  "Input": "Entrada",
+  "Result": "Resultado",
+  "Split": "Vista dividida",
+  "Resize": "Ajustar los paneles",
+  "Focus": "Modo de concentración",
+  "Fullscreen": "Pantalla completa",
+  "Shortcuts": "Atajos de teclado",
+  "Run": "Ejecutar la acción principal",
+  "Empty": "Ejecuta una transformación para ver aquí el resultado.",
+  "CloseFullscreen": "Salir de pantalla completa"
+}

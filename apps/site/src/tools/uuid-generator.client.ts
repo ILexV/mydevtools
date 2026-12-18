@@ -6,7 +6,7 @@
  * SSR-safe; one-time init guard on the tool root.
  */
 import { startToolOperation } from "@/scripts/analytics/instrumentation";
-import { generateIds, type IdKind, type UuidVersion, type UuidFormat, type UuidCase } from "@/tools/uuid";
+import { canonicalUuid, generateIds, v7Timestamp, type IdKind, type UuidVersion, type UuidFormat, type UuidCase } from "@/tools/uuid";
 import { copyWithFeedback, prepareCopyButton, revealOutput, syncEmptyState } from "@/scripts/tool-ui";
 
 interface Strings {
@@ -16,6 +16,7 @@ interface Strings {
   outputLabel: string;
   outputUlid: string;
   outputNanoid: string;
+  invalidUuid: string;
   countLabel: string;
   countUlid: string;
   countNanoid: string;
@@ -53,6 +54,20 @@ function init() {
   const downloadBtn = root.querySelector<HTMLButtonElement>("[data-uuid-download]");
   const clearBtn = root.querySelector<HTMLButtonElement>("[data-uuid-clear]");
   const errorEl = root.querySelector<HTMLElement>("[data-uuid-error]");
+
+  const inspect = root.querySelector<HTMLInputElement>("[data-uuid-inspect]")!;
+  const info = root.querySelector<HTMLOutputElement>("[data-uuid-info]")!;
+  inspect.addEventListener("input", () => {
+    inspect.closest("details")!.open = true;
+    const uuid = canonicalUuid(inspect.value);
+    if (!uuid) {
+      info.value = inspect.value.trim() ? strings.invalidUuid : "";
+      return;
+    }
+    const version = uuid[14] === "0" ? "Nil" : uuid[14] === "f" ? "Max" : `v${uuid[14]}`;
+    const time = v7Timestamp(uuid);
+    info.value = `UUID ${version}${time === null ? "" : ` · ${new Date(time).toISOString()}`}`;
+  });
 
   let items: string[] = [];
 

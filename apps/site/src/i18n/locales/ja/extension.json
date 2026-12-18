@@ -1,0 +1,6 @@
+{
+  "Title": "ブラウザー拡張機能",
+  "Summary": "右クリックでツールを選択し、ツールバーのボタンでデスクトップを開きます。ページ内容は送信しません。",
+  "Chrome": "ZIP を展開し、chrome://extensions のデベロッパーモードでフォルダーを読み込みます。",
+  "Firefox": "about:debugging#/runtime/this-firefox で ZIP を一時的に読み込みます。再起動まで有効です。"
+}

@@ -1,0 +1,6 @@
+{
+  "Title": "Extension de navigateur",
+  "Summary": "Clic droit pour choisir un outil. Le bouton ouvre le bureau. Aucun contenu de page transmis.",
+  "Chrome": "Décompressez le ZIP et chargez le dossier en mode développeur sur chrome://extensions.",
+  "Firefox": "Chargez le ZIP temporairement sur about:debugging#/runtime/this-firefox jusqu’au redémarrage."
+}

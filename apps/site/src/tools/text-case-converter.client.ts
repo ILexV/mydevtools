@@ -1,12 +1,13 @@
 /**
- * Text Case Converter client. Wires each case button to apply its transform
- * in-place to the textarea. Clear empties; Copy writes to clipboard with
+ * Text Case Converter client. Case buttons write to the active result pane.
+ * Clear empties; Copy writes to clipboard with
  * transient `.is-copied` feedback (localized error if the Clipboard API is
  * unavailable). All transforms come from `text-case.ts` (pure JS).
  * Empty textarea shows a hint + "Load example" (localized sample, on click only).
  */
 import { convertCase, type CaseType } from "@/tools/text-case";
 import { readOpenText } from "@/scripts/read-open-text";
+import { bindTransformResult } from "@/scripts/transform-result";
 import { forgetZoneFiles } from "@/scripts/page-files";
 import { bindDropzone, bindEmptyState, bindLoadExample, copyWithFeedback, setFieldValue } from "@/scripts/tool-ui";
 import { startToolOperation } from "@/scripts/analytics/instrumentation";
@@ -44,6 +45,8 @@ function init(): void {
   const fileDrop = root.querySelector<HTMLElement>("[data-tcc-drop]");
   const fileInput = root.querySelector<HTMLInputElement>("[data-tcc-file]");
   const syncInput = inputHost ? bindEmptyState(inputHost, input) : () => {};
+  const result = bindTransformResult(root, input);
+  input.addEventListener("input", result.invalidate);
   if (exampleBtn && strings.example) {
     const sample = strings.example;
     bindLoadExample(exampleBtn, () => {
@@ -81,7 +84,7 @@ function init(): void {
       const type = caseBtn.dataset.tccCase as CaseType;
       const operation = startToolOperation("text-case-converter");
       try {
-        input.value = convertCase(input.value, type);
+        result.write(convertCase(input.value, type));
         showError(null);
         operation.complete();
       } catch (error) {
@@ -94,6 +97,7 @@ function init(): void {
       e.preventDefault();
       input.value = "";
       syncInput();
+      result.invalidate();
       showError(null);
       if (fileDrop) forgetZoneFiles(fileDrop);
       input.focus();
@@ -102,7 +106,7 @@ function init(): void {
     const copyBtn = target.closest<HTMLButtonElement>("[data-tcc-copy]");
     if (copyBtn) {
       e.preventDefault();
-      void copyWithFeedback(copyBtn, input.value, strings.copied, undefined, {
+      void copyWithFeedback(copyBtn, result.read(), strings.copied, undefined, {
         failedLabel: strings.copyFailedShort,
       }).then((ok) => {
         showError(ok ? null : strings.copyFailed);

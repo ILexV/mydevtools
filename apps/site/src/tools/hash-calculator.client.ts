@@ -788,7 +788,7 @@ function init() {
     const cb = (e.target as HTMLElement)?.closest?.("[data-hash-algo]");
     if (cb) {
       updateCount();
-      saveSelection();
+      if (e.isTrusted) saveSelection();
       invalidateDigests();
     }
   });

@@ -6,6 +6,7 @@
 import Icon from "@/components/Icon.astro";
 import { ICONS, type IconName } from "@/components/Icon.astro";
 import { TOOL_ICONS } from "@/desktop/tool-icons";
+import DesktopShelf from "@/desktop/DesktopShelf.astro";
 import { WALLPAPER_PRESETS } from "@/desktop/wallpaper";
 import { getNamespace, t } from "@/i18n/messages";
 import { localizedPath, withBase } from "@/lib/url";
@@ -29,7 +30,8 @@ const siteName = t(lang, "common", "AppName");
 const title = t(lang, "desktop", "Title");
 const homeHref = localizedPath(lang);
 const strings = Object.fromEntries(
-  Object.entries(getNamespace(lang, "desktop")).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+  Object.entries({ ...getNamespace(lang, "desktop"), ...getNamespace(lang, "desktops") })
+    .filter((entry): entry is [string, string] => typeof entry[1] === "string"),
 );
 
 function iconBody(key: string): string {
@@ -52,6 +54,7 @@ const payload = {
     icon: iconBody(category.iconKey),
   })),
   strings,
+  palette: getNamespace(lang, "palette"),
   // Window chrome, launcher and widgets draw these in the browser.
   icons: Object.fromEntries(
     (["star", "help", "more", "minimize", "maximize", "restore", "close", "external", "tile", "chevron", "plus", "check", "history", "folder", "windows", "apps", "desktop", "settings", "lock", "zap", "link", "clipboard", "copy"] as const).map((name) => [name, ICONS[name]]),
@@ -108,6 +111,11 @@ const keyRows: [string, string, string][] = [
         <Icon name="search" size={15} />
         <span class="desk-search-label">{label("SearchPlaceholder")}</span>
         <kbd data-mac-keys="⌘ K">Ctrl K</kbd>
+      </button>
+      <button type="button" class="desk-top-btn desk-desktops" data-desktops aria-haspopup="menu" aria-label={t(lang, "desktops", "Desktops")}>
+        <Icon name="desktop" size={17} />
+        <span>{title}</span>
+        <Icon name="chevron" size={13} />
       </button>
       <span class="desk-top-spacer"></span>
       <button type="button" class="desk-top-btn desk-theme" data-theme-toggle aria-label={label("Theme")} title={label("Theme")}>
@@ -166,6 +174,7 @@ const keyRows: [string, string, string][] = [
       </button>
       <div class="desk-tasks" data-desk-tasks></div>
       <div class="desk-tray">
+        <DesktopShelf lang={lang} />
         <button type="button" class="desk-tray-btn" data-desk-workspaces aria-label={label("Workspaces")} title={label("Workspaces")}>
           <Icon name="layers" size={17} />
         </button>
@@ -204,7 +213,7 @@ const keyRows: [string, string, string][] = [
       </div>
       <div class="desk-launcher-search">
         <Icon name="search" size={17} />
-        <input type="search" data-catalog-input placeholder={label("SearchPlaceholder")} aria-label={label("Search")} autocomplete="off" />
+        <input type="search" data-catalog-input placeholder={t(lang, "palette", "Placeholder")} aria-label={label("Search")} autocomplete="off" spellcheck="false" />
       </div>
       <div class="desk-launcher-main">
         <nav class="desk-launcher-nav" data-catalog-nav aria-label={label("Catalog")}></nav>
@@ -218,6 +227,13 @@ const keyRows: [string, string, string][] = [
         <button type="button" class="desk-win-btn" data-settings-cancel aria-label={label("Cancel")} title={label("Cancel")}><Icon name="close" size={16} /></button>
       </div>
       <div class="desk-dialog-body">
+        <div class="desk-set-actions">
+          {(["recipes", "privacy"] as const).map((slug) => (
+            <a class="ds-btn ds-btn-small" href={localizedPath(lang, slug)} target="_blank" rel="noopener noreferrer">
+              {t(lang, slug, "Nav")} <Icon name="external" size={14} />
+            </a>
+          ))}
+        </div>
         <section class="desk-set-section">
           <h3>{label("Wallpaper")}</h3>
           <div class="desk-swatches" role="radiogroup" aria-label={label("Wallpaper")}>
@@ -373,6 +389,23 @@ const keyRows: [string, string, string][] = [
       </div>
     </dialog>
 
+    <dialog class="desk-dialog desk-dialog-narrow" data-desktop-name-dialog aria-labelledby="desktop-name-title">
+      <div class="desk-dialog-head">
+        <h2 id="desktop-name-title" data-desktop-name-title></h2>
+      </div>
+      <div class="desk-dialog-body">
+        <label class="desk-field">
+          {label("WorkspaceName")}
+          <input class="ds-field" type="text" maxlength="80" data-desktop-name autocomplete="off" />
+        </label>
+        <p class="desk-muted">{t(lang, "desktops", "DesktopHint")}</p>
+      </div>
+      <div class="desk-dialog-actions">
+        <button type="button" class="ds-btn" data-dialog-close>{label("Cancel")}</button>
+        <button type="button" class="ds-btn ds-btn-primary" data-desktop-apply disabled>{label("Apply")}</button>
+      </div>
+    </dialog>
+
     <dialog class="desk-dialog" data-workspaces-dialog aria-labelledby="desk-workspaces-title">
       <div class="desk-dialog-head">
         <h2 id="desk-workspaces-title">{label("Workspaces")}</h2>
@@ -394,6 +427,15 @@ const keyRows: [string, string, string][] = [
         </div>
         <p class="desk-muted" data-workspace-nothing hidden>{label("NothingToSave")}</p>
         <p class="desk-muted" data-workspace-limit hidden>{label("WorkspaceLimit")}</p>
+        <div class="desk-workspace-actions">
+          <button type="button" class="ds-btn" data-workspace-export disabled>{t(lang, "desktops", "ExportWorkspace")}</button>
+          <label class="ds-btn desk-file">
+            {t(lang, "desktops", "ImportWorkspace")}
+            <input type="file" data-workspace-import accept=".json,application/json" />
+          </label>
+        </div>
+        <p class="desk-muted">{t(lang, "desktops", "ExportHint")}</p>
+        <p class="desk-muted" data-workspace-status role="status"></p>
       </div>
     </dialog>
 

@@ -12,7 +12,8 @@
  */
 import { paletteVisibleCount } from "./palette-results";
 
-export {};
+import { bindPalettePaste, paletteMatcher } from "./palette-search.ts";
+import { openTransferWindow } from "./transfer-window.ts";
 
 interface PaletteEntry {
   t: string; // title
@@ -91,6 +92,9 @@ function boot(): void {
     popular: root.getAttribute("data-label-popular") || "Popular",
   };
 
+  const strings = JSON.parse(root.dataset.paletteStrings!) as Record<string, string>;
+  const warning = root.querySelector<HTMLElement>("[data-palette-warning]")!;
+  const paste = bindPalettePaste(input, strings, render);
   let isOpen = false;
   let active = -1;
   let current: PaletteItem[] = [];
@@ -122,7 +126,7 @@ function boot(): void {
       `<div class="palette-option" role="option" id="palette-opt-${i}" data-index="${i}" ` +
       `data-active="false" aria-selected="false" style="--mdt-cat: var(--mdt-cat-${e.g})">` +
       iconTile(e.g) +
-      `<span class="palette-opt-title">${titleHtml(e.t)}</span>` +
+      `<span class="palette-opt-title">${titleHtml(paste.current ? strings[current[i].slug] : e.t)}</span>` +
       `<span class="palette-opt-cat">${escapeHtml(e.c)}</span></div>`
     );
   }
@@ -152,11 +156,18 @@ function boot(): void {
   }
 
   function render(): void {
-    const q = input.value.trim().toLowerCase();
+    warning.hidden = true;
+    const pasted = paste.current;
+    const q = pasted ? "" : input.value.trim().toLowerCase();
     query = q;
     active = -1;
     markActive();
-    if (q === "") {
+    if (pasted) {
+      current = pasted.slugs.map((slug) => ({ slug, e: index[slug] }));
+      results.innerHTML = current.length
+        ? renderGroup("paste", pasted.title, current, 0)
+        : `<div class="palette-empty" role="status">${escapeHtml(pasted.title)}</div>`;
+    } else if (q === "") {
       const favSlugs = window.MDT?.favorites.list() ?? [];
       const recentSlugs = (window.MDT?.recent.list() ?? []).map((r) => r.slug);
       const favs = favSlugs.filter((s) => index[s]).map((slug) => ({ slug, e: index[slug] }));
@@ -175,7 +186,8 @@ function boot(): void {
         renderGroup("recent", labels.recent, recent, favs.length) +
         renderGroup("popular", labels.popular, popular, favs.length + recent.length);
     } else {
-      const matches = all.filter(({ e }) => `${e.t} ${e.c} ${e.k}`.toLowerCase().includes(q));
+      const matchesTask = paletteMatcher(strings, q);
+      const matches = all.filter(({ slug, e }) => matchesTask(slug, `${e.t} ${e.c} ${e.k}`));
       current = matches.slice(0, paletteVisibleCount(matches.length));
       if (current.length === 0) {
         results.innerHTML = `<div class="palette-empty">${escapeHtml(labels.noResults)}</div>`;
@@ -203,6 +215,8 @@ function boot(): void {
   function closePalette(): void {
     if (!isOpen) return;
     isOpen = false;
+    paste.clear();
+    input.value = "";
     root.hidePopover();
     document.body.style.overflow = "";
     lastFocus?.focus?.();
@@ -210,11 +224,20 @@ function boot(): void {
 
   function go(i: number): void {
     const item = current[i];
-    if (item) window.location.href = item.e.h;
+    if (!item) return;
+    const delivery = paste.delivery(item.slug);
+    if (delivery && !openTransferWindow(item.e.h, delivery)) {
+      warning.textContent = root.dataset.popupBlocked!;
+      warning.hidden = false;
+      return;
+    }
+    closePalette();
+    if (!delivery) window.location.href = item.e.h;
   }
 
   input.addEventListener("input", render);
   input.addEventListener("keydown", (e) => {
+    if (e.isComposing) return;
     if (e.key === "ArrowDown" && current.length > 0) {
       e.preventDefault();
       active = (active + 1) % current.length;

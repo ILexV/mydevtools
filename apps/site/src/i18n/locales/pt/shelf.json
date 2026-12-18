@@ -1,0 +1,15 @@
+{
+  "Title": "Arquivos e tarefas",
+  "Tasks": "Tarefas em segundo plano",
+  "Idle": "Nenhuma tarefa ativa",
+  "Files": "Arquivos",
+  "Add": "Adicionar",
+  "Clear": "Limpar",
+  "Hint": "Os arquivos e resultados ficam nesta aba até você removê-los ou recarregar a página. Arraste um arquivo para uma janela ou clique no nome para escolher a ferramenta.",
+  "Drag": "Arrastar para a janela de uma ferramenta",
+  "Open": "Abrir com…",
+  "Input": "Entrada",
+  "Result": "Resultado",
+  "Download": "Baixar",
+  "Remove": "Remover do painel"
+}

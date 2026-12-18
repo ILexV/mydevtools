@@ -6,10 +6,11 @@
  * Wallpaper bytes live in IndexedDB (`wallpaper.ts`), not in this JSON.
  */
 
-import type { Bounds, DeskState, DeskWindow, ShortcutPositions } from "./types.ts";
+import { MAX_DESKTOPS, type Bounds, type DeskState, type DeskWindow, type ShortcutPositions, type VirtualDesktop, type WindowSet } from "./types.ts";
 import { WALLPAPER_PRESETS, type WallpaperPresetId } from "./wallpaper.ts";
 import {
   DEFAULT_WIDGETS,
+  MAX_WORKSPACE_WINDOWS,
   WIDGET_IDS,
   isWidgetId,
   isWorkspaceId,
@@ -380,13 +381,57 @@ function readWorkspaces(value: unknown, slugs: ReadonlySet<string>): SavedWorksp
       if (item.mode !== "normal" && item.mode !== "maximized") continue;
       seen.add(item.slug);
       const groupId = typeof item.groupId === "string" && deskGroupIdKept(item.groupId) ? item.groupId : undefined;
-      windows.push({ slug: item.slug, bounds, mode: item.mode, ...(groupId ? { groupId } : {}) });
+      windows.push({
+        slug: item.slug,
+        bounds,
+        mode: item.mode,
+        ...(groupId ? { groupId } : {}),
+        ...(groupId && typeof item.tabActive === "boolean" ? { tabActive: item.tabActive } : {}),
+      });
     }
     if (windows.length === 0) continue;
     ids.add(candidate.id);
     result.push({ id: candidate.id, name, windows });
   }
   return result;
+}
+
+/** One portable layout, never the live desktop, preferences, window ids or tool data. */
+export function serializeWorkspace(workspace: Pick<SavedWorkspace, "name" | "windows">): string {
+  const groups = new Map<string, string>();
+  const windows = workspace.windows.map(({ slug, mode, bounds: { x, y, width, height }, groupId, tabActive }) => {
+    if (groupId && !groups.has(groupId)) groups.set(groupId, `group-${groups.size + 1}`);
+    return {
+      slug,
+      mode,
+      bounds: { x, y, width, height },
+      ...(groupId ? { groupId: groups.get(groupId), tabActive: tabActive === true } : {}),
+    };
+  });
+  return JSON.stringify({ format: "mydevtools.workspace", v: 1, name: workspace.name, windows }, null, 2);
+}
+
+export const WORKSPACE_FILE_LIMIT = 64 * 1024;
+
+/** Import only complete, recognized layouts. Imported identifiers never replace local saves. */
+export function parseWorkspace(raw: string, slugs: ReadonlySet<string>): SavedWorkspace | null {
+  if (raw.length > WORKSPACE_FILE_LIMIT) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isRecord(parsed) || parsed.format !== "mydevtools.workspace" || parsed.v !== 1 ||
+      !Array.isArray(parsed.windows) || parsed.windows.length > MAX_WORKSPACE_WINDOWS) return null;
+  const [workspace] = readWorkspaces([{ id: crypto.randomUUID(), name: parsed.name, windows: parsed.windows }], slugs);
+  if (!workspace || workspace.windows.length !== parsed.windows.length) return null;
+  for (let index = 0; index < workspace.windows.length; index++) {
+    const original = parsed.windows[index];
+    if (original.groupId !== workspace.windows[index]!.groupId) return null;
+    if (original.tabActive !== undefined && (typeof original.tabActive !== "boolean" || !original.groupId)) return null;
+  }
+  return workspace;
 }
 
 /** Saved layout window side, as a fraction of the desk. Exactly 1 stays. A larger side is refused. */
@@ -500,10 +545,34 @@ export function parseLayout(raw: string | null, slugs: ReadonlySet<string>, cate
   }
   if (!isRecord(parsed) || parsed.v !== 1 || !Array.isArray(parsed.windows)) return null;
   const seen = new Set<string>();
+  const active = readWindowSet(parsed.windows, parsed.activeId, slugs, categories, seen);
+  const virtual = parsed.virtual;
+  if (!isRecord(virtual) || !Array.isArray(virtual.others)) return active;
+  const name = typeof virtual.name === "string" && isWorkspaceName(virtual.name) ? virtual.name : "";
+  const others: VirtualDesktop[] = [];
+  for (const desk of virtual.others) {
+    if (others.length >= MAX_DESKTOPS - 1) break;
+    if (!isRecord(desk) || !Array.isArray(desk.windows) || typeof desk.name !== "string") continue;
+    if (desk.name && !isWorkspaceName(desk.name)) continue;
+    others.push({ name: desk.name, ...readWindowSet(desk.windows, desk.activeId, slugs, categories, seen) });
+  }
+  const index = typeof virtual.index === "number" && Number.isInteger(virtual.index)
+    ? Math.min(Math.max(0, virtual.index), others.length) : 0;
+  return { ...active, virtual: { name, index, others } };
+}
+
+/** Window ids are global to the page. Tool instances and category folders are local to one desktop. */
+function readWindowSet(
+  items: unknown[],
+  selected: unknown,
+  slugs: ReadonlySet<string>,
+  categories: ReadonlySet<string>,
+  seen: Set<string>,
+): WindowSet {
   const folders = new Set<string>();
   const tools = new Set<string>();
   const windows: DeskWindow[] = [];
-  for (const item of parsed.windows) {
+  for (const item of items) {
     const window = readWindow(item, slugs, categories);
     if (!window || seen.has(window.id)) continue;
     if (window.kind === "folder") {
@@ -517,11 +586,11 @@ export function parseLayout(raw: string | null, slugs: ReadonlySet<string>, cate
     seen.add(window.id);
     windows.push(window);
   }
-  const activeId = typeof parsed.activeId === "string" && seen.has(parsed.activeId) ? parsed.activeId : null;
+  const activeId = typeof selected === "string" && windows.some((window) => window.id === selected) ? selected : null;
   return { windows, activeId, concealed: false };
 }
 
-export function serializeLayout(state: DeskState): string {
+function savedWindowSet(state: WindowSet) {
   const windows = state.windows.map((window) => ({
     id: window.id,
     kind: window.kind,
@@ -529,12 +598,21 @@ export function serializeLayout(state: DeskState): string {
     tabActive: window.tabActive,
     groupId: window.groupId,
     instance: window.instance,
-    bounds: window.bounds,
-    previousBounds: window.previousBounds,
+    bounds: readBounds(window.bounds),
+    previousBounds: window.previousBounds && readBounds(window.previousBounds),
     mode: window.mode,
     modeBeforeMinimize: window.modeBeforeMinimize,
     dock: window.dock,
     z: window.z,
   }));
-  return JSON.stringify({ v: 1, activeId: state.activeId, windows });
+  return { activeId: state.activeId, windows };
+}
+
+export function serializeLayout(state: DeskState): string {
+  const virtual = state.virtual && {
+    index: state.virtual.index,
+    name: state.virtual.name,
+    others: state.virtual.others.map((desk) => ({ name: desk.name, ...savedWindowSet(desk) })),
+  };
+  return JSON.stringify({ v: 1, ...savedWindowSet(state), virtual });
 }

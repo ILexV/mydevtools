@@ -1,0 +1,55 @@
+---
+import Icon from "@/components/Icon.astro";
+import { t } from "@/i18n/messages";
+import type { LocaleCode } from "@/registry/locales";
+import "@/styles/tool-workspace.css";
+
+interface Props { lang: LocaleCode }
+const { lang } = Astro.props;
+const label = (key: string) => t(lang, "workspace", key);
+const views = ["Single", "Input", "Result", "Split"];
+const shortcuts = [
+  ["Run", "Enter"],
+  ["Split", "Shift + ,"],
+  ["Focus", "Shift + ."],
+  ["Fullscreen", "Shift + Enter"],
+];
+---
+
+<div class="ds-workspace" data-workspace hidden>
+  <div class="seg" data-workspace-views hidden>
+    {views.map((key) => (
+      <button type="button" data-view={key.toLowerCase()} aria-pressed="false" title={label(key)}>
+        {key === "Split" && <Icon name="tile" size={16} />}
+        {label(key)}
+      </button>
+    ))}
+  </div>
+  <div class="ds-workspace-tools">
+    <button type="button" class="ds-btn ds-btn-small" data-workspace-focus aria-pressed="false" aria-label={label("Focus")} title={label("Focus")} aria-keyshortcuts="Control+Shift+. Meta+Shift+.">
+      <svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M7 3H3v4m10-4h4v4M7 17H3v-4m10 4h4v-4"/><circle cx="10" cy="10" r="2.5"/></svg>
+      <span>{label("Focus")}</span>
+    </button>
+    <button type="button" class="ds-btn ds-btn-small" data-workspace-fullscreen aria-label={label("Fullscreen")} title={label("Fullscreen")} data-enter={label("Fullscreen")} data-exit={label("CloseFullscreen")} aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter">
+      <Icon name="maximize" size={16} /><Icon name="restore" size={16} />
+      <span>{label("Fullscreen")}</span>
+    </button>
+    <button type="button" class="ds-icon-btn" data-workspace-shortcuts aria-label={label("Shortcuts")} title={label("Shortcuts")} aria-haspopup="dialog">
+      <svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" stroke-linecap="round" stroke-width="1.6" fill="none" aria-hidden="true"><rect x="1.5" y="4" width="17" height="12" rx="2"/><path d="M5 7.5h.1m3.2 0h.1m3.2 0h.1m3.2 0h.1M5 10h.1m3.2 0h.1m3.2 0h.1m3.2 0h.1M7 12.7h6"/></svg>
+    </button>
+  </div>
+  <dialog class="ds-dialog" aria-labelledby="workspace-shortcuts-title">
+    <h2 id="workspace-shortcuts-title">{label("Shortcuts")}</h2>
+    <dl>
+      {shortcuts.map(([key, keys]) => (
+        <div data-shortcut={key}><dt>{label(key)}</dt><dd><kbd>Ctrl/⌘ + {keys}</kbd></dd></div>
+      ))}
+    </dl>
+    <form method="dialog"><button class="ds-btn ds-btn-small">{t(lang, "common", "CommandPalette_HintClose")}</button></form>
+  </dialog>
+  <template data-workspace-divider>
+    <div class="ds-editor-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label={label("Resize")} title={label("Resize")} aria-valuemin="25" aria-valuemax="75" aria-valuenow="50"></div>
+  </template>
+</div>
+
+<script>import "@/scripts/tool-workspace.client.ts";</script>

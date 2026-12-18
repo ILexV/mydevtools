@@ -1,0 +1,15 @@
+{
+  "ClipSearch": "Rechercher dans le presse-papiers",
+  "ClipNoMatches": "Aucun résultat.",
+  "ClipText": "Texte",
+  "ClipCode": "Code",
+  "ClipPin": "Épingler cette entrée",
+  "ClipUnpin": "Détacher cette entrée",
+  "ClipCompare": "Comparer à une autre entrée",
+  "ClipCancelCompare": "Annuler la comparaison",
+  "ClipChooseSecond": "Cliquez sur « Comparer » pour la deuxième entrée.",
+  "ClipSend": "Envoyer vers un outil",
+  "ClipRemove": "Supprimer cette entrée",
+  "ClipSensitive": "Données sensibles · supprimées après 1 minute, même si épinglées.",
+  "ClipUnavailable": "Cette entrée n’est plus disponible."
+}

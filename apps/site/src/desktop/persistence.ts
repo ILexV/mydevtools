@@ -8,6 +8,9 @@
 
 import { MAX_DESKTOPS, type Bounds, type DeskState, type DeskWindow, type ShortcutPositions, type VirtualDesktop, type WindowSet } from "./types.ts";
 import { WALLPAPER_PRESETS, type WallpaperPresetId } from "./wallpaper.ts";
+import { canReceive } from "../scripts/transfer-specs.ts";
+import { linkProblem, type WindowLink } from "./links.ts";
+import { windowMetadata } from "./window-meta.ts";
 import {
   DEFAULT_WIDGETS,
   MAX_WORKSPACE_WINDOWS,
@@ -16,7 +19,9 @@ import {
   isWorkspaceId,
   isWorkspaceName,
   workspaceListFull,
-  workspaceWindowListFull,
+  captureLinks,
+  restoreLinks,
+  type WorkspaceLink,
   type SavedWorkspace,
   type WidgetId,
   type WorkspaceWindow,
@@ -60,7 +65,7 @@ export interface DeskPrefs {
   locked: boolean;
   /** The shortcut-move hint stays hidden after the person dismisses it. */
   hintDismissed: boolean;
-  /** Named layouts: tool slugs and stage shares only. Missing on older records. */
+  /** Named layouts store window metadata and link endpoints, never tool data. */
   workspaces: SavedWorkspace[];
   /** Visible widget column, top to bottom. An empty list hides the column. */
   widgets: WidgetId[];
@@ -360,55 +365,128 @@ function readWidgets(value: unknown, fallback: WidgetId[]): WidgetId[] {
   return result;
 }
 
-/** Keep layouts that still name a known tool. Extra fields such as typed text are not copied. */
+const DOCKS: readonly string[] = ["left", "right", "top-left", "top-right", "bottom-left", "bottom-right"];
+
+function readDock(value: unknown): DeskWindow["dock"] {
+  return typeof value === "string" && DOCKS.includes(value) ? value as DeskWindow["dock"] : undefined;
+}
+
+/** Rebuild the graph from indices only. Never accept foreign window ids or live payloads. */
+export function readWorkspaceLinks(value: unknown, windows: readonly { slug: string }[]): WorkspaceLink[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > Math.max(0, windows.length - 1)) return null;
+  const links: WorkspaceLink[] = [];
+  const graph: WindowLink[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) return null;
+    const { source, target, paused } = item;
+    if (typeof source !== "number" || !Number.isInteger(source) || typeof target !== "number" || !Number.isInteger(target) ||
+        (paused !== undefined && typeof paused !== "boolean")) return null;
+    const from = windows[source];
+    const to = windows[target];
+    if (!from || !to || !canReceive(from.slug, to.slug) || linkProblem(graph, String(source), String(target))) return null;
+    graph.push({ id: String(target), sourceId: String(source), targetId: String(target) });
+    links.push({ source, target, ...(paused && { paused: true }) });
+  }
+  return links;
+}
+
+/** Local preferences may outlive tools. Portable files must be complete before we open anything. */
+export function readWorkspaceData(
+  value: unknown,
+  slugs: ReadonlySet<string>,
+  limit: number,
+  strict = true,
+): Omit<SavedWorkspace, "id"> | null {
+  if (!isRecord(value) || typeof value.name !== "string" || !Array.isArray(value.windows)) return null;
+  const name = value.name.trim();
+  if (!isWorkspaceName(name) || (strict && value.windows.length > limit)) return null;
+  const windows: WorkspaceWindow[] = [];
+  const seen = new Set<string>();
+  for (const item of value.windows) {
+    if (windows.length >= limit) break;
+    if (!isRecord(item) || typeof item.slug !== "string" || !slugs.has(item.slug)) continue;
+    const bounds = readFractionBounds(item.bounds);
+    if (!bounds || (item.mode !== "normal" && item.mode !== "maximized" && item.mode !== "minimized")) continue;
+    const instance = item.instance === undefined ? 1 : item.instance;
+    if (typeof instance !== "number" || !Number.isSafeInteger(instance) || instance < 1 || instance >= Number.MAX_SAFE_INTEGER) continue;
+    const key = `${item.slug}#${instance}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const groupId = typeof item.groupId === "string" && deskGroupIdKept(item.groupId) ? item.groupId : undefined;
+    const dock = item.mode !== "maximized" ? readDock(item.dock) : undefined;
+    const previousBounds = readFractionBounds(item.previousBounds);
+    const before = item.mode === "minimized" && (item.modeBeforeMinimize === "normal" || item.modeBeforeMinimize === "maximized")
+      ? item.modeBeforeMinimize : undefined;
+    const metadata = windowMetadata(item);
+    if (strict && (item.groupId !== groupId || item.dock !== dock || item.modeBeforeMinimize !== before ||
+        (item.previousBounds !== undefined && !previousBounds) ||
+        (item.tabActive !== undefined && (typeof item.tabActive !== "boolean" || !groupId)) ||
+        item.customTitle !== metadata.customTitle || item.tabColor !== metadata.tabColor ||
+        (item.tabPinned !== undefined && typeof item.tabPinned !== "boolean"))) return null;
+    windows.push({
+      slug: item.slug,
+      bounds,
+      mode: item.mode,
+      ...(item.instance !== undefined && { instance }),
+      ...(dock && { dock }),
+      ...(previousBounds && { previousBounds }),
+      ...(before && { modeBeforeMinimize: before }),
+      ...(groupId && { groupId }),
+      ...(groupId && typeof item.tabActive === "boolean" && { tabActive: item.tabActive }),
+      ...metadata,
+    });
+  }
+  // Filtering a retired tool shifts subsequent indices. Never redirect a link to its neighbour.
+  if (windows.length !== value.windows.length) return strict ? null : { name, windows };
+  const links = readWorkspaceLinks(value.links, windows);
+  const active = value.activeIndex;
+  const activeIndex = typeof active === "number" && Number.isInteger(active) && windows[active] && windows[active].mode !== "minimized"
+    ? active : undefined;
+  if (strict && (!links || activeIndex !== active)) return null;
+  return {
+    name,
+    windows,
+    ...(activeIndex !== undefined && { activeIndex }),
+    ...(links?.length && { links }),
+  };
+}
+
 function readWorkspaces(value: unknown, slugs: ReadonlySet<string>): SavedWorkspace[] {
   if (!Array.isArray(value)) return [];
   const result: SavedWorkspace[] = [];
   const ids = new Set<string>();
   for (const candidate of value) {
     if (workspaceListFull(result.length)) break;
-    if (!isRecord(candidate) || typeof candidate.id !== "string" || typeof candidate.name !== "string") continue;
-    const name = candidate.name.trim();
-    if (!isWorkspaceId(candidate.id) || ids.has(candidate.id) || !isWorkspaceName(name)) continue;
-    if (!Array.isArray(candidate.windows)) continue;
-    const windows: WorkspaceWindow[] = [];
-    const seen = new Set<string>();
-    for (const item of candidate.windows) {
-      if (workspaceWindowListFull(windows.length)) break;
-      if (!isRecord(item) || typeof item.slug !== "string" || !slugs.has(item.slug) || seen.has(item.slug)) continue;
-      const bounds = readFractionBounds(item.bounds);
-      if (!bounds) continue;
-      if (item.mode !== "normal" && item.mode !== "maximized") continue;
-      seen.add(item.slug);
-      const groupId = typeof item.groupId === "string" && deskGroupIdKept(item.groupId) ? item.groupId : undefined;
-      windows.push({
-        slug: item.slug,
-        bounds,
-        mode: item.mode,
-        ...(groupId ? { groupId } : {}),
-        ...(groupId && typeof item.tabActive === "boolean" ? { tabActive: item.tabActive } : {}),
-      });
-    }
-    if (windows.length === 0) continue;
+    if (!isRecord(candidate) || typeof candidate.id !== "string" || !isWorkspaceId(candidate.id) || ids.has(candidate.id)) continue;
+    const workspace = readWorkspaceData(candidate, slugs, MAX_WORKSPACE_WINDOWS, false);
+    if (!workspace?.windows.length) continue;
     ids.add(candidate.id);
-    result.push({ id: candidate.id, name, windows });
+    result.push({ id: candidate.id, ...workspace });
   }
   return result;
 }
 
 /** One portable layout, never the live desktop, preferences, window ids or tool data. */
-export function serializeWorkspace(workspace: Pick<SavedWorkspace, "name" | "windows">): string {
+export function portableWorkspace(workspace: Omit<SavedWorkspace, "id">): Omit<SavedWorkspace, "id"> {
   const groups = new Map<string, string>();
-  const windows = workspace.windows.map(({ slug, mode, bounds: { x, y, width, height }, groupId, tabActive }) => {
+  const windows = workspace.windows.map((window) => {
+    const { slug, mode, instance, bounds, groupId, tabActive, previousBounds, modeBeforeMinimize, dock } = window;
     if (groupId && !groups.has(groupId)) groups.set(groupId, `group-${groups.size + 1}`);
     return {
-      slug,
-      mode,
-      bounds: { x, y, width, height },
-      ...(groupId ? { groupId: groups.get(groupId), tabActive: tabActive === true } : {}),
+      slug, mode, instance, bounds: readBounds(bounds)!,
+      previousBounds: previousBounds && readBounds(previousBounds)!,
+      modeBeforeMinimize, dock,
+      ...(groupId && { groupId: groups.get(groupId), tabActive: tabActive === true }),
+      ...windowMetadata(window),
     };
   });
-  return JSON.stringify({ format: "mydevtools.workspace", v: 1, name: workspace.name, windows }, null, 2);
+  const links = workspace.links?.map(({ source, target, paused }) => ({ source, target, ...(paused && { paused: true }) }));
+  return { name: workspace.name, windows, activeIndex: workspace.activeIndex, links };
+}
+
+export function serializeWorkspace(workspace: Omit<SavedWorkspace, "id">): string {
+  return JSON.stringify({ format: "mydevtools.workspace", v: 1, ...portableWorkspace(workspace) }, null, 2);
 }
 
 export const WORKSPACE_FILE_LIMIT = 64 * 1024;
@@ -422,16 +500,9 @@ export function parseWorkspace(raw: string, slugs: ReadonlySet<string>): SavedWo
   } catch {
     return null;
   }
-  if (!isRecord(parsed) || parsed.format !== "mydevtools.workspace" || parsed.v !== 1 ||
-      !Array.isArray(parsed.windows) || parsed.windows.length > MAX_WORKSPACE_WINDOWS) return null;
-  const [workspace] = readWorkspaces([{ id: crypto.randomUUID(), name: parsed.name, windows: parsed.windows }], slugs);
-  if (!workspace || workspace.windows.length !== parsed.windows.length) return null;
-  for (let index = 0; index < workspace.windows.length; index++) {
-    const original = parsed.windows[index];
-    if (original.groupId !== workspace.windows[index]!.groupId) return null;
-    if (original.tabActive !== undefined && (typeof original.tabActive !== "boolean" || !original.groupId)) return null;
-  }
-  return workspace;
+  if (!isRecord(parsed) || parsed.format !== "mydevtools.workspace" || parsed.v !== 1) return null;
+  const workspace = readWorkspaceData(parsed, slugs, MAX_WORKSPACE_WINDOWS);
+  return workspace?.windows.length ? { id: crypto.randomUUID(), ...workspace } : null;
 }
 
 /** Saved layout window side, as a fraction of the desk. Exactly 1 stays. A larger side is refused. */
@@ -513,8 +584,7 @@ function readWindow(value: unknown, slugs: ReadonlySet<string>, categories: Read
   const bounds = readBounds(value.bounds);
   if (!bounds) return null;
   const mode = value.mode === "minimized" || value.mode === "maximized" ? value.mode : "normal";
-  const dockValues: readonly string[] = ["left", "right", "top-left", "top-right", "bottom-left", "bottom-right"];
-  const dock = typeof value.dock === "string" && dockValues.includes(value.dock) ? (value.dock as DeskWindow["dock"]) : undefined;
+  const dock = readDock(value.dock);
   const previous = readBounds(value.previousBounds) ?? undefined;
   const instance = openWindowInstance(value.instance);
   const modeBefore = value.modeBeforeMinimize === "maximized" ? "maximized" : value.modeBeforeMinimize === "normal" ? "normal" : undefined;
@@ -525,6 +595,7 @@ function readWindow(value: unknown, slugs: ReadonlySet<string>, categories: Read
     tabActive: value.tabActive === true ? true : undefined,
     groupId: typeof value.groupId === "string" && openWindowGroupIdKept(value.groupId) ? value.groupId : undefined,
     instance: openWindowKindInstance(value.kind, instance),
+    ...windowMetadata(value),
     bounds,
     previousBounds: previous,
     mode,
@@ -535,7 +606,7 @@ function readWindow(value: unknown, slugs: ReadonlySet<string>, categories: Read
 }
 
 /** `null` means the payload is unusable and the desk should start empty. */
-export function parseLayout(raw: string | null, slugs: ReadonlySet<string>, categories: ReadonlySet<string>): DeskState | null {
+export function parseLayout(raw: string | null, slugs: ReadonlySet<string>, categories: ReadonlySet<string>): (DeskState & { links?: WindowLink[] }) | null {
   if (!raw) return null;
   let parsed: unknown;
   try {
@@ -546,19 +617,31 @@ export function parseLayout(raw: string | null, slugs: ReadonlySet<string>, cate
   if (!isRecord(parsed) || parsed.v !== 1 || !Array.isArray(parsed.windows)) return null;
   const seen = new Set<string>();
   const active = readWindowSet(parsed.windows, parsed.activeId, slugs, categories, seen);
+  const state: DeskState & { links?: WindowLink[] } = active;
   const virtual = parsed.virtual;
-  if (!isRecord(virtual) || !Array.isArray(virtual.others)) return active;
-  const name = typeof virtual.name === "string" && isWorkspaceName(virtual.name) ? virtual.name : "";
-  const others: VirtualDesktop[] = [];
-  for (const desk of virtual.others) {
-    if (others.length >= MAX_DESKTOPS - 1) break;
-    if (!isRecord(desk) || !Array.isArray(desk.windows) || typeof desk.name !== "string") continue;
-    if (desk.name && !isWorkspaceName(desk.name)) continue;
-    others.push({ name: desk.name, ...readWindowSet(desk.windows, desk.activeId, slugs, categories, seen) });
+  let intact = active.windows.length === parsed.windows.length;
+  if (isRecord(virtual) && Array.isArray(virtual.others)) {
+    const name = typeof virtual.name === "string" && isWorkspaceName(virtual.name) ? virtual.name : "";
+    const others: VirtualDesktop[] = [];
+    for (const desk of virtual.others) {
+      if (others.length >= MAX_DESKTOPS - 1) break;
+      if (!isRecord(desk) || !Array.isArray(desk.windows) || typeof desk.name !== "string") continue;
+      if (desk.name && !isWorkspaceName(desk.name)) continue;
+      const set = readWindowSet(desk.windows, desk.activeId, slugs, categories, seen);
+      intact &&= set.windows.length === desk.windows.length;
+      others.push({ name: desk.name, ...set });
+    }
+    intact &&= others.length === virtual.others.length;
+    const index = typeof virtual.index === "number" && Number.isInteger(virtual.index)
+      ? Math.min(Math.max(0, virtual.index), others.length) : 0;
+    state.virtual = { name, index, others };
   }
-  const index = typeof virtual.index === "number" && Number.isInteger(virtual.index)
-    ? Math.min(Math.max(0, virtual.index), others.length) : 0;
-  return { ...active, virtual: { name, index, others } };
+  if (intact && Array.isArray(parsed.links) && parsed.links.length) {
+    const windows = layoutWindows(state);
+    const links = readWorkspaceLinks(parsed.links, windows);
+    if (links) state.links = restoreLinks(links, windows.map((window) => window.id));
+  }
+  return state;
 }
 
 /** Window ids are global to the page. Tool instances and category folders are local to one desktop. */
@@ -598,6 +681,7 @@ function savedWindowSet(state: WindowSet) {
     tabActive: window.tabActive,
     groupId: window.groupId,
     instance: window.instance,
+    ...windowMetadata(window),
     bounds: readBounds(window.bounds),
     previousBounds: window.previousBounds && readBounds(window.previousBounds),
     mode: window.mode,
@@ -608,11 +692,16 @@ function savedWindowSet(state: WindowSet) {
   return { activeId: state.activeId, windows };
 }
 
-export function serializeLayout(state: DeskState): string {
+function layoutWindows(state: DeskState): DeskWindow[] {
+  return state.virtual ? state.windows.concat(...state.virtual.others.map((desk) => desk.windows)) : state.windows;
+}
+
+export function serializeLayout(state: DeskState, links: readonly WindowLink[] = []): string {
   const virtual = state.virtual && {
     index: state.virtual.index,
     name: state.virtual.name,
     others: state.virtual.others.map((desk) => ({ name: desk.name, ...savedWindowSet(desk) })),
   };
-  return JSON.stringify({ v: 1, ...savedWindowSet(state), virtual });
+  const edges = links.length ? captureLinks(links, layoutWindows(state).map((window) => window.id)) : undefined;
+  return JSON.stringify({ v: 1, ...savedWindowSet(state), virtual, links: edges });
 }

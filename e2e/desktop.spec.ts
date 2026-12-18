@@ -64,6 +64,31 @@ test("two tools side by side keep input across minimize and show desktop", async
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
+test("a shared divider resizes both neighbours without starting desktop selection", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 960 });
+  await openDesk(page);
+  await launch(page, "UUID", "uuid-generator");
+  await launch(page, "JSON Beautifier", "json-beautifier");
+  await launch(page, "Base64", "base64-encoder");
+  await page.locator(".desk-window.is-active [data-layout-picker]").click();
+  await page.locator('[data-desk-menu] [data-scheme="SplitPrimary"]').click();
+  const divider = page.locator('[data-divider="x"]');
+  const left = page.locator(".desk-window.is-active");
+  const before = (await left.boundingBox())!;
+  const box = (await divider.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 3;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 90, y, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => (await left.boundingBox())!.width).toBeCloseTo(before.width - 90, 0);
+  const right = page.locator('.desk-window:has(iframe[data-tool-slug="uuid-generator"])');
+  expect((await right.boundingBox())!.x).toBeCloseTo(box.x + box.width - 90, 0);
+  await divider.dblclick();
+  await expect.poll(async () => Math.abs((await left.boundingBox())!.width - (await right.boundingBox())!.width)).toBeLessThanOrEqual(1);
+});
+
 test("closing a window with input asks first; staying keeps the text", async ({ page }) => {
   // A slow image keeps the frame's `load` far behind its markup, as on a real network:
   // text typed before `load` must still count as input.

@@ -1,0 +1,21 @@
+[data-session-drafts] {
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--mdt-border-soft);
+}
+
+[data-session-drafts] summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+[data-session-drafts] > :not(summary, :empty),
+[data-session-drafts] .desk-workspace-actions {
+  margin-block-start: 0.55rem;
+}
+
+[data-workspaces-dialog] .desk-workspace-actions .ds-btn,
+[data-draft-save] {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

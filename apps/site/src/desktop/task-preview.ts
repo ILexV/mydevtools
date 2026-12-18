@@ -1,19 +1,103 @@
 import "./task-preview.css";
+import type { DeskWindow } from "./types.ts";
+import { colorWindow } from "./window-controls.ts";
 
 const HOVER_DELAY = 180;
 const HIDE_DELAY = 140;
 const VIEWPORT_GAP = 8;
 const POPUP_GAP = 8;
 
+/**
+ * Miniaturise the live frame's visible layout and colours. Only draw geometry:
+ * no field values, tool text, images or cloned documents ever leave the frame.
+ * Bound the walk even for a large table or syntax-highlighted result.
+ */
+export function windowThumbnail(frame: HTMLIFrameElement | null): HTMLElement {
+  const thumb = document.createElement("span");
+  thumb.className = "desk-window-thumbnail";
+  thumb.setAttribute("aria-hidden", "true");
+  const doc = frame?.contentDocument;
+  const root = doc?.body;
+  const width = doc?.documentElement.clientWidth;
+  const height = doc?.documentElement.clientHeight;
+  // A tab restored in the background is not loaded until activation. Show its
+  // actual position on the desktop rather than waking it for the preview.
+  const position = () => {
+    const owner = frame?.closest<HTMLElement>(".desk-window");
+    const stage = frame?.closest<HTMLElement>("[data-desk-stage]");
+    if (!owner || !stage?.clientWidth || !stage.clientHeight) return thumb;
+    const marker = document.createElement("span");
+    marker.className = "desk-window-footprint";
+    if (!owner.classList.contains("is-max")) {
+      marker.style.left = `${100 * parseFloat(owner.style.left) / stage.clientWidth}%`;
+      marker.style.top = `${100 * parseFloat(owner.style.top) / stage.clientHeight}%`;
+      marker.style.width = `${100 * parseFloat(owner.style.width) / stage.clientWidth}%`;
+      marker.style.height = `${100 * parseFloat(owner.style.height) / stage.clientHeight}%`;
+    }
+    marker.textContent = frame?.title.slice(0, 2).toUpperCase() ?? "";
+    thumb.append(marker);
+    return thumb;
+  };
+  if (!doc || !root || !width || !height) return position();
+  const canvas = document.createElement("canvas");
+  canvas.width = 360;
+  canvas.height = 200;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return position();
+  const scale = Math.min(canvas.width / width, canvas.height / height);
+  ctx.translate((canvas.width - width * scale) / 2, (canvas.height - height * scale) / 2);
+  ctx.scale(scale, scale);
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+  let painted = false;
+  for (let i = 0; i < 500; i++) {
+    const element = walker.nextNode() as Element | null;
+    if (!element) break;
+    const box = element.getBoundingClientRect();
+    if (!box.width || !box.height || box.bottom <= 0 || box.top >= height || box.right <= 0 || box.left >= width) continue;
+    const style = getComputedStyle(element);
+    if (style.visibility === "hidden" || style.opacity === "0") continue;
+    const { x, y, width: w, height: h } = box;
+    const field = element.matches("button, input, select, textarea, pre, canvas, .cm-editor, .ds-dropzone");
+    const fill = style.backgroundColor !== "rgba(0, 0, 0, 0)";
+    if (fill || field || parseFloat(style.borderTopWidth)) {
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, Math.min(parseFloat(style.borderTopLeftRadius) || 0, w / 2, h / 2));
+      if (fill) {
+        ctx.fillStyle = style.backgroundColor;
+        ctx.fill();
+      }
+      if (field || parseFloat(style.borderTopWidth)) {
+        ctx.lineWidth = Math.max(1, 1 / scale);
+        ctx.strokeStyle = style.color;
+        ctx.globalAlpha = 0.36;
+        ctx.stroke();
+        painted = true;
+      }
+    }
+    if (element.matches("button, label, legend, h1, h2, h3, .cm-line, th, td, p, svg")) {
+      ctx.fillStyle = style.color;
+      ctx.globalAlpha = 0.5;
+      const line = Math.min(h, 5);
+      ctx.fillRect(x + w * 0.1, y + (Math.min(h, 40) - line) / 2, Math.min(112, w * 0.8), line);
+      painted = true;
+    }
+  }
+  if (!painted) return position();
+  thumb.append(canvas);
+  return thumb;
+}
+
 export function createTaskPreview(
   host: HTMLElement,
   options: {
     strings: Record<string, string>;
+    thumbnail: (id: string) => HTMLElement;
     describe: (id: string) => { title: string; state: "active" | "minimized" | "open"; dirty: boolean } | null;
     activate: (id: string) => void;
     close: (id: string) => Promise<void>;
   },
-): { bind(button: HTMLButtonElement, id: string): void; hide(): void } {
+): { bind(button: HTMLButtonElement, id: string, records: readonly DeskWindow[]): void; hide(): void } {
   const popup = document.createElement("section");
   popup.id = "desk-task-preview";
   popup.className = "desk-task-preview";
@@ -51,10 +135,15 @@ export function createTaskPreview(
   closeButton.className = "desk-task-preview-action ds-btn ds-btn-small";
   closeButton.textContent = options.strings.Close || "Close";
   actions.append(openButton, closeButton);
-  popup.append(title, details, actions);
+  const preview = document.createElement("div");
+  preview.className = "desk-task-visual";
+  const copies = document.createElement("div");
+  copies.className = "desk-task-copies";
+  popup.append(title, preview, details, actions, copies);
   document.body.append(popup);
 
   const ids = new WeakMap<HTMLButtonElement, string>();
+  const groups = new WeakMap<HTMLButtonElement, readonly DeskWindow[]>();
   let activeTrigger: HTMLButtonElement | null = null;
   let activeId: string | null = null;
   let pointerTrigger: HTMLButtonElement | null = null;
@@ -102,6 +191,8 @@ export function createTaskPreview(
     const focusWasInside = popup.contains(document.activeElement);
     trigger?.setAttribute("aria-expanded", "false");
     popup.hidden = true;
+    if (preview.firstChild) preview.replaceChildren();
+    if (copies.firstChild) copies.replaceChildren();
     activeTrigger = null;
     activeId = null;
     pointerInPopup = false;
@@ -135,6 +226,21 @@ export function createTaskPreview(
     activeId = id;
     trigger.setAttribute("aria-expanded", "true");
     title.textContent = description.title;
+    preview.replaceChildren(options.thumbnail(id));
+    copies.replaceChildren();
+    for (const item of groups.get(trigger) ?? []) {
+      if (item.id === id) continue;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "ds-btn ds-btn-small";
+      colorWindow(button, item);
+      button.textContent = item.customTitle ?? options.describe(item.id)?.title ?? "";
+      button.addEventListener("click", () => {
+        dismiss(true);
+        options.activate(item.id);
+      });
+      copies.append(button);
+    }
     state.textContent =
       options.strings[
         description.state === "active" ? "ActiveWindow" : description.state === "minimized" ? "Minimized" : "WindowOpen"
@@ -291,8 +397,9 @@ export function createTaskPreview(
   );
 
   return {
-    bind(button, id) {
+    bind(button, id, records) {
       ids.set(button, id);
+      if (records.length > 1) groups.set(button, records);
       if (button.title && !button.hasAttribute("aria-label")) button.setAttribute("aria-label", button.title);
       button.removeAttribute("title");
       button.setAttribute("aria-haspopup", "dialog");

@@ -1,0 +1,15 @@
+{
+  "SplitResize": "拖动可同时调整两侧大小。双击或按 Enter 键可均分。",
+  "SplitCompanion": "选择另一侧的窗口",
+  "SplitArrange": "排列窗口",
+  "SplitWide": "左侧较宽（65/35）",
+  "SplitPrimary": "主窗口和两个侧窗",
+  "SplitGrid": "四窗口网格",
+  "SplitThree": "三列",
+  "SplitFour": "四列",
+  "SplitSaved": "自定义布局 · {count} 个窗口",
+  "SplitNeed": "至少打开 {count} 个窗口才能使用此布局。",
+  "SplitSave": "保存当前布局",
+  "SplitStored": "已为此屏幕尺寸保存布局。",
+  "SplitClear": "清除此尺寸的布局"
+}

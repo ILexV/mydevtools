@@ -1,0 +1,7 @@
+{
+  "PresetPrism": "프리즘",
+  "PresetBlueprint": "청사진",
+  "PresetFacets": "다면체",
+  "ResourceTitle": "데스크톱 리소스",
+  "ResourceStats": "창: {total} · 표시 중: {visible} · 로드됨: {loaded} · 편집기: {editors} · WASM 다운로드: {wasm}"
+}

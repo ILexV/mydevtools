@@ -1,0 +1,15 @@
+{
+  "ClipSearch": "クリップボードを検索",
+  "ClipNoMatches": "一致する項目はありません。",
+  "ClipText": "テキスト",
+  "ClipCode": "コード",
+  "ClipPin": "項目を固定",
+  "ClipUnpin": "固定を解除",
+  "ClipCompare": "別の項目と比較",
+  "ClipCancelCompare": "比較をキャンセル",
+  "ClipChooseSecond": "2 件目の項目で「比較」を選択してください。",
+  "ClipSend": "ツールに送る",
+  "ClipRemove": "項目を削除",
+  "ClipSensitive": "機密データ · 固定しても 1 分後に削除されます。",
+  "ClipUnavailable": "この項目はもう利用できません。"
+}

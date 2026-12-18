@@ -1,0 +1,21 @@
+{
+  "WinEdit": "名称和标签页颜色",
+  "WinName": "窗口名称",
+  "WinDoubleClick": "双击重命名",
+  "WinColor": "标签页颜色",
+  "WinColor_none": "无颜色",
+  "WinColor_blue": "蓝色",
+  "WinColor_violet": "紫色",
+  "WinColor_pink": "粉色",
+  "WinColor_red": "红色",
+  "WinColor_orange": "橙色",
+  "WinColor_green": "绿色",
+  "WinPin": "固定标签页",
+  "WinUnpin": "取消固定标签页",
+  "WinHint": "名称留空时使用工具名称。关闭分组或其他窗口时，已固定的标签页将保持打开。",
+  "WinPinnedKept": "已固定的标签页仍处于打开状态。",
+  "WinMoveTab": "将标签页移至“{name}”",
+  "WinHistory": "最近关闭的窗口",
+  "WinClear": "清除历史记录",
+  "WinHistoryHint": "在此桌面重新打开窗口，不恢复输入的数据。刷新页面后历史记录将被清除。"
+}

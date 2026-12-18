@@ -1,0 +1,15 @@
+{
+  "ClipSearch": "Pesquisar na área de transferência",
+  "ClipNoMatches": "Nenhum resultado.",
+  "ClipText": "Texto",
+  "ClipCode": "Código",
+  "ClipPin": "Fixar item",
+  "ClipUnpin": "Desafixar item",
+  "ClipCompare": "Comparar com outro item",
+  "ClipCancelCompare": "Cancelar comparação",
+  "ClipChooseSecond": "Clique em “Comparar” no segundo item.",
+  "ClipSend": "Enviar para uma ferramenta",
+  "ClipRemove": "Remover item",
+  "ClipSensitive": "Dados confidenciais · removidos após 1 minuto, mesmo se fixados.",
+  "ClipUnavailable": "Este item não está mais disponível."
+}

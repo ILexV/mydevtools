@@ -1,0 +1,14 @@
+{
+  "LauncherPlaceholder": "Pesquisar ou colar · > comandos · @ área de trabalho · = cálculo · 10 MB em KB",
+  "LauncherCloseAll": "Fechar todas as janelas",
+  "LauncherSplit": "Dividir a tela",
+  "LauncherLayout": "Layouts de janelas",
+  "LauncherCurrentDesk": "Área de trabalho atual",
+  "LauncherSwitchDesk": "Alternar área de trabalho",
+  "LauncherDate": "Converter data ou hora",
+  "LauncherResult": "Resultado",
+  "LauncherMathHelp": "Insira uma expressão, como = (2 + 3) * 4. Use números finitos e não divida por zero.",
+  "LauncherNoDesk": "Nenhuma área de trabalho encontrada.",
+  "LauncherNoCommand": "Nenhum comando encontrado.",
+  "LauncherNoWindows": "Nenhum comando encontrado. Abra uma janela para usar os comandos de janela."
+}

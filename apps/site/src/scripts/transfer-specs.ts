@@ -23,7 +23,7 @@ export interface SourceSpec {
   panel: string;
   actions?: string;
   value: string;
-  read: "value" | "text" | "html" | "codemirror" | "data-copy-lines";
+  read: "value" | "text" | "html" | "event" | "data-copy-lines";
   mediaType: TransferMediaType;
 }
 
@@ -38,7 +38,7 @@ export const TEXT_TARGETS = ["base64-encoder", "hash-calculator", "url-encoder",
 export const STRUCTURED_TARGETS: Record<TransferMediaType, readonly string[]> = {
   "text/plain": TEXT_TARGETS,
   "text/html": ["html-entity-encoder", "base64-encoder", "hash-calculator"],
-  "application/json": ["json-beautifier", "json-to-typescript", "base64-encoder", "hash-calculator"],
+  "application/json": ["json-beautifier", "json-to-typescript", "jsonpath-query", "base64-encoder", "hash-calculator"],
   "application/xml": ["xml-beautifier", "base64-encoder", "hash-calculator"],
   "application/yaml": ["yaml-beautifier-validator", "base64-encoder", "hash-calculator"],
   "application/jwt": ["jwt-decoder", "hash-calculator", "base64-encoder"],
@@ -62,14 +62,15 @@ export const SOURCES: Record<string, SourceSpec> = {
   "jwt-encoder": { panel: "[data-jwte-output-panel]", value: "[data-jwte-output]", read: "value", mediaType: "application/jwt" },
   "jwt-decoder": { panel: "[data-jwtd-output]", value: "[data-jwtd-payload]", read: "value", mediaType: "application/json" },
   "cron-generator": { panel: "[data-crong-output-panel]", value: "[data-crong-output]", read: "text", mediaType: "application/cron" },
-  "json-to-typescript": { panel: "[data-jts-output-panel]", value: "[data-jts-output]", read: "codemirror", mediaType: "text/plain" },
-  "yaml-beautifier-validator": { panel: "[data-yaml-output-panel]", value: "[data-yaml-output]", read: "codemirror", mediaType: "application/yaml" },
-  "json-beautifier": { panel: "[data-json-tool] > .ds-card", actions: "[data-json-tool] > .ds-card > .ds-panel-head .ds-panel-actions", value: "[data-json-editor]", read: "codemirror", mediaType: "application/json" },
-  "xml-beautifier": { panel: "[data-xml-tool] > .ds-card", actions: "[data-xml-tool] > .ds-card > .ds-panel-head .ds-panel-actions", value: "[data-xml-editor]", read: "codemirror", mediaType: "application/xml" },
+  "json-to-typescript": { panel: "[data-jts-output-panel]", value: "[data-jts-output]", read: "event", mediaType: "text/plain" },
+  "jsonpath-query": { panel: "[data-jsonpath-panel]", value: "[data-jsonpath-results]", read: "event", mediaType: "application/json" },
+  "yaml-beautifier-validator": { panel: "[data-yaml-output-panel]", value: "[data-yaml-output]", read: "event", mediaType: "application/yaml" },
+  "json-beautifier": { panel: "[data-json-tool] > .ds-card", actions: "[data-json-tool] > .ds-card > .ds-panel-head .ds-panel-actions", value: "[data-json-editor]", read: "event", mediaType: "application/json" },
+  "xml-beautifier": { panel: "[data-xml-tool] > .ds-card", actions: "[data-xml-tool] > .ds-card > .ds-panel-head .ds-panel-actions", value: "[data-xml-editor]", read: "event", mediaType: "application/xml" },
   "text-case-converter": { panel: "[data-tcc-tool] > .ds-card", actions: "[data-tcc-tool] > .ds-card > .ds-panel-head .ds-panel-actions", value: "[data-tcc-textarea]", read: "value", mediaType: "text/plain" },
   "markdown-preview": { panel: "[data-md-output-panel]", value: "[data-md-output]", read: "html", mediaType: "text/html" },
   "markdown-to-pdf": { panel: "[data-md-pdf-output-panel]", value: "[data-md-pdf-output]", read: "html", mediaType: "text/html" },
-  "pdf-to-text": { panel: "[data-pdft-result]", value: "[data-pdft-preview]", read: "value", mediaType: "text/plain" },
+  "pdf-to-text": { panel: "[data-pdft-result]", value: "[data-pdft-preview]", read: "event", mediaType: "text/plain" },
 };
 
 /** Exact input adapters and their useful default action. */
@@ -81,10 +82,27 @@ export const TARGETS: Record<string, TargetSpec> = {
   "text-case-converter": { root: "[data-tcc-tool]", input: "[data-tcc-textarea]", write: "value" },
   "json-beautifier": { root: "[data-json-tool]", input: "[data-json-editor]", write: "codemirror", action: "[data-json-format]" },
   "json-to-typescript": { root: "[data-jts-tool]", input: "[data-jts-input]", write: "codemirror", action: "[data-jts-convert]" },
+  "jsonpath-query": { root: "[data-jsonpath-tool]", input: "[data-jsonpath-document]", write: "value", action: "[data-jsonpath-query]" },
   "xml-beautifier": { root: "[data-xml-tool]", input: "[data-xml-editor]", write: "codemirror", action: "[data-xml-format]" },
   "yaml-beautifier-validator": { root: "[data-yaml-tool]", input: "[data-yaml-input]", write: "codemirror", action: "[data-yaml-format]" },
   "jwt-decoder": { root: "[data-jwtd-tool]", input: "[data-jwtd-encoded]", write: "value" },
   "cron-parser": { root: "[data-cronp-tool]", input: "[data-cronp-input]", write: "value", action: "[data-cronp-parse]" },
+};
+
+/** Root-only adapters do not make an input eligible for unsolicited live writes. */
+export const FLOW_ROOTS: Record<string, TargetSpec> = {
+  "base32-encoder": { root: "[data-b32-tool]", input: "[data-b32-input]", write: "value", action: "[data-b32-encode]" },
+  "base58-encoder": { root: "[data-b58-tool]", input: "[data-b58-input]", write: "value", action: "[data-b58-encode]" },
+  "hex-encoder": { root: "[data-hex-tool]", input: "[data-hex-input]", write: "value", action: "[data-hex-encode]" },
+  "date-converter": { root: "[data-date-tool]", input: "[data-date-input]", write: "value", action: "[data-date-convert]" },
+  "hmac-calculator": { root: "[data-hmac-tool]", input: "[data-hmac-message]", write: "value", action: "[data-hmac-calculate]" },
+  "markdown-preview": { root: "[data-md-tool]", input: "[data-md-input]", write: "value" },
+  "markdown-to-pdf": { root: "[data-md-pdf-tool]", input: "[data-md-pdf-input]", write: "value" },
+};
+
+export const FLOW_BINARY_INPUTS: Record<string, true> = {
+  "base64-encoder": true, "base32-encoder": true, "base58-encoder": true,
+  "hex-encoder": true, "qr-scanner": true, "pdf-to-text": true,
 };
 
 export function isTransferMediaType(value: string): value is TransferMediaType {

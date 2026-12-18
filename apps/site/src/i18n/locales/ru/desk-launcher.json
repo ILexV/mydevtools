@@ -1,0 +1,14 @@
+{
+  "LauncherPlaceholder": "Поиск или вставка · > команды · @ стол · = вычисления · 10 MB в KB",
+  "LauncherCloseAll": "Закрыть все окна",
+  "LauncherSplit": "Разделить экран",
+  "LauncherLayout": "Раскладка окон",
+  "LauncherCurrentDesk": "Текущий рабочий стол",
+  "LauncherSwitchDesk": "Перейти на рабочий стол",
+  "LauncherDate": "Преобразовать дату или время",
+  "LauncherResult": "Результат",
+  "LauncherMathHelp": "Введите выражение, например = (2 + 3) * 4. Используйте конечные числа и не делите на ноль.",
+  "LauncherNoDesk": "Рабочий стол не найден.",
+  "LauncherNoCommand": "Команда не найдена.",
+  "LauncherNoWindows": "Команда не найдена. Чтобы управлять окнами, сначала откройте окно."
+}

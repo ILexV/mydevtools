@@ -3,6 +3,13 @@
    chrome and the SEO block after an inline head script sets `html.is-embed`.
    The nodes stay in the HTML so a crawler of the canonical URL still sees them. */
 
+/* Keep editor state and workers alive when a tab or workspace is parked. */
+html.is-embed.desk-paused *,
+html.is-embed.desk-paused *::before,
+html.is-embed.desk-paused *::after {
+  animation-play-state: paused !important;
+}
+
 html.is-embed .site-header,
 html.is-embed .site-footer,
 html.is-embed .nav-scrim,

@@ -85,7 +85,12 @@ export function detectPaste(raw: string): { kind: Kind; payload: string } | null
 }
 
 /** Keep recognized text out of the searchable field, form history and rendered results. */
-export function bindPalettePaste(input: HTMLInputElement, strings: Strings, render: () => void) {
+export function bindPalettePaste(
+  input: HTMLInputElement,
+  strings: Strings,
+  render: () => void,
+  extra?: (raw: string) => { kind: string; slugs: readonly string[]; payload: string } | null,
+) {
   let pending: { title: string; slugs: readonly string[]; payload: string } | null = null;
   const clear = () => { pending = null; };
   input.addEventListener("input", clear);
@@ -93,14 +98,14 @@ export function bindPalettePaste(input: HTMLInputElement, strings: Strings, rend
   input.addEventListener("paste", (event) => {
     const text = event.clipboardData?.getData("text/plain");
     if (!text) return;
-    const data = detectPaste(text);
+    const data = text.length > MAX_PASTE ? null : extra?.(text) ?? detectPaste(text);
     if (!data && text.length <= MAX_PASTE) return;
     event.preventDefault();
     input.value = data?.kind ?? "";
     input.select();
     pending = data ? {
       title: formatString(strings.Detected, data.kind, formatBytes(new Blob([text]).size)),
-      slugs: actions[data.kind],
+      slugs: "slugs" in data ? data.slugs : actions[data.kind],
       payload: data.payload,
     } : { title: strings.TooLarge, slugs: [], payload: "" };
     render();

@@ -1,0 +1,15 @@
+{
+  "SplitResize": "Arrastra para ajustar ambos lados. Haz doble clic o pulsa Intro para igualarlos.",
+  "SplitCompanion": "Elige una ventana para el otro lado",
+  "SplitArrange": "Organizar ventanas",
+  "SplitWide": "Panel izquierdo ancho (65/35)",
+  "SplitPrimary": "Ventana principal y dos más",
+  "SplitGrid": "Cuadrícula de cuatro ventanas",
+  "SplitThree": "Tres columnas",
+  "SplitFour": "Cuatro columnas",
+  "SplitSaved": "Diseño personalizado · {count}",
+  "SplitNeed": "Abre al menos {count} ventanas para usar este diseño.",
+  "SplitSave": "Guardar diseño actual",
+  "SplitStored": "Diseño guardado para este tamaño de pantalla.",
+  "SplitClear": "Borrar diseños de este tamaño"
+}

@@ -1,0 +1,21 @@
+{
+  "WinEdit": "Nome e cor da aba",
+  "WinName": "Nome da janela",
+  "WinDoubleClick": "Clique duas vezes para renomear",
+  "WinColor": "Cor da aba",
+  "WinColor_none": "Sem cor",
+  "WinColor_blue": "Azul",
+  "WinColor_violet": "Violeta",
+  "WinColor_pink": "Rosa",
+  "WinColor_red": "Vermelho",
+  "WinColor_orange": "Laranja",
+  "WinColor_green": "Verde",
+  "WinPin": "Fixar aba",
+  "WinUnpin": "Desafixar aba",
+  "WinHint": "Deixe o nome em branco para usar o da ferramenta. As abas fixadas ficam abertas ao fechar um grupo ou outras janelas.",
+  "WinPinnedKept": "As abas fixadas continuam abertas.",
+  "WinMoveTab": "Mover aba para {name}",
+  "WinHistory": "Fechadas recentemente",
+  "WinClear": "Limpar histórico",
+  "WinHistoryHint": "Reabra as janelas nesta área de trabalho sem os dados inseridos. O histórico é apagado ao recarregar a página."
+}

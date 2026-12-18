@@ -1,0 +1,7 @@
+{
+  "PresetPrism": "Prisma",
+  "PresetBlueprint": "Planta",
+  "PresetFacets": "Facetas",
+  "ResourceTitle": "Recursos da área de trabalho",
+  "ResourceStats": "Janelas: {total} · Visíveis: {visible} · Carregadas: {loaded} · Editores: {editors} · Transferências WASM: {wasm}"
+}

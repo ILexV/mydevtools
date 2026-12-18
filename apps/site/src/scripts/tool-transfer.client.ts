@@ -1,5 +1,5 @@
 import { ACTIVITY_CONTROLS, frameActivity, type TransferDelivery } from "@/desktop/frame-bridge";
-import { linkPayloadTooLarge, SOURCES, STRUCTURED_TARGETS, TARGETS, type SourceSpec, type TargetSpec, type TransferMediaType } from "@/scripts/transfer-specs";
+import { FLOW_BINARY_INPUTS, FLOW_ROOTS, linkPayloadTooLarge, SOURCES, STRUCTURED_TARGETS, TARGETS, type SourceSpec, type TargetSpec, type TransferMediaType } from "@/scripts/transfer-specs";
 import { deliverFiles } from "@/desktop/file-delivery";
 import { openTransferWindow, PALETTE_INPUT } from "./transfer-window.ts";
 
@@ -31,17 +31,24 @@ interface TransferRequest {
 const PALETTE_TARGETS: Record<string, TargetSpec> = {
   "json-beautifier": TARGETS["json-beautifier"],
   "json-to-typescript": TARGETS["json-to-typescript"],
-  "jsonpath-query": { root: "[data-jsonpath-tool]", input: "[data-jsonpath-document]", write: "value" },
+  "jsonpath-query": { ...TARGETS["jsonpath-query"], action: undefined },
   "data-format-converter": { root: "[data-converter-tool]", input: "[data-converter-file]", write: "value", action: "[data-converter-open]" },
   "jwt-decoder": TARGETS["jwt-decoder"],
   "base64-encoder": { ...TARGETS["base64-encoder"], action: "[data-b64-decode]" },
-  "hex-encoder": { root: "[data-hex-tool]", input: "[data-hex-input]", write: "value", action: "[data-hex-encode]" },
+  "hex-encoder": FLOW_ROOTS["hex-encoder"],
   "url-encoder": TARGETS["url-encoder"],
   "qr-code-generator": { root: "[data-qrg-tool]", input: "[data-qrg-content]", write: "value" },
-  "date-converter": { root: "[data-date-tool]", input: "[data-date-input]", write: "value", action: "[data-date-convert]" },
+  "date-converter": FLOW_ROOTS["date-converter"],
   "xml-beautifier": TARGETS["xml-beautifier"],
   "color-converter": { root: "[data-color-tool]", input: "[data-color-hex]", write: "value" },
   "uuid-generator": { root: "[data-uuid-tool]", input: "[data-uuid-inspect]", write: "value" },
+};
+
+const ROOT_ACTIONS: Record<string, string> = {
+  "lorem-ipsum-generator": "[data-li-generate]",
+  "uuid-generator": "[data-uuid-generate]",
+  "password-generator": "[data-pw-generate]",
+  "pdf-to-text": "[data-pdft-extract]",
 };
 
 const LINK_DEBOUNCE_MS = 250;
@@ -98,10 +105,95 @@ function init(strings: TransferStrings): void {
     window.setTimeout(() => { live.textContent = message; }, 0);
   };
 
+  const adapter = target ?? FLOW_ROOTS[strings.slug];
+  const action = adapter?.action ?? ROOT_ACTIONS[strings.slug];
+  const actionButton = action ? document.querySelector<HTMLButtonElement>(action) : null;
+  const scanner = document.querySelector<HTMLElement>("[data-qrs-busy]");
+  const busy = () => (actionButton?.disabled && strings.slug !== "pdf-to-text") ||
+    actionButton?.getAttribute("aria-busy") === "true" || scanner?.hidden === false;
+  const report = (state: "error" | "large" | "empty" | "done", detail = "") =>
+    shell?.postMessage({
+      type: "mdt:link-state", slug: strings.slug, state,
+      detail: detail.length > 4096 ? `${detail.slice(0, 4095)}…` : detail,
+    }, exactOrigin);
+  const stepError = () => document.querySelector<HTMLElement>(
+    "main.tool .ds-alert-error:not([hidden]), main.tool .ds-hint-error[role=alert]:not([hidden])",
+  )?.textContent?.trim();
+
+  // Serialize writes to a busy worker. Like the shell's pre-load queue, only
+  // the latest live update needs to run when several arrive in succession.
+  let revision = 0;
+  let running = false;
+  let finishSource: (() => void) | undefined;
+  async function runStep(payload?: string, file?: File): Promise<void> {
+    const current = ++revision;
+    running = true;
+    try {
+      if (file && !FLOW_BINARY_INPUTS[strings.slug]) {
+        if (!adapter || linkPayloadTooLarge(file.size)) return report("large");
+        try {
+          payload = await file.text();
+        } catch {
+          if (current === revision) report("error");
+          return;
+        }
+      }
+      const idle = async () => {
+        if (busy()) {
+          const { promise, resolve } = Promise.withResolvers<void>();
+          const observer = new MutationObserver(() => {
+            if (!busy() || current !== revision) {
+              observer.disconnect();
+              resolve();
+            }
+          });
+          if (actionButton) observer.observe(actionButton, { attributeFilter: ["disabled", "aria-busy"] });
+          if (scanner) observer.observe(scanner, { attributeFilter: ["hidden"] });
+          await promise;
+        }
+        return current === revision;
+      };
+      if (!await idle()) return;
+      if (payload !== undefined) {
+        if (!adapter || !applyTransfer(adapter, payload, true)) return report("error");
+      } else {
+        if (file && !deliverFiles(document, [file])) return report("error");
+        if (strings.slug === "jsonpath-query") defaultJsonPath();
+        actionButton?.click();
+      }
+      if (!await idle()) return;
+      if (file && strings.slug === "pdf-to-text") {
+        const pick = document.querySelector<HTMLSelectElement>("[data-pdft-preview-file]");
+        if (pick && pick.options.length > 1) {
+          pick.selectedIndex = pick.options.length - 1;
+          pick.dispatchEvent(new Event("change"));
+        }
+      }
+      if (finishSource) {
+        finishSource();
+      } else {
+        const error = stepError();
+        const result = strings.slug === "hash-calculator"
+          ? [...document.querySelectorAll("[data-hash-results] .ds-result-row")].map((row) =>
+            `${row.querySelector(".ds-result-key")?.textContent?.trim()}: ${row.querySelector(".ds-result-value")?.textContent?.trim()}`,
+          ).join("\n")
+          : document.querySelector("[data-cronp-human]")?.textContent?.trim();
+        if (error) report("error", error);
+        else if (result) report("done", result);
+        else report("empty");
+      }
+    } finally {
+      if (current === revision) running = false;
+    }
+  }
+
   const onMessage = (event: MessageEvent<unknown>) => {
     if (event.origin !== exactOrigin || !isObject(event.data)) return;
     if (event.data.type === "mdt:link-watch") {
-      if (shell && event.source === shell) linkWatch?.(event.data.watching === true);
+      if (shell && event.source === shell) {
+        linkWatch?.(event.data.watching === true);
+        if (event.data.run === true && source) void runStep(undefined, event.data.file instanceof File ? event.data.file : undefined);
+      }
       return;
     }
     if (event.data.type !== "mdt:transfer-deliver") return;
@@ -110,11 +202,15 @@ function init(strings: TransferStrings): void {
     const trustedDesktop = Boolean(shell) && event.source === shell;
     const trustedPopup = Boolean(transferToken && event.source === window.opener && delivery.requestId === transferToken);
     if (!trustedDesktop && !trustedPopup) return;
-    const live = trustedDesktop && delivery.live === true;
+    if (trustedDesktop && delivery.live) {
+      if (linkPayloadTooLarge(delivery.payload.length)) report("large");
+      else void runStep(delivery.payload);
+      return;
+    }
     const applied = delivery.mediaType === PALETTE_INPUT
       ? applyPaletteInput(strings.slug, delivery.payload)
-      : applyTransfer(target, delivery.payload, live);
-    if (applied && !live) announce(strings.received);
+      : applyTransfer(target, delivery.payload);
+    if (applied) announce(strings.received);
   };
   window.addEventListener("message", onMessage);
 
@@ -213,17 +309,29 @@ function init(strings: TransferStrings): void {
     if (shell) {
       let watching = false;
       let lastSent: string | null = null;
+      let lastProblem = "";
       let timer = 0;
-      const push = () => {
-        timer = 0;
-        if (!watching) return;
-        // An empty result (cleared or not computed yet) never wipes the follower's input.
+      const push = (forced = false) => {
+        if (!forced && (!watching || running || busy())) return;
+        const error = stepError();
         const node = activeValue();
-        const payload = hasSourceValue(spec, node) ? readSource(spec, node) : "";
-        if (!payload || payload === lastSent || linkPayloadTooLarge(payload.length)) return;
-        lastSent = payload;
-        shell.postMessage({ type: "mdt:link-update", slug: strings.slug, mediaType: spec.mediaType, payload }, exactOrigin);
+        const payload = !error && hasSourceValue(spec, node) ? readSource(spec, node) : "";
+        if (!payload || linkPayloadTooLarge(payload.length)) {
+          // Empty or invalid results never erase a follower's last valid input.
+          const problem = error ? "error" : payload ? "large" : "empty";
+          if (forced || lastProblem !== problem + error) report(problem, error);
+          lastProblem = problem + error;
+          lastSent = null;
+          return;
+        }
+        lastProblem = "";
+        if (!forced && payload === lastSent) return;
+        lastSent = watching ? payload : null;
+        if (watching) shell.postMessage({ type: "mdt:link-update", slug: strings.slug, mediaType: spec.mediaType, payload }, exactOrigin);
+        else report("done", payload);
       };
+      // A manual rerun must propagate even if this step returned identical bytes.
+      finishSource = () => push(true);
       const schedulePush = () => {
         if (!watching) return;
         window.clearTimeout(timer);
@@ -233,6 +341,7 @@ function init(strings: TransferStrings): void {
       linkWatch = (next) => {
         watching = next;
         lastSent = null;
+        lastProblem = "";
         window.clearInterval(poll);
         poll = next ? window.setInterval(push, LINK_POLL_MS) : 0;
         if (next) schedulePush();
@@ -245,7 +354,10 @@ function init(strings: TransferStrings): void {
         workbench?.addEventListener("mdt:editor-view", schedulePush);
       }
       panel.addEventListener("input", schedulePush);
-      shell.postMessage({ type: "mdt:link-source-ready", slug: strings.slug }, exactOrigin);
+      const sourceReady = () => shell.postMessage({ type: "mdt:link-source-ready", slug: strings.slug }, exactOrigin);
+      if (target) whenTargetReady(target, sourceReady);
+      else if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", sourceReady, { once: true });
+      else sourceReady();
     }
 
     let syncScheduled = false;
@@ -356,9 +468,18 @@ function applyPaletteInput(slug: string, payload: string): boolean {
   return applied;
 }
 
+function defaultJsonPath(): void {
+  const expression = document.querySelector<HTMLInputElement>("[data-jsonpath-expression]");
+  if (expression && !expression.value.trim()) expression.value = "$";
+}
+
 function applyTransfer(spec: TargetSpec, payload: string, live = false): boolean {
   const input = document.querySelector<HTMLElement>(spec.input);
   if (!input) return false;
+  if (spec === TARGETS["jsonpath-query"]) defaultJsonPath();
+  // A file takes precedence over the visible text field in these tools.
+  if (spec === TARGETS["base64-encoder"]) document.querySelector<HTMLButtonElement>("[data-b64-file-clear]:not([hidden])")?.click();
+  if (spec === TARGETS["hash-calculator"] && document.querySelector("[data-hash-remove]")) return false;
   if (spec.write === "codemirror") {
     if (input.dataset.transferEditorReady !== "true") return false;
     document.dispatchEvent(new Event("mdt:transferred-input"));

@@ -1,0 +1,21 @@
+{
+  "WinEdit": "Nom et couleur de l’onglet",
+  "WinName": "Nom de la fenêtre",
+  "WinDoubleClick": "Double-cliquez pour renommer",
+  "WinColor": "Couleur de l’onglet",
+  "WinColor_none": "Aucune couleur",
+  "WinColor_blue": "Bleu",
+  "WinColor_violet": "Violet",
+  "WinColor_pink": "Rose",
+  "WinColor_red": "Rouge",
+  "WinColor_orange": "Orangé",
+  "WinColor_green": "Vert",
+  "WinPin": "Épingler l’onglet",
+  "WinUnpin": "Désépingler l’onglet",
+  "WinHint": "Laissez le nom vide pour utiliser celui de l’outil. Les onglets épinglés restent ouverts lorsque vous fermez un groupe ou les autres fenêtres.",
+  "WinPinnedKept": "Les onglets épinglés sont restés ouverts.",
+  "WinMoveTab": "Déplacer l’onglet vers « {name} »",
+  "WinHistory": "Fenêtres récemment fermées",
+  "WinClear": "Effacer l’historique",
+  "WinHistoryHint": "Les fenêtres se rouvrent sur ce bureau sans les données saisies. L’historique est effacé au rechargement de la page."
+}

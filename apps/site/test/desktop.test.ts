@@ -441,11 +441,13 @@ test("a saved layout keeps slug and stage shares and drops typed text", () => {
     ],
     desk,
   );
-  assert.deepEqual(captured.map((window) => window.slug), ["base64-encoder", "hash-calculator"]);
-  assert.equal(captured[0]?.mode, "maximized");
-  assert.equal(captured[1]?.bounds.x, 0.5);
-  assert.equal(captured[0]?.groupId, "group-1");
+  assert.deepEqual(captured.map(({ slug, instance }) => [slug, instance]), [
+    ["hash-calculator", 1], ["base64-encoder", 1], ["hash-calculator", 2],
+  ]);
+  assert.equal(captured[1]?.mode, "maximized");
+  assert.equal(captured[2]?.bounds.x, 0.5);
   assert.equal(captured[1]?.groupId, "group-1");
+  assert.equal(captured[2]?.groupId, "group-1");
   const shares = normalizeBounds({ x: 0, y: 0, width: 720, height: 900 }, desk);
   assert.ok(shares);
   const placed = denormalizeBounds(shares, desk);
@@ -463,7 +465,8 @@ test("a saved layout keeps slug and stage shares and drops typed text", () => {
       ],
     },
   );
-  assert.equal(added.windows.find((window) => window.id === "copy")?.bounds.x, 10);
+  assert.equal(added.windows.find((window) => window.id === "keep")?.bounds.x, 10);
+  assert.equal(added.windows.find((window) => window.id === "copy")?.instance, 2);
   assert.equal(added.windows.find((window) => window.id === "new-b64")?.mode, "maximized");
   assert.equal(added.concealed, false);
   const replaced = desktopReducer(added, {

@@ -1,0 +1,7 @@
+{
+  "PresetPrism": "Prisma",
+  "PresetBlueprint": "Bauplan",
+  "PresetFacets": "Facetten",
+  "ResourceTitle": "Desktop-Ressourcen",
+  "ResourceStats": "Fenster: {total} · Sichtbar: {visible} · Geladen: {loaded} · Editoren: {editors} · WASM-Downloads: {wasm}"
+}

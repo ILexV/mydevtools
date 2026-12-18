@@ -1,0 +1,15 @@
+{
+  "SplitResize": "Faites glisser pour redimensionner les deux côtés. Double-cliquez ou appuyez sur Entrée pour les égaliser.",
+  "SplitCompanion": "Choisir une fenêtre pour l’autre côté",
+  "SplitArrange": "Disposer les fenêtres",
+  "SplitWide": "Volet gauche élargi (65/35)",
+  "SplitPrimary": "Fenêtre principale et deux autres",
+  "SplitGrid": "Grille de quatre fenêtres",
+  "SplitThree": "Trois colonnes",
+  "SplitFour": "Quatre colonnes",
+  "SplitSaved": "Disposition personnalisée · {count}",
+  "SplitNeed": "Ouvrez au moins {count} fenêtres pour utiliser cette disposition.",
+  "SplitSave": "Enregistrer la disposition actuelle",
+  "SplitStored": "Disposition enregistrée pour cette taille d’écran.",
+  "SplitClear": "Effacer les dispositions de cette taille"
+}

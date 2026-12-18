@@ -1,0 +1,21 @@
+{
+  "Sidebar": "Barre latérale",
+  "SidebarShow": "Afficher la barre latérale",
+  "SidebarHide": "Masquer la barre latérale",
+  "SidebarConfigure": "Choisir les éléments de la barre latérale",
+  "SidebarLeft": "Déplacer la barre à gauche",
+  "SidebarRight": "Déplacer la barre à droite",
+  "SidebarPin": "Épingler la barre latérale",
+  "SidebarUnpin": "Détacher la barre latérale",
+  "SidebarResize": "Modifier la largeur de la barre latérale",
+  "SidebarFiles": "Fichiers et résultats",
+  "SidebarTasks": "Tâches en arrière-plan",
+  "SidebarNotes": "Notes rapides",
+  "SidebarNotesHint": "Les notes sont effacées si vous rechargez ou fermez cet onglet.",
+  "SidebarAgent": "Agent local",
+  "SidebarRefresh": "Actualiser l’état de l’agent",
+  "SidebarChecking": "Vérification…",
+  "SidebarOnline": "En ligne",
+  "SidebarUnpaired": "Non associé",
+  "SidebarUnavailable": "Indisponible"
+}

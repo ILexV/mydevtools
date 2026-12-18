@@ -1,0 +1,14 @@
+{
+  "LauncherPlaceholder": "Suchen oder einfügen · > Befehle · @ Desktop · = rechnen · 10 MB in KB",
+  "LauncherCloseAll": "Alle Fenster schließen",
+  "LauncherSplit": "Bildschirm teilen",
+  "LauncherLayout": "Fensterlayouts",
+  "LauncherCurrentDesk": "Aktueller Desktop",
+  "LauncherSwitchDesk": "Zum Desktop wechseln",
+  "LauncherDate": "Datum oder Uhrzeit umrechnen",
+  "LauncherResult": "Ergebnis",
+  "LauncherMathHelp": "Gib einen Ausdruck ein, z. B. = (2 + 3) * 4. Verwende endliche Zahlen und teile nicht durch null.",
+  "LauncherNoDesk": "Kein passender Desktop.",
+  "LauncherNoCommand": "Kein passender Befehl.",
+  "LauncherNoWindows": "Kein passender Befehl. Öffne ein Fenster, um Fensterbefehle zu nutzen."
+}

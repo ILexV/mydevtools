@@ -1,0 +1,90 @@
+.desk-clip-controls {
+  padding: 0.15rem 0.25rem 0.45rem;
+}
+
+.desk-clip-controls .ds-field {
+  padding: 0.4rem 0.65rem;
+  font-size: 0.8125rem;
+}
+
+.desk-clip-controls span {
+  display: block;
+  margin: 0.4rem 0.25rem 0;
+  color: var(--mdt-text-muted);
+  font-size: 0.78rem;
+}
+
+.desk-widget-body .desk-clip {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0.15rem;
+  border-radius: 0.625rem;
+}
+
+.desk-clip + .desk-clip {
+  border-top: 1px solid var(--desk-hover);
+}
+
+.desk-clip-actions {
+  display: flex;
+  align-items: center;
+  padding-inline-start: 0.45rem;
+}
+
+.desk-clip-actions .desk-widget-name {
+  margin-inline-end: auto;
+  color: var(--mdt-text-muted);
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.desk-clip-actions .desk-win-btn {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.desk-clip.is-selected,
+.desk-clip-actions [aria-pressed="true"] {
+  background: color-mix(in srgb, var(--mdt-accent) 11%, transparent);
+}
+
+.desk-clip.is-selected {
+  box-shadow: inset 0 0 0 1px var(--mdt-accent);
+}
+
+.desk-clip-actions [aria-pressed="true"] {
+  color: var(--mdt-accent);
+}
+
+.desk-clip.is-pinned [data-clip-pin] svg {
+  fill: currentColor;
+}
+
+.desk-clip .desk-clip-paste {
+  flex: auto;
+  padding-block: 0.3rem 0.45rem;
+  align-items: flex-start;
+}
+
+.desk-clip .desk-clip-text {
+  min-width: 0;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  tab-size: 2;
+}
+
+.desk-clip.is-sensitive .desk-clip-text {
+  display: block;
+  font-family: inherit;
+  color: var(--mdt-warning);
+}
+
+.desk-clip .clip-key { color: color-mix(in srgb, var(--mdt-accent) 72%, var(--mdt-text)); }
+.desk-clip .clip-string { color: var(--mdt-success); }
+.desk-clip .clip-value { color: var(--mdt-warning); }
+.desk-clip .clip-comment { color: var(--mdt-text-muted); }

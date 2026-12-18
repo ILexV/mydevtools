@@ -1,0 +1,15 @@
+{
+  "SplitResize": "ドラッグで両側のサイズを変更します。ダブルクリックまたは Enter キーで均等に分割します。",
+  "SplitCompanion": "反対側に配置するウィンドウを選択",
+  "SplitArrange": "ウィンドウを整列",
+  "SplitWide": "左側を広く（65/35）",
+  "SplitPrimary": "メインと右側に 2 つ",
+  "SplitGrid": "4 ウィンドウを格子状に配置",
+  "SplitThree": "3 列",
+  "SplitFour": "4 列",
+  "SplitSaved": "カスタム配置 · {count} 個",
+  "SplitNeed": "この配置を使うにはウィンドウを {count} 個以上開いてください。",
+  "SplitSave": "現在の配置を保存",
+  "SplitStored": "この画面サイズ用に配置を保存しました。",
+  "SplitClear": "この画面サイズの配置を削除"
+}

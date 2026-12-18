@@ -1,0 +1,19 @@
+{
+  "SessionExportAll": "Exportar todos os projetos",
+  "SessionTooLarge": "O backup excede 512 janelas ou 2 MB.",
+  "SessionNoRoom": "Espaço insuficiente. A área de trabalho comporta até 16 projetos.",
+  "SessionImport": "Importar projetos",
+  "SessionImportConfirm": "Importar {count} projetos? As janelas abertas serão mantidas. Os atalhos e a aparência de uma área de trabalho vazia e sem nome podem ser substituídos.",
+  "SessionWindowLimit": "Para mais de 16 janelas, exporte todos os projetos.",
+  "SessionDrafts": "Rascunhos locais",
+  "SessionDraftHint": "Ative o contador de palavras, o conversor de maiúsculas ou o editor de linhas. Entradas vinculadas ficam de fora. Os rascunhos ficam neste navegador sem criptografia até serem excluídos e nunca são exportados. Não salve segredos.",
+  "SessionConsent": "Autorizo salvar este texto localmente uma única vez",
+  "SessionDraftSave": "Salvar rascunho",
+  "SessionDraftError": "Não foi possível abrir o rascunho. A cópia salva não foi alterada.",
+  "SessionStorageError": "Este navegador não conseguiu acessar os rascunhos locais.",
+  "SessionDraftOpen": "Abrir em nova janela",
+  "SessionDraftDelete": "Excluir rascunho",
+  "SessionDraftRejected": "Use texto sem dados confidenciais de 1 a 65.536 caracteres.",
+  "SessionDraftFull": "Você pode manter 12 rascunhos. Exclua um antes de salvar outro.",
+  "SessionDraftSaved": "Rascunho salvo neste dispositivo."
+}

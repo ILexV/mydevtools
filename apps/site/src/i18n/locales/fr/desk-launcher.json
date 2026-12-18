@@ -1,0 +1,14 @@
+{
+  "LauncherPlaceholder": "Rechercher ou coller · > commandes · @ bureau · = calcul · 10 MB en KB",
+  "LauncherCloseAll": "Fermer toutes les fenêtres",
+  "LauncherSplit": "Diviser l’écran",
+  "LauncherLayout": "Disposition des fenêtres",
+  "LauncherCurrentDesk": "Bureau actuel",
+  "LauncherSwitchDesk": "Changer de bureau",
+  "LauncherDate": "Convertir une date ou une heure",
+  "LauncherResult": "Résultat",
+  "LauncherMathHelp": "Saisissez une expression, par exemple = (2 + 3) * 4. Utilisez des nombres finis et ne divisez pas par zéro.",
+  "LauncherNoDesk": "Aucun bureau correspondant.",
+  "LauncherNoCommand": "Aucune commande correspondante.",
+  "LauncherNoWindows": "Aucune commande correspondante. Ouvrez une fenêtre pour accéder aux commandes de fenêtre."
+}

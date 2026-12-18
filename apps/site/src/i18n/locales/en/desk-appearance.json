@@ -1,0 +1,7 @@
+{
+  "PresetPrism": "Prism",
+  "PresetBlueprint": "Blueprint",
+  "PresetFacets": "Facets",
+  "ResourceTitle": "Desktop resources",
+  "ResourceStats": "Windows: {total} · Visible: {visible} · Loaded: {loaded} · Editors: {editors} · WASM downloads: {wasm}"
+}

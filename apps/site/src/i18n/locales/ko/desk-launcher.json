@@ -1,0 +1,14 @@
+{
+  "LauncherPlaceholder": "검색 또는 붙여넣기 · > 명령 · @ 데스크톱 · = 계산 · 10 MB에서 KB",
+  "LauncherCloseAll": "모든 창 닫기",
+  "LauncherSplit": "화면 분할",
+  "LauncherLayout": "창 레이아웃",
+  "LauncherCurrentDesk": "현재 데스크톱",
+  "LauncherSwitchDesk": "데스크톱 전환",
+  "LauncherDate": "날짜 또는 시간 변환",
+  "LauncherResult": "결과",
+  "LauncherMathHelp": "수식을 입력하세요. 예: = (2 + 3) * 4. 유한한 숫자를 사용하고 0으로 나누지 마세요.",
+  "LauncherNoDesk": "일치하는 데스크톱이 없습니다.",
+  "LauncherNoCommand": "일치하는 명령이 없습니다.",
+  "LauncherNoWindows": "일치하는 명령이 없습니다. 창 명령을 사용하려면 먼저 창을 여세요."
+}

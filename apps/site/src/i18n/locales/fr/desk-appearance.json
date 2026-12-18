@@ -1,0 +1,7 @@
+{
+  "PresetPrism": "Prisme",
+  "PresetBlueprint": "Plan",
+  "PresetFacets": "Facettes",
+  "ResourceTitle": "Ressources du bureau",
+  "ResourceStats": "Fenêtres : {total} · Visibles : {visible} · Chargées : {loaded} · Éditeurs : {editors} · Téléchargements WASM : {wasm}"
+}

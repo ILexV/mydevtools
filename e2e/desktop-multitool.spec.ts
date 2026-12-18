@@ -173,6 +173,8 @@ test("copies made in windows land in the desk clipboard and paste into another w
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const errors: string[] = [];
   await openDesk(page, errors);
+  await page.locator("[data-sidebar-toggle]").click();
+  await page.locator("[data-sidebar-pin]").click();
   await expect(page.locator('[data-widget="clipboard"]')).toBeVisible();
   await launch(page, "Base64", "base64-encoder");
   const source = page.frameLocator('iframe[data-tool-slug="base64-encoder"]');

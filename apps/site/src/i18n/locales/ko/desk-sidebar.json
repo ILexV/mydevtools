@@ -1,0 +1,21 @@
+{
+  "Sidebar": "사이드바",
+  "SidebarShow": "사이드바 표시",
+  "SidebarHide": "사이드바 숨기기",
+  "SidebarConfigure": "사이드바 항목 선택",
+  "SidebarLeft": "사이드바를 왼쪽으로 이동",
+  "SidebarRight": "사이드바를 오른쪽으로 이동",
+  "SidebarPin": "사이드바 고정",
+  "SidebarUnpin": "사이드바 고정 해제",
+  "SidebarResize": "사이드바 너비 조절",
+  "SidebarFiles": "파일 및 결과",
+  "SidebarTasks": "백그라운드 작업",
+  "SidebarNotes": "빠른 메모",
+  "SidebarNotesHint": "이 탭을 새로고침하거나 닫으면 메모가 사라집니다.",
+  "SidebarAgent": "로컬 에이전트",
+  "SidebarRefresh": "에이전트 상태 새로고침",
+  "SidebarChecking": "확인 중…",
+  "SidebarOnline": "온라인",
+  "SidebarUnpaired": "페어링되지 않음",
+  "SidebarUnavailable": "사용할 수 없음"
+}

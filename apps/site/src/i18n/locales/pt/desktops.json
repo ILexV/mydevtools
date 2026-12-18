@@ -7,8 +7,8 @@
   "MoveDesktop": "Mover janela para “{name}”",
   "DesktopHint": "Escolha um nome único. Ao alternar, as ferramentas continuam funcionando. Ao recarregar, apenas o layout é restaurado, sem os dados inseridos.",
   "ExportWorkspace": "Exportar layout",
-  "ImportWorkspace": "Importar layout",
-  "ExportHint": "O JSON contém o nome do layout, as posições e as abas de até 16 ferramentas diferentes. Não inclui dados inseridos, resultados ou arquivos.",
-  "ImportInvalid": "Escolha um layout válido do MyDevTools (JSON de até 64 KB).",
+  "ImportWorkspace": "Importar layout ou projetos",
+  "ExportHint": "Um layout inclui até 16 janelas, cópias, abas e vínculos. A exportação de todos os projetos também inclui atalhos e aparência. O JSON não inclui dados inseridos, rascunhos, resultados nem arquivos.",
+  "ImportInvalid": "Escolha um JSON válido do MyDevTools: layout de até 64 KB ou projetos de até 2 MB.",
   "ImportedWorkspace": "“{name}” foi adicionado aos layouts salvos."
 }

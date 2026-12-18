@@ -1,0 +1,21 @@
+{
+  "Sidebar": "साइडबार",
+  "SidebarShow": "साइडबार दिखाएँ",
+  "SidebarHide": "साइडबार छिपाएँ",
+  "SidebarConfigure": "साइडबार के आइटम चुनें",
+  "SidebarLeft": "साइडबार बाईं ओर ले जाएँ",
+  "SidebarRight": "साइडबार दाईं ओर ले जाएँ",
+  "SidebarPin": "साइडबार पिन करें",
+  "SidebarUnpin": "साइडबार अनपिन करें",
+  "SidebarResize": "साइडबार की चौड़ाई बदलें",
+  "SidebarFiles": "फ़ाइलें और नतीजे",
+  "SidebarTasks": "बैकग्राउंड के काम",
+  "SidebarNotes": "त्वरित नोट्स",
+  "SidebarNotesHint": "टैब को फिर से लोड करने या बंद करने पर नोट्स मिट जाएँगे।",
+  "SidebarAgent": "लोकल एजेंट",
+  "SidebarRefresh": "एजेंट की स्थिति रीफ़्रेश करें",
+  "SidebarChecking": "जाँच जारी है…",
+  "SidebarOnline": "ऑनलाइन",
+  "SidebarUnpaired": "जुड़ा नहीं है",
+  "SidebarUnavailable": "उपलब्ध नहीं है"
+}

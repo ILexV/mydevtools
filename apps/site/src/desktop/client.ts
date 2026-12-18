@@ -7,9 +7,13 @@
 
 import "@/scripts/favorites.ts";
 import { downloadText } from "@/scripts/codemirror-loader";
+import { createDesktopSidebar } from "./sidebar.ts";
 import { createDesktopShelf } from "./shelf.ts";
 import { bindPalettePaste, paletteMatcher } from "@/scripts/palette-search";
+import { detectLauncherDate, launcherResult, launcherTimestamp } from "./launcher.ts";
 import { cascadeBounds, clampBounds, denormalizeBounds, dockBounds, dragBounds, fitContentHeight, resizeBounds, restoreUnderPointer, snapTarget } from "./bounds.ts";
+import { createDividers, placeBox } from "./shared-resize.ts";
+import { layoutSchemes, magneticBounds, readSchemes, sameSize, saveScheme, SCHEMES_KEY, type Scheme } from "./tiling.ts";
 import { trackUserInput } from "./dirty.ts";
 import {
   ENTRY_KEY,
@@ -29,6 +33,9 @@ import {
   serializeWindowBounds,
   type DeskPrefs,
 } from "./persistence.ts";
+import { importedProjectName, parseSession, serializeSession, SESSION_FILE_LIMIT, snapshotLayout } from "./session.ts";
+import { createDraftPanel } from "./session-drafts.ts";
+import "./session.css";
 import { desktopReducer, orderedDesktops } from "./reducer.ts";
 import { deskUndoOverflow } from "./shortcut-history.ts";
 import { arrangeShortcuts, cellSize, moveShortcut, packedPositions, stripColumns } from "./shortcuts.ts";
@@ -40,27 +47,34 @@ import { takeLaunchFiles } from "./launch-store.ts";
 import { deskFileLaunch } from "./open-request.ts";
 import { takeHandoffFiles } from "@/scripts/file-handoff";
 import { addLink, dropWindows, incoming, linkProblem, outgoing, type WindowLink } from "./links.ts";
+import { createFlowEditor } from "./flows.ts";
 import { STRUCTURED_TARGETS, TARGETS, TEXT_TARGETS, canReceive, isTransferMediaType, resultTargets } from "@/scripts/transfer-specs";
-import { createTaskPreview } from "./task-preview.ts";
-import type { Bounds, DeskSize, DeskState, DeskWindow, Dock, ResizeEdge, ShortcutCell } from "./types.ts";
+import { createTaskPreview, windowThumbnail } from "./task-preview.ts";
+import { colorWindow, editWindowChrome, startTabDrag } from "./window-controls.ts";
+import { moveTab, reopenWindows } from "./window-tabs.ts";
+import type { Bounds, DeskSize, DeskState, DeskWindow, Dock, ResizeEdge, ShortcutCell, WindowMetadata } from "./types.ts";
 import { emptyDesk, MAX_DESKTOPS } from "./types.ts";
 import { clearWallpaperBlob, loadWallpaperBlob, prepareWallpaper, saveWallpaperBlob } from "./wallpaper.ts";
+import { createProjects } from "./projects.ts";
 import { trackDeskEvent, windowCountBucket } from "@/scripts/analytics/desk-events.ts";
 import {
   BUILTIN_WORKSPACES,
-  captureWorkspace,
+  MAX_WORKSPACE_WINDOWS,
+  restoreLinks,
   isWorkspaceName,
   scenarioWindows,
   type BuiltinWorkspace,
+  WIDGET_IDS,
   moveWidget,
   shiftWidget,
-  clipboardTextRejected,
-  deskClipCount,
   isWidgetId,
   workspaceListFull,
   type SavedWorkspace,
   type WidgetId,
 } from "./workspaces.ts";
+import { clipTargets, createClipHistory, paintClipPreview, type Clip } from "./clips.ts";
+import { setFieldValue } from "@/scripts/tool-ui";
+import "./clips.css";
 
 interface ToolInfo {
   slug: string;
@@ -111,11 +125,6 @@ const WIDGET_META: Record<WidgetId, { label: string; icon: string; empty: string
   clipboard: { label: "Clipboard", icon: "clipboard", empty: "ClipboardEmpty" },
 };
 
-interface Clip {
-  text: string;
-  slug: string;
-}
-
 /** A tool moved out of the desk into a browser pop-up or an always-on-top Picture-in-Picture window. */
 interface Popout {
   slug: string;
@@ -148,8 +157,11 @@ export function bootDesktop(): void {
   /** Launcher filter: every tool, only what is on the desk, or one category. */
   let catalogScope = "all";
 
-  let prefs = parsePrefs(readKey(PREFS_KEY), slugs, categoryIds) ?? defaultPrefs(payload.categories.map((category) => category.id));
-  let state: DeskState = desktopReducer(emptyDesk, { type: "hydrate", state: parseLayout(readKey(LAYOUT_KEY), slugs, categoryIds) ?? emptyDesk });
+  const initialRaw = readKey(PREFS_KEY);
+  const initialPrefs = parsePrefs(initialRaw, slugs, categoryIds);
+  let prefs = initialPrefs ?? defaultPrefs([...categoryIds]);
+  const restoredLayout = parseLayout(readKey(LAYOUT_KEY), slugs, categoryIds);
+  let state: DeskState = desktopReducer(emptyDesk, { type: "hydrate", state: restoredLayout ?? emptyDesk });
   let rememberedBounds = parseWindowBounds(readKey(WINDOW_BOUNDS_KEY), slugs);
   const pendingInitialFit = new Set<string>();
   // Folders open as popovers now; folder windows saved by an older version are dropped.
@@ -159,7 +171,7 @@ export function bootDesktop(): void {
   /** Last value this tab wrote or adopted per key: unchanged keys are not rewritten over another tab's save. */
   const written: { layout: string | null; prefs: string | null; bounds: string | null } = {
     layout: readKey(LAYOUT_KEY),
-    prefs: readKey(PREFS_KEY),
+    prefs: initialRaw,
     bounds: readKey(WINDOW_BOUNDS_KEY),
   };
   let ready = false;
@@ -173,6 +185,8 @@ export function bootDesktop(): void {
   let iconDragJustEnded = false;
   let tileFor: string | null = null;
   let imageUrl: string | null = null;
+  let imageRevision = 0;
+  let draftRevision = 0;
   let draftUrl: string | null = null;
   let draftBlob: Blob | null = null;
   let draftRemoveImage = false;
@@ -183,6 +197,11 @@ export function bootDesktop(): void {
   const widgetHost = must<HTMLElement>("[data-desk-widgets]");
   const iconHost = must<HTMLElement>("[data-desk-icons]");
   const windowHost = must<HTMLElement>("[data-desk-windows]");
+  const windowNodes = new Map<string, HTMLElement>();
+  const dividers = createDividers(windowHost, windowNodes, text("SplitResize"), (id, bounds, cells) => {
+    dispatch({ type: "arrange", id, bounds });
+    writeKey(SCHEMES_KEY, saveScheme(readKey(SCHEMES_KEY), deskSize(), cells));
+  });
   const parkedIds = new Set<string>();
   let parkedDesktops: DeskState["virtual"];
   const taskHost = must<HTMLElement>("[data-desk-tasks]");
@@ -192,12 +211,57 @@ export function bootDesktop(): void {
   const pendingTransfers = new Map<HTMLIFrameElement, TransferDelivery[]>();
   const toolActivity = new Map<string, { value: number | null; label: string }>();
   let recentlyClosed: DeskWindow[] = [];
-  let links: WindowLink[] = [];
+  const closedHistory: DeskWindow[] = [];
+  let switchedTab: { id: string; time: number } | undefined;
+  let links: WindowLink[] = restoredLayout?.links ?? [];
   /** Frames whose tool has announced a linkable result in the current document. */
   const linkSources = new WeakSet<HTMLIFrameElement>();
+  const pendingRuns = new WeakMap<HTMLIFrameElement, File | null>();
+  const flows = createFlowEditor({
+    text, tools: payload.tools, show: showDeskDialog,
+    windows: () => state.windows.filter((record) => record.kind === "tool").map((record) => ({
+      id: record.id, slug: record.slug, label: windowTitle(record, toolInfo(record.slug).label),
+    })),
+    links: () => links,
+    add: (slug) => openTool(slug, true),
+    connect: createLink,
+    remove: removeLink,
+    pause(link) {
+      links = links.map((item) => item === link ? { ...item, paused: !item.paused } : item);
+      if (!link.paused) clearPendingLink(link);
+      linksChanged(link.sourceId);
+      sendLinkWatch(link.targetId);
+    },
+    reveal(id) {
+      dispatch({ type: "activate", id });
+      focusWindow(id);
+    },
+    run(id, file) {
+      const frame = frameFor(id);
+      if (!frame) {
+        flows.status(id, "error", text("LoadError"));
+        return;
+      }
+      flows.status(id, "running");
+      pendingRuns.set(frame, file ?? null);
+      wakeFrame(frame);
+      sendLinkWatch(id);
+    },
+    apply(flow) {
+      const ids = flow.steps.map((step) => openTool(step.slug, true)!);
+      const next = [...links];
+      flow.steps.forEach((step, index) => {
+        if (step.from !== undefined) next.push({
+          id: `link-${crypto.randomUUID()}`, sourceId: ids[step.from], targetId: ids[index], paused: step.paused,
+        });
+      });
+      restoreSessionLinks(next);
+      return ids[0];
+    },
+  });
   /** Files waiting for a window's tool page to finish loading. */
   const pendingFiles = new Map<HTMLIFrameElement, File[]>();
-  const clips: Clip[] = [];
+  const clips = createClipHistory(widgetHost, text, clipRow);
   /** Last text field the person focused in each frame: where a clipboard item is pasted. */
   const lastEditable = new WeakMap<HTMLIFrameElement, HTMLElement>();
   const popouts = new Map<string, Popout>();
@@ -213,27 +277,50 @@ export function bootDesktop(): void {
   let popFor: string | null = null;
   const catalogDialog = must<HTMLDialogElement>("[data-catalog-dialog]");
   const catalogInput = must<HTMLInputElement>("[data-catalog-input]");
+  catalogInput.placeholder = text("LauncherPlaceholder");
   const paste = bindPalettePaste(catalogInput, payload.palette, () => {
     catalogScope = "all";
     fillCatalog("");
-  });
+  }, detectLauncherDate);
   catalogDialog.addEventListener("close", () => {
     paste.clear();
     catalogInput.value = "";
+    catalogDialog.querySelector("[data-catalog-results]")?.replaceChildren();
   });
   const settingsDialog = must<HTMLDialogElement>("[data-settings-dialog]");
   const overviewDialog = must<HTMLDialogElement>("[data-overview-dialog]");
+  const overviewSearch = must<HTMLInputElement>("[data-overview-input]");
   const discardDialog = must<HTMLDialogElement>("[data-discard-dialog]");
   const helpDialog = must<HTMLDialogElement>("[data-help-dialog]");
   const folderDialog = must<HTMLDialogElement>("[data-folder-dialog]");
   const tileDialog = must<HTMLDialogElement>("[data-tile-dialog]");
+  const sidebar = createDesktopSidebar({
+    stage, host: widgetHost, focusMode: prefs.focusMode, text, glyph, svgWrap, readKey, writeKey, renderWidgets,
+    customize(box, items) {
+      showMenu([
+        ...WIDGET_IDS.map((id) => ({
+          kind: "item" as const, label: text(WIDGET_META[id].label), checked: prefs.widgets.includes(id), run: () => toggleWidget(id),
+        })),
+        ...items,
+      ], box.left, box.bottom);
+    },
+    resizeDesk() {
+      if (!ready) return;
+      hidePop(false);
+      const before = state;
+      dispatch({ type: "clamp", desk: deskSize() });
+      if (before === state) render();
+    },
+  });
   const shelf = createDesktopShelf({
-    toolActivity, showOpenWith, handFiles, frameFor, acceptedMediaType, deliverTo,
+    toolActivity, showOpenWith, handFiles, frameFor, acceptedMediaType, deliverTo, text, showToast,
+    toolLabel: (slug) => tools.get(slug)?.title ?? slug,
     activate: (id) => dispatch({ type: "activate", id }),
   });
   const desktopPicker = must<HTMLButtonElement>("[data-desktops]");
   const taskPreview = createTaskPreview(taskHost, {
     strings: payload.strings,
+    thumbnail: (id) => windowThumbnail(frameFor(id)),
     describe(id) {
       const record = state.windows.find((item) => item.id === id);
       if (!record) return null;
@@ -249,7 +336,7 @@ export function bootDesktop(): void {
   });
 
   document.querySelectorAll("[data-layout-undo]").forEach((button) => button.addEventListener("click", undoShortcutLayout));
-  document.querySelector("[data-close-undo]")?.addEventListener("click", undoClosedWindows);
+  document.querySelector("[data-close-undo]")?.addEventListener("click", () => undoClosedWindows(recentlyClosed));
   document.querySelector("[data-close-dismiss]")?.addEventListener("click", () => {
     recentlyClosed = [];
     window.clearTimeout(closeNoticeTimer);
@@ -276,6 +363,23 @@ export function bootDesktop(): void {
       dispatch({ type: state.concealed ? "reveal" : "conceal" });
     });
   document.querySelector("[data-desk-overview]")?.addEventListener("click", () => openOverview());
+  document.querySelector("[data-desk-flows]")?.addEventListener("click", () => openFlows());
+  const resources = must<HTMLOutputElement>("[data-desk-resources]");
+  resources.closest("details")!.addEventListener("toggle", (event) => {
+    if (!(event.target as HTMLDetailsElement).open) return;
+    const frames = windowHost.querySelectorAll<HTMLIFrameElement>("iframe.desk-frame");
+    let loaded = 0, visible = 0, editors = 0, wasm = 0;
+    for (const frame of frames) {
+      if (!frame.hasAttribute("src")) continue;
+      loaded++;
+      if (!frame.closest("[hidden]")) visible++;
+      editors += frame.contentDocument?.querySelectorAll(".cm-editor").length ?? 0;
+      for (const entry of frame.contentDocument?.defaultView?.performance.getEntriesByType("resource") ?? []) {
+        if (entry.name.endsWith(".wasm")) wasm++;
+      }
+    }
+    resources.value = fill("ResourceStats", { total: frames.length, visible, loaded, editors, wasm });
+  });
   document.querySelectorAll("[data-desk-exit]").forEach((node) => {
     node.addEventListener("click", () => {
       try {
@@ -351,7 +455,8 @@ export function bootDesktop(): void {
   wireSettings();
   wireOverview();
   wireTile();
-  wireDesktopPicker();
+  const projects = wireDesktopPicker();
+  prefs = projects.adopt(initialPrefs ? initialRaw : null, prefs);
   wireWorkspaces();
   wireFolders();
   wireStarters();
@@ -420,11 +525,26 @@ export function bootDesktop(): void {
       sendLinkWatch(sourceId);
       return;
     }
-    if (message.type === "mdt:link-update") {
-      for (const link of outgoing(links, sourceId)) {
+    if (message.type === "mdt:link-state" || message.type === "mdt:link-update") {
+      const parent = incoming(links, sourceId);
+      const children = outgoing(links, sourceId);
+      if (parent?.paused || (!parent && !children.length)) return;
+      if (message.type === "mdt:link-state") {
+        flows.status(sourceId, message.state, message.detail);
+        return;
+      }
+      flows.status(sourceId, "done", message.payload);
+      for (const link of children) {
+        if (link.paused) continue;
         const target = liveWindow(link.targetId);
         const targetFrame = frameFor(link.targetId);
-        if (target && targetFrame) deliverTo(targetFrame, linkDelivery(link.id, target.slug, message));
+        if (!target || !targetFrame) {
+          flows.status(link.targetId, "error", text("LoadError"));
+          continue;
+        }
+        flows.status(link.targetId, "running");
+        wakeFrame(targetFrame);
+        deliverTo(targetFrame, linkDelivery(link.id, target.slug, message));
       }
       return;
     }
@@ -514,17 +634,42 @@ export function bootDesktop(): void {
     else if ("id" in action && !["activate", "open-tool", "open-folder"].includes(action.type)) {
       pendingInitialFit.delete(action.id);
     }
-    if (action.type === "tile") pendingInitialFit.delete(action.companionId);
-    if (action.type === "move" || action.type === "dock" || action.type === "tile") {
+    if (action.type === "move" || action.type === "dock" || action.type === "tile" || action.type === "arrange") {
       for (const record of next.windows) {
         if (record.kind !== "tool") continue;
-        if (record.id === action.id || (action.type === "tile" && record.id === action.companionId)) {
+        if (record.id === action.id || (action.type === "tile" && record.id === action.companionId)
+          || (action.type === "arrange" && action.bounds.has(record.id))) {
+          pendingInitialFit.delete(record.id);
           rememberedBounds[record.slug] = record.bounds;
         }
       }
     }
-    const openBefore = openSlugs(state);
+    // Drag and resize already preview geometry; avoid rebuilding every tab and task button.
+    if (action.type === "move" && action.id === state.activeId && !state.concealed) {
+      state = next;
+      const record = state.windows.find((item) => item.id === action.id)!;
+      const node = windowNodes.get(record.id);
+      if (node) {
+        const group = record.groupId ? state.windows.filter((item) => item.groupId === record.groupId) : [record];
+        placeWindow(node, record, group, record);
+      }
+      syncDividers();
+      if (ready) scheduleSave();
+      return;
+    }
+    const previous = state;
+    const projectChanged = action.type === "remove-desktop" || (next.virtual?.index ?? 0) !== (previous.virtual?.index ?? 0);
     state = next;
+    if (projectChanged) {
+      hideMenu();
+      hidePop(false);
+      taskPreview.hide();
+      selectedShortcut = null;
+      selectedShortcuts.clear();
+      shortcutHistory.length = 0;
+      prefs = projects.switchProject(previous, action, prefs);
+      refreshProjectWallpaper();
+    }
     pruneLinks();
     const bucket = windowCountBucket(state.windows.length);
     if (bucket && ready && !sentWindowBuckets.has(bucket)) {
@@ -532,7 +677,7 @@ export function bootDesktop(): void {
       trackDeskEvent({ event: "desk_windows", detail: bucket });
     }
     // Shortcut dots and the recent widget only change when the set of open tools does.
-    if (action.type === "clamp" || action.type === "hydrate" || openSlugs(next) !== openBefore) render();
+    if (projectChanged || action.type === "clamp" || action.type === "hydrate" || openSlugs(next) !== openSlugs(previous)) render();
     else renderWindowLayer();
     if (ready) scheduleSave();
   }
@@ -550,11 +695,9 @@ export function bootDesktop(): void {
 
   /** Frames, taskbar and shell status: enough for move, activate, minimize, dock. */
   function renderWindowLayer(): void {
-    const name = state.virtual?.name || text("Title");
-    desktopPicker.querySelector("span")!.textContent = name;
-    desktopPicker.title = `${text("Desktops")}: ${name}`;
-    desktopPicker.setAttribute("aria-label", desktopPicker.title);
+    projects.render();
     renderWindows();
+    syncDividers();
     renderTasks();
     for (const id of selectedShortcuts) if (!prefs.shortcuts.includes(id)) selectedShortcuts.delete(id);
     document.querySelectorAll<HTMLButtonElement>("[data-layout-undo]").forEach((button) => { button.disabled = shortcutHistory.length === 0; });
@@ -578,10 +721,9 @@ export function bootDesktop(): void {
     if (starters) {
       starters.hidden = prefs.startersDismissed || state.windows.length > 0;
       if (!starters.hidden) {
-        // Centre the card in the free wallpaper between the shortcut columns and the widgets.
+        // The stage already excludes a pinned sidebar on either side.
         const left = iconHost.offsetWidth + 16;
-        const right = stage.clientWidth - widgetGutter();
-        const free = right - left;
+        const free = stage.clientWidth - left;
         if (free >= 480) {
           starters.style.left = `${left + free / 2}px`;
           starters.style.maxWidth = `${free - 16}px`;
@@ -726,22 +868,23 @@ export function bootDesktop(): void {
     for (const members of groups.values()) {
       const selected = members.find((record) => record.id === state.activeId) ?? members.find((record) => record.tabActive) ?? members[0]!;
       for (const member of members) {
-        let node = windowHost.querySelector<HTMLElement>(`.desk-window[data-window-id="${CSS.escape(member.id)}"]`);
+        let node = windowNodes.get(member.id);
         if (!node) {
           node = createWindow(member.id);
+          windowNodes.set(member.id, node);
           windowHost.append(node);
         }
         placeWindow(node, member, members, selected);
       }
     }
-    for (const node of windowHost.querySelectorAll<HTMLElement>(".desk-window[data-window-id]")) {
-      const windowId = node.dataset.windowId!;
+    for (const [windowId, node] of windowNodes) {
       if (currentIds.has(windowId)) continue;
       if (parkedIds.has(windowId)) {
         // Reparenting an iframe reloads it. Park the whole article in place instead.
         node.hidden = true;
         node.inert = true;
         node.classList.remove("is-active");
+        node.querySelector("iframe")?.contentDocument?.documentElement.classList.add("desk-paused");
       } else {
         for (const frame of node.querySelectorAll<HTMLIFrameElement>("iframe")) {
           pendingTransfers.delete(frame);
@@ -749,6 +892,7 @@ export function bootDesktop(): void {
           const id = frame.closest<HTMLElement>("[data-tab-id]")?.dataset.tabId;
           if (id) toolActivity.delete(id);
         }
+        windowNodes.delete(windowId);
         node.remove();
       }
     }
@@ -767,6 +911,7 @@ export function bootDesktop(): void {
     markHost.className = "desk-window-mark-host";
     const name = document.createElement("h2");
     name.className = "desk-window-name";
+    name.title = text("WinDoubleClick");
     const actions = document.createElement("div");
     actions.className = "desk-window-actions";
     header.append(markHost, name, actions);
@@ -818,8 +963,9 @@ export function bootDesktop(): void {
       }, "data-close"),
     );
     header.addEventListener("dblclick", (event) => {
-      if ((event.target as HTMLElement).closest("button")) return;
-      if (node.dataset.activeId) toggleMax(node.dataset.activeId);
+      if (!node.dataset.activeId || (event.target as HTMLElement).closest("button")) return;
+      if (event.target === name) editWindow(node.dataset.activeId);
+      else toggleMax(node.dataset.activeId);
     });
     header.addEventListener("contextmenu", (event) => {
       if ((event.target as HTMLElement).closest("button")) return;
@@ -879,7 +1025,11 @@ export function bootDesktop(): void {
     node.classList.toggle("is-max", record.mode === "maximized");
     node.classList.toggle("is-grouped", members.length > 1);
     node.classList.toggle("is-busy", members.some((member) => toolActivity.has(member.id)));
-    node.hidden = state.concealed || record.mode === "minimized" || !selected;
+    const hidden = state.concealed || record.mode === "minimized" || !selected;
+    if (node.hidden !== hidden) {
+      node.hidden = hidden;
+      node.querySelector("iframe")?.contentDocument?.documentElement.classList.toggle("desk-paused", hidden);
+    }
     const body = node.querySelector<HTMLElement>(".desk-window-body");
     if (node.hidden) node.setAttribute("inert", "");
     else node.removeAttribute("inert");
@@ -900,7 +1050,7 @@ export function bootDesktop(): void {
     const info = record.kind === "tool" ? toolInfo(record.slug) : folderInfo(record.slug);
     node.style.setProperty("--mdt-cat", `var(--mdt-cat-${info.category})`);
     const markHost = node.querySelector<HTMLElement>(".desk-window-mark-host");
-    if (markHost) markHost.replaceChildren(makeTile(info, "desk-window-mark"));
+    if (markHost && !markHost.firstChild) markHost.append(makeTile(info, "desk-window-mark"));
     const fav = node.querySelector<HTMLButtonElement>("[data-fav]");
     if (fav && record.kind === "tool") {
       const on = window.MDT?.favorites.isFavorite(record.slug) === true;
@@ -939,7 +1089,33 @@ export function bootDesktop(): void {
     }
   }
 
+  function updateWindowMeta(id: string, next: WindowMetadata): void {
+    const windows = state.windows.map((record) => record.id === id
+      ? { ...record, customTitle: next.customTitle, tabColor: next.tabColor, tabPinned: next.tabPinned }
+      : record);
+    state = { ...state, windows };
+    renderWindowLayer();
+    scheduleSave();
+  }
+
+  function editWindow(id: string): void {
+    const record = state.windows.find((item) => item.id === id);
+    if (record?.kind !== "tool") return;
+    editWindowChrome(record, toolInfo(record.slug).label, text, (next) => updateWindowMeta(id, next));
+  }
+
+  function transferTab(id: string, targetId: string, after: boolean): void {
+    const next = moveTab(state, id, targetId, after);
+    if (next === state) return;
+    pendingInitialFit.delete(id);
+    pendingInitialFit.delete(targetId);
+    state = next;
+    renderWindowLayer();
+    scheduleSave();
+  }
+
   function syncWindowTabs(node: HTMLElement, owner: DeskWindow, members: DeskWindow[], activeId: string): void {
+    colorWindow(node, owner);
     const tabs = node.querySelector<HTMLElement>(".desk-window-tabs")!;
     const body = node.querySelector<HTMLElement>(".desk-window-body")!;
     let wrap = body.querySelector<HTMLElement>(`.desk-frame-wrap[data-tab-id="${CSS.escape(owner.id)}"]`);
@@ -974,11 +1150,15 @@ export function bootDesktop(): void {
       : undefined;
     const focusedClose = !!document.activeElement?.closest(".desk-win-btn");
     tabs.replaceChildren();
+    // The renderer is iterating members too. Only reorder the strip, never its live frames.
+    let firstUnpinned: HTMLElement | null = null;
     for (const record of members) {
       const info = record.kind === "tool" ? toolInfo(record.slug) : folderInfo(record.slug);
       const tab = document.createElement("div");
       tab.className = "desk-window-tab";
       tab.dataset.tabId = record.id;
+      colorWindow(tab, record);
+      tab.classList.toggle("is-pinned", !!record.tabPinned);
       const select = document.createElement("button");
       select.type = "button";
       select.className = "desk-window-tab-select";
@@ -986,15 +1166,45 @@ export function bootDesktop(): void {
       select.setAttribute("aria-selected", String(record.id === activeId));
       select.tabIndex = record.id === activeId ? 0 : -1;
       select.textContent = windowTitle(record, info.label);
-      select.title = select.textContent;
-      select.addEventListener("click", () => {
+      select.title = `${select.textContent} · ${text("WinDoubleClick")}`;
+      select.addEventListener("click", (event) => {
+        // Switching tabs replaces the strip; the second click then lands on a different DOM node.
+        const second = event.detail && switchedTab?.id === record.id && event.timeStamp - switchedTab.time < 500;
+        switchedTab = undefined;
+        if (second) {
+          editWindow(record.id);
+          return;
+        }
+        if (state.activeId === record.id && !state.concealed) return;
+        if (event.detail) switchedTab = { id: record.id, time: event.timeStamp };
         dispatch({ type: "activate", id: record.id });
         windowHost.querySelector<HTMLElement>('.desk-window.is-active [role="tab"][aria-selected="true"]')?.focus();
       });
-      const close = winButton("CloseTab", glyph("close", 12), () => void closeWindows([record.id]));
-      tab.append(select, close);
-      tabs.append(tab);
-      if (record.id === focusedTab) (focusedClose ? close : select).focus({ preventScroll: true });
+      select.addEventListener("dblclick", () => {
+        if (!document.querySelector(".desk-window-editor[open]")) editWindow(record.id);
+      });
+      select.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        openWindowMenu(record.id, event.clientX, event.clientY);
+      });
+      select.addEventListener("pointerdown", (event) => startTabDrag(event, select, (target, after, x, y) => {
+        if (target) transferTab(record.id, target, after);
+        else {
+          const box = stage.getBoundingClientRect();
+          const bounds = restoreUnderPointer(record.previousBounds ?? record.bounds, x - box.left, y - box.top, 0.5, deskSize());
+          dispatch({ type: "ungroup", id: record.id, bounds });
+        }
+      }));
+      const action = record.tabPinned
+        ? winButton("WinUnpin", glyph("lock", 12), () => updateWindowMeta(record.id, { ...record, tabPinned: false }))
+        : winButton("CloseTab", glyph("close", 12), () => void closeWindows([record.id]));
+      tab.append(select, action);
+      if (record.tabPinned) tabs.insertBefore(tab, firstUnpinned);
+      else {
+        firstUnpinned ??= tab;
+        tabs.append(tab);
+      }
+      if (record.id === focusedTab) (focusedClose ? action : select).focus({ preventScroll: true });
     }
   }
 
@@ -1021,7 +1231,10 @@ export function bootDesktop(): void {
       const doc = frame.contentDocument;
       const loaded = !!doc?.querySelector("main.tool");
       error.hidden = loaded;
-      if (!doc || !loaded) return;
+      if (!doc || !loaded) {
+        if (incoming(links, record.id) || pendingRuns.has(frame)) flows.status(record.id, "error", text("LoadError"));
+        return;
+      }
       // Normally attached at `mdt:frame-interactive`; this covers a page without that script.
       attachFrame(frame, record.id);
       void fitInitialWindow(record.id, frame);
@@ -1033,7 +1246,11 @@ export function bootDesktop(): void {
     });
     frame.addEventListener("mdt:wake", () => {
       window.clearTimeout(loadTimer);
-      loadTimer = window.setTimeout(() => { error.hidden = false; }, FRAME_LOAD_TIMEOUT_MS);
+      linkSources.delete(frame);
+      loadTimer = window.setTimeout(() => {
+        error.hidden = false;
+        if (incoming(links, record.id) || pendingRuns.has(frame)) flows.status(record.id, "error", text("LoadError"));
+      }, FRAME_LOAD_TIMEOUT_MS);
     });
     const error = document.createElement("div");
     error.className = "desk-frame-error";
@@ -1062,6 +1279,7 @@ export function bootDesktop(): void {
     const doc = frame.contentDocument;
     if (!doc || attachedDocs.has(doc) || !doc.querySelector("main.tool")) return;
     attachedDocs.add(doc);
+    doc.documentElement.classList.toggle("desk-paused", !!frame.closest("[hidden]"));
     shelf.attach(frame, doc, id);
     frame.dataset.attached = "";
     frameInput.set(frame, trackUserInput(doc));
@@ -1169,14 +1387,15 @@ export function bootDesktop(): void {
       const front = records.find((record) => record.id === state.activeId) ?? records[0]!;
       const pressed = records.some((record) => record.id === state.activeId) && !state.concealed && front.mode !== "minimized";
       const info = toolInfo(slug);
-      const button = taskButton(info, info.label, pressed, () => {
+      const button = taskButton(info, front.customTitle ?? info.label, pressed, () => {
         if (pressed) dispatch({ type: "minimize", id: front.id });
         else dispatch({ type: "activate", id: front.id });
       }, records.length);
       button.classList.add("is-running");
       if (records.every((record) => record.mode === "minimized")) button.classList.add("is-min");
       if (records.some((record) => toolActivity.has(record.id))) button.classList.add("is-busy");
-      taskPreview.bind(button, front.id);
+      colorWindow(button, front);
+      taskPreview.bind(button, front.id, records);
       taskHost.append(button);
     }
     for (const popout of popouts.values()) {
@@ -1223,7 +1442,7 @@ export function bootDesktop(): void {
       id,
       slug,
       instance,
-      bounds: saved ? clampBounds(saved, deskSize()) : cascadeBounds(state.windows.length, windowDesk(), iconStripWidth(), slug),
+      bounds: saved ? clampBounds(saved, deskSize()) : cascadeBounds(state.windows.length, deskSize(), iconStripWidth(), slug),
       fresh,
     });
     if (state === before) renderWidgets();
@@ -1390,12 +1609,20 @@ export function bootDesktop(): void {
     else dispatch({ type: "maximize", id });
   }
 
-  async function closeWindows(ids: string[], resetBounds = false): Promise<void> {
-    const closing = state.windows.filter((record) => ids.includes(record.id));
+  async function closeWindows(ids: string[], resetBounds = false, bulk = ids.length > 1): Promise<void> {
+    const closing = state.windows.filter((record) => ids.includes(record.id) && (resetBounds || !bulk || !record.tabPinned));
+    if (bulk && !resetBounds) {
+      if (!closing.length) {
+        showToast(text("WinPinnedKept"));
+        return;
+      }
+      ids = closing.map((record) => record.id);
+    }
     const dirty = dirtyIds(ids);
     if (dirty.length > 0 && !(await askDiscard(dirty.length > 1))) return;
     if (resetBounds) {
       rememberedBounds = {};
+      clearClosedHistory();
       scheduleSave();
     }
     dispatch({ type: "close-many", ids });
@@ -1415,13 +1642,10 @@ export function bootDesktop(): void {
   }
 
   function showClosedNotice(closed: DeskWindow[]): void {
-    recentlyClosed = closed.map((record) => ({
-      ...record,
-      groupId: undefined,
-      tabActive: undefined,
-      bounds: { ...record.bounds },
-      previousBounds: record.previousBounds ? { ...record.previousBounds } : undefined,
-    }));
+    // Window records are immutable. No iframe, preview, link or tool data enters history.
+    recentlyClosed = closed;
+    closedHistory.unshift(...closed);
+    if (closedHistory.length > 20) closedHistory.length = 20;
     const notice = document.querySelector<HTMLElement>("[data-close-notice]");
     if (!notice) return;
     const status = notice.querySelector<HTMLElement>("[data-close-status]");
@@ -1434,24 +1658,25 @@ export function bootDesktop(): void {
     }, 7000);
   }
 
-  function undoClosedWindows(): void {
-    if (recentlyClosed.length === 0) return;
-    const existing = new Set(state.windows.map((record) => record.id));
-    const restored = recentlyClosed.filter((record) => !existing.has(record.id));
-    if (restored.length === 0) return;
-    state = desktopReducer(state, {
-      type: "hydrate",
-      state: {
-        virtual: state.virtual,
-        windows: [...state.windows, ...restored],
-        activeId: restored.at(-1)?.id ?? state.activeId,
-        concealed: false,
-      },
-    });
+  function clearClosedHistory(): void {
+    closedHistory.length = 0;
     recentlyClosed = [];
     window.clearTimeout(closeNoticeTimer);
-    const notice = document.querySelector<HTMLElement>("[data-close-notice]");
-    if (notice) notice.hidden = true;
+    must<HTMLElement>("[data-close-notice]").hidden = true;
+  }
+
+  function undoClosedWindows(closed: DeskWindow[]): void {
+    if (!closed.length) return;
+    const restoring = new Set(closed);
+    for (let index = closedHistory.length - 1; index >= 0; index--) {
+      if (restoring.has(closedHistory[index]!)) closedHistory.splice(index, 1);
+    }
+    recentlyClosed = recentlyClosed.filter((item) => !restoring.has(item));
+    if (!recentlyClosed.length) {
+      window.clearTimeout(closeNoticeTimer);
+      must<HTMLElement>("[data-close-notice]").hidden = true;
+    }
+    state = reopenWindows(state, closed, deskSize());
     render();
     scheduleSave();
   }
@@ -1487,50 +1712,50 @@ export function bootDesktop(): void {
     });
   }
 
+  function syncDividers(): void {
+    dividers.sync(state);
+  }
+
   function startWindowDrag(event: PointerEvent, id: string, header: HTMLElement): void {
-    if (event.button !== 0 || (event.target as HTMLElement).closest("button")) return;
-    // Capture on press: a quick flick off the title (onto a tool iframe) must not drop the drag.
-    header.setPointerCapture?.(event.pointerId);
-    dispatch({ type: "activate", id });
+    const target = event.target as HTMLElement;
+    if (event.button !== 0 || !event.isPrimary || target.closest("button, input")) return;
+    // Preserve double clicks on the name, but don't capture on a replaceable icon.
+    const capture = target.closest<HTMLElement>(".desk-window-name") ?? header;
+    capture.setPointerCapture(event.pointerId);
+    if (state.activeId !== id) dispatch({ type: "activate", id });
     const record = state.windows.find((item) => item.id === id);
-    if (!record) return;
+    const node = windowNodes.get(id);
+    if (!record || !node) return;
     pendingInitialFit.delete(id);
     const startX = event.clientX;
     const startY = event.clientY;
-    const origin = record.bounds;
-    const wasFloating = record.mode === "maximized" || !!record.dock;
+    const restore = record.mode === "maximized" || !!record.dock;
     const titleBox = header.getBoundingClientRect();
-    const grab = titleBox.width > 0 ? (event.clientX - titleBox.left) / titleBox.width : 0.5;
+    const grab = titleBox.width > 0 ? (startX - titleBox.left) / titleBox.width : 0.5;
+    const neighbors = state.windows.filter((item) => item.id !== id && item.mode === "normal" && (!item.groupId || item.tabActive));
     let dragging = false;
-    let current = origin;
+    let current = record.bounds;
     let tabTarget: HTMLElement | null = null;
-    const stageBox = () => stage.getBoundingClientRect();
     const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== event.pointerId) return;
       if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 4) return;
-      const box = stageBox();
+      const box = stage.getBoundingClientRect();
+      const desk = deskSize();
       const pointerX = ev.clientX - box.left;
       const pointerY = ev.clientY - box.top;
       if (!dragging) {
         dragging = true;
-        current = wasFloating
-          ? restoreUnderPointer(record.previousBounds ?? origin, pointerX, pointerY, grab, deskSize())
-          : dragBounds(origin, ev.clientX - startX, ev.clientY - startY, deskSize());
-      } else if (wasFloating) {
-        current = dragBounds(current, ev.movementX, ev.movementY, deskSize());
-      } else {
-        current = dragBounds(origin, ev.clientX - startX, ev.clientY - startY, deskSize());
-      }
-      const node = header.closest<HTMLElement>(".desk-window");
-      if (node) {
         node.classList.remove("is-max");
-        node.style.left = `${current.x}px`;
-        node.style.top = `${current.y}px`;
-        node.style.width = `${current.width}px`;
-        node.style.height = `${current.height}px`;
+        windowHost.classList.add("is-moving");
       }
-      const snapSide = snapTarget(pointerX, pointerY, deskSize());
-      const under = !snapSide && document.elementsFromPoint(ev.clientX, ev.clientY)
-        .find((el) => !node?.contains(el) && el.closest(".desk-window"));
+      // Always derive the next position from the pointer, never from a magnetized preview.
+      const free = restore
+        ? restoreUnderPointer(record.previousBounds ?? record.bounds, pointerX, pointerY, grab, desk)
+        : dragBounds(record.bounds, ev.clientX - startX, ev.clientY - startY, desk);
+      const project = projects.dragOver(ev);
+      const snapSide = project ? null : snapTarget(pointerX, pointerY, desk);
+      const under = !project && !snapSide && document.elementsFromPoint(ev.clientX, ev.clientY)
+        .find((el) => !node.contains(el) && el.closest(".desk-window"));
       const target = under && under.closest(".desk-window-title, .desk-window-tabs")
         ? under.closest<HTMLElement>(".desk-window") : null;
       if (tabTarget !== target) {
@@ -1538,14 +1763,21 @@ export function bootDesktop(): void {
         tabTarget = target;
         tabTarget?.classList.add("is-tab-target");
       }
-      showSnap(snapSide);
+      current = project || snapSide || target || ev.altKey ? free : magneticBounds(free, neighbors, desk);
+      node.classList.toggle("is-magnetic", current.x !== free.x || current.y !== free.y);
+      placeBox(node, current);
+      showSnap(snapSide, desk);
     };
     const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId !== event.pointerId) return;
       header.removeEventListener("pointermove", onMove);
       header.removeEventListener("pointerup", onUp);
       header.removeEventListener("pointercancel", onUp);
       tabTarget?.classList.remove("is-tab-target");
+      node.classList.remove("is-magnetic");
+      windowHost.classList.remove("is-moving");
       snap.hidden = true;
+      if (projects.drop(ev, id, dragging)) return;
       if (!dragging) return;
       if (ev.type === "pointercancel") {
         renderWindowLayer();
@@ -1555,10 +1787,12 @@ export function bootDesktop(): void {
         dispatch({ type: "group", id, targetId: tabTarget.dataset.activeId });
         return;
       }
-      const box = stageBox();
+      const box = stage.getBoundingClientRect();
       const target = snapTarget(ev.clientX - box.left, ev.clientY - box.top, deskSize());
-      if (target === "max") dispatch({ type: "maximize", id });
-      else if (target) dispatch({ type: "dock", id, side: target, desk: deskSize() });
+      if (target === "max") {
+        if (record.mode === "maximized") renderWindowLayer();
+        else dispatch({ type: "maximize", id });
+      } else if (target) dockWithSuggestion(id, target);
       else dispatch({ type: "move", id, bounds: current });
     };
     header.addEventListener("pointermove", onMove);
@@ -1567,52 +1801,45 @@ export function bootDesktop(): void {
   }
 
   function startResize(event: PointerEvent, id: string, edge: ResizeEdge): void {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || !event.isPrimary) return;
     event.preventDefault();
     event.stopPropagation();
     const record = state.windows.find((item) => item.id === id);
-    if (!record || record.mode === "maximized") return;
+    const node = windowNodes.get(id);
+    if (!record || !node || record.mode === "maximized") return;
+    if (dividers.resize(event, id, edge)) return;
     pendingInitialFit.delete(id);
-    dispatch({ type: "activate", id });
-    const origin = record.dock ? dockBounds(deskSize(), record.dock) : record.bounds;
-    const startX = event.clientX;
-    const startY = event.clientY;
+    if (state.activeId !== id) dispatch({ type: "activate", id });
+    const origin = record.bounds;
     const handle = event.currentTarget as HTMLElement;
     handle.setPointerCapture(event.pointerId);
     let current = origin;
     const onMove = (ev: PointerEvent) => {
-      current = resizeBounds(origin, edge, ev.clientX - startX, ev.clientY - startY, deskSize());
-      const node = document.querySelector<HTMLElement>(`[data-window-id="${CSS.escape(id)}"]`);
-      if (!node) return;
-      node.style.left = `${current.x}px`;
-      node.style.top = `${current.y}px`;
-      node.style.width = `${current.width}px`;
-      node.style.height = `${current.height}px`;
+      if (ev.pointerId !== event.pointerId) return;
+      current = resizeBounds(origin, edge, ev.clientX - event.clientX, ev.clientY - event.clientY, deskSize());
+      windowHost.classList.add("is-moving");
+      placeBox(node, current);
     };
-    const onUp = () => {
+    const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId !== event.pointerId) return;
       handle.removeEventListener("pointermove", onMove);
       handle.removeEventListener("pointerup", onUp);
-      dispatch({ type: "move", id, bounds: current });
+      handle.removeEventListener("pointercancel", onUp);
+      windowHost.classList.remove("is-moving");
+      if (ev.type === "pointercancel") placeBox(node, origin);
+      else if (current !== origin) dispatch({ type: "move", id, bounds: current });
     };
     handle.addEventListener("pointermove", onMove);
     handle.addEventListener("pointerup", onUp);
+    handle.addEventListener("pointercancel", onUp);
   }
 
-  function showSnap(target: Dock | "max" | null): void {
-    if (!target) {
-      snap.hidden = true;
-      return;
-    }
-    const desk = deskSize();
-    const bounds: Bounds =
-      target === "max"
-        ? { x: 8, y: 8, width: Math.max(0, desk.width - 16), height: Math.max(0, desk.height - 16) }
-        : dockBounds(desk, target);
-    snap.hidden = false;
-    snap.style.left = `${bounds.x}px`;
-    snap.style.top = `${bounds.y}px`;
-    snap.style.width = `${bounds.width}px`;
-    snap.style.height = `${bounds.height}px`;
+  function showSnap(target: Dock | "max" | null, desk: DeskSize): void {
+    snap.hidden = !target;
+    if (!target) return;
+    placeBox(snap, target === "max"
+      ? { x: 8, y: 8, width: Math.max(0, desk.width - 16), height: Math.max(0, desk.height - 16) }
+      : dockBounds(desk, target));
   }
 
   function reflectShortcutSelection(): void {
@@ -1644,7 +1871,7 @@ export function bootDesktop(): void {
   }
 
   function startSelectionRectangle(event: PointerEvent): void {
-    if (event.button !== 0 || (event.target as HTMLElement).closest("button, a, input, .desk-window, .desk-widget, .desk-hint")) return;
+    if (event.defaultPrevented || event.button !== 0 || (event.target as HTMLElement).closest("button, a, input, .desk-window, .desk-widget, .desk-hint")) return;
     event.preventDefault();
     const previous = new Set(selectedShortcuts);
     const base = event.ctrlKey || event.metaKey ? previous : new Set<string>();
@@ -1842,6 +2069,7 @@ export function bootDesktop(): void {
   }
 
   function onKey(event: KeyboardEvent): void {
+    if (projects.key(event)) return;
     if (!menu.hidden) {
       const items = [...menu.querySelectorAll<HTMLButtonElement>(".desk-menu-item")];
       if (event.key === "Escape") {
@@ -1893,6 +2121,7 @@ export function bootDesktop(): void {
 
   /** Desktop hotkeys typed inside a tool iframe; the tool keeps every other key. */
   function onFrameKey(event: KeyboardEvent, sourceId: string): void {
+    if (projects.key(event)) return;
     const command = shellCommand(event, isEditableTarget(event.target), mac);
     if (!command) return;
     event.preventDefault();
@@ -1930,7 +2159,7 @@ export function bootDesktop(): void {
       case "dock-right": {
         const side = command === "dock-left" ? "left" : "right";
         if (record.dock === side) dispatch({ type: "restore", id: record.id });
-        else dispatch({ type: "dock", id: record.id, side, desk: deskSize() });
+        else if (dockWithSuggestion(record.id, side)) return;
         break;
       }
       case "maximize":
@@ -1977,7 +2206,7 @@ export function bootDesktop(): void {
   }
 
   function frameFor(id: string): HTMLIFrameElement | null {
-    return windowHost.querySelector<HTMLIFrameElement>(`.desk-frame-wrap[data-tab-id="${CSS.escape(id)}"] iframe`);
+    return windowNodes.get(id)?.querySelector<HTMLIFrameElement>("iframe.desk-frame") ?? null;
   }
 
   function nudgeWindow(id: string | undefined, event: KeyboardEvent): void {
@@ -2025,16 +2254,12 @@ export function bootDesktop(): void {
   }
 
   function openCatalog(): void {
-    const input = catalogDialog.querySelector<HTMLInputElement>("[data-catalog-input]");
-    if (input) input.value = "";
     catalogScope = "all";
-    fillCatalog("");
-    showDeskDialog(catalogDialog);
-    input?.focus();
+    openLauncherScoped();
   }
 
   /** Left rail of the launcher: all tools, what is pinned on the desk, then each category with its size. */
-  function fillCatalogNav(): void {
+  function fillCatalogNav(special: boolean): void {
     const nav = catalogDialog.querySelector<HTMLElement>("[data-catalog-nav]");
     if (!nav) return;
     nav.replaceChildren();
@@ -2065,7 +2290,7 @@ export function bootDesktop(): void {
       button.append(name, count);
       button.addEventListener("click", () => {
         catalogScope = entry.id;
-        if (paste.current) {
+        if (special) {
           paste.clear();
           catalogInput.value = "";
         }
@@ -2077,17 +2302,28 @@ export function bootDesktop(): void {
   }
 
   function fillCatalog(query: string): void {
-    fillCatalogNav();
+    const input = query.trim();
+    const result = launcherResult(input);
+    const special = !!paste.current || /^[>@=]/.test(input) || result !== null;
+    if (special) catalogScope = "all";
+    fillCatalogNav(special);
     const host = catalogDialog.querySelector<HTMLElement>("[data-catalog-results]");
     if (!host) return;
     host.replaceChildren();
-    const needle = query.trim().toLowerCase();
-    if (paste.current) {
-      appendCommandResults(host, "");
+    const needle = input.toLowerCase();
+    let hits = catalogScope === "all" ? appendCommandResults(host, needle, result) : 0;
+    if (special) {
+      host.scrollTop = 0;
+      if (!hits && !paste.current) {
+        const empty = document.createElement("p");
+        empty.className = "desk-launcher-empty";
+        empty.textContent = text(input.startsWith("=") ? "LauncherMathHelp" : input.startsWith("@") ? "LauncherNoDesk"
+          : state.windows.length ? "LauncherNoCommand" : "LauncherNoWindows");
+        host.append(empty);
+      }
       return;
     }
     const matchesTask = paletteMatcher(payload.palette, needle);
-    let hits = catalogScope === "all" ? appendCommandResults(host, needle) : 0;
     for (const category of payload.categories) {
       if (catalogScope !== "all" && catalogScope !== "desk" && catalogScope !== category.id) continue;
       const folderPinned = prefs.shortcuts.includes(catShortcut(category.id));
@@ -2143,15 +2379,19 @@ export function bootDesktop(): void {
     }
   }
 
-  function appendCommandResults(host: HTMLElement, needle: string): number {
+  function appendCommandResults(host: HTMLElement, needle: string, result: string | null): number {
+    const commands = needle.startsWith(">");
+    const desks = needle.startsWith("@");
+    const filter = commands || desks ? needle.slice(1).trim() : result ? "" : needle;
     const section = document.createElement("section");
     section.className = "desk-command-group";
     const heading = document.createElement("h3");
-    heading.textContent = paste.current?.title ?? text("Commands");
+    heading.textContent = paste.current?.title ?? text(result ? "LauncherResult" : desks ? "Desktops" : "Commands");
     section.append(heading);
     let hits = 0;
-    const add = (label: string, detail: string, run: () => void) => {
-      if (needle && !`${label} ${detail}`.toLowerCase().includes(needle)) return;
+    const add = (label: string, detail: string, run: () => void, alias = "") => {
+      const title = filter && label.toLowerCase();
+      if (filter && !title.includes(filter) && (desks || !(alias || detail.toLowerCase()).includes(filter))) return;
       const button = document.createElement("button");
       button.type = "button";
       button.className = "desk-command";
@@ -2164,12 +2404,35 @@ export function bootDesktop(): void {
         catalogDialog.close();
         run();
       });
-      section.append(button);
+      if (filter && (desks || commands) && (title === filter || alias === filter)) heading.after(button);
+      else section.append(button);
       hits += 1;
     };
+    const addResult = (value: string, slug: string) => {
+      add(value, text("CopyClip"), () => void copyClip({ text: value, slug }));
+    };
+    if (result) {
+      section.setAttribute("aria-live", "polite");
+      addResult(result, needle.startsWith("=") ? "desktop" : "unit-converter");
+      host.append(section);
+      return hits;
+    }
+    if (needle.startsWith("=")) return 0;
+    if (desks) {
+      const desktops = orderedDesktops(state);
+      const current = state.virtual?.index ?? 0;
+      for (const [index, desk] of desktops.entries()) {
+        const name = desk.name || text("Title");
+        add(name, text(index === current ? "LauncherCurrentDesk" : "LauncherSwitchDesk"), () => {
+          dispatch({ type: "switch-desktop", index });
+        });
+      }
+      if (hits) host.append(section);
+      return hits;
+    }
     if (paste.current) {
       for (const slug of paste.current.slugs) {
-        add(payload.palette[slug], toolInfo(slug).label, () => {
+        add(slug === "date-converter" ? text("LauncherDate") : payload.palette[slug], toolInfo(slug).label, () => {
           const delivery = paste.delivery(slug);
           if (!delivery) return;
           // Never replace the input of a tool that is already open.
@@ -2177,19 +2440,39 @@ export function bootDesktop(): void {
           const frame = id && frameFor(id);
           if (frame) deliverTo(frame, delivery);
         });
+        if (slug === "date-converter") {
+          const timestamp = launcherTimestamp(paste.current.payload);
+          if (timestamp) addResult(timestamp, slug);
+        }
       }
       host.append(section);
       return hits;
     }
-    for (const record of [...state.windows].sort((a, b) => b.z - a.z)) {
-      const label = windowTitle(record, toolInfo(record.slug).label);
-      add(label, text(record.mode === "minimized" ? "Minimized" : record.id === state.activeId ? "ActiveWindow" : "WindowOpen"), () => {
-        dispatch({ type: "activate", id: record.id });
-      });
+    if (!commands) {
+      for (const record of [...state.windows].sort((a, b) => b.z - a.z)) {
+        const label = windowTitle(record, toolInfo(record.slug).label);
+        add(label, text(record.mode === "minimized" ? "Minimized" : record.id === state.activeId ? "ActiveWindow" : "WindowOpen"), () => {
+          dispatch({ type: "activate", id: record.id });
+        });
+      }
     }
     add(text(prefs.focusMode ? "ExitFocusMode" : "EnterFocusMode"), text("FocusModeHint"), () => setFocusMode(!prefs.focusMode));
     add(text("Overview"), text("OverviewHint"), openOverview);
     const activeId = state.activeId;
+    if (commands && state.windows.length) {
+      if (activeId) {
+        add(text("LauncherSplit"), text("TileWith"), () => openTile(activeId), "split");
+        add(text("LauncherLayout"), text("ApplyLayout"), () => {
+          // Restore the original focus before the layout menu takes keyboard focus.
+          catalogDialog.addEventListener("close", () => {
+            openLayoutMenu(activeId, window.innerWidth / 2, window.innerHeight / 3);
+          }, { once: true });
+        }, "layout");
+      }
+      add(text("LauncherCloseAll"), text("LauncherCurrentDesk"), () => {
+        void closeWindows(state.windows.map((record) => record.id));
+      }, "close all");
+    }
     if (activeId) {
       const layoutActions: { key: string; dock?: Dock }[] = [
         { key: "LayoutMaximize" },
@@ -2280,24 +2563,27 @@ export function bootDesktop(): void {
   }
 
   function openOverview(): void {
-    fillOverview("");
+    overviewSearch.value = "";
+    fillOverview();
     showDeskDialog(overviewDialog);
-    overviewDialog.querySelector<HTMLInputElement>("[data-overview-input]")?.focus();
+    overviewSearch.focus();
   }
 
-  function fillOverview(query: string): void {
+  function fillOverview(): void {
     const host = overviewDialog.querySelector<HTMLElement>("[data-overview-list]");
     if (!host) return;
     host.replaceChildren();
     const others = overviewDialog.querySelector<HTMLButtonElement>("[data-close-others]");
-    if (others) others.disabled = new Set(state.windows.map((record) => record.groupId ?? record.id)).size < 2;
-    const needle = query.trim().toLowerCase();
+    const active = state.windows.find((item) => item.id === state.activeId);
+    if (others) others.disabled = !state.windows.some((item) =>
+      !item.tabPinned && (item.groupId ?? item.id) !== (active?.groupId ?? active?.id));
     for (const record of [...state.windows].sort((a, b) => b.z - a.z)) {
       const info = record.kind === "tool" ? toolInfo(record.slug) : folderInfo(record.slug);
       const label = windowTitle(record, info.label);
-      if (needle && !label.toLowerCase().includes(needle)) continue;
       const row = document.createElement("div");
       row.className = "desk-overview-row";
+      row.dataset.windowSearch = `${label} ${info.label}`.toLowerCase();
+      colorWindow(row, record);
       row.style.setProperty("--mdt-cat", `var(--mdt-cat-${info.category})`);
       const open = document.createElement("button");
       open.type = "button";
@@ -2305,7 +2591,9 @@ export function bootDesktop(): void {
       const name = document.createElement("span");
       name.className = "desk-overview-name";
       name.textContent = label;
-      open.append(makeTile(info, "desk-task-tile"), name);
+      const frame = frameFor(record.id);
+      open.append(windowThumbnail(frame), makeTile(info, "desk-task-tile"), name);
+      open.title = record.customTitle ? `${label} · ${info.label}` : label;
       if (record.mode === "minimized") {
         const badge = document.createElement("span");
         badge.className = "desk-overview-state";
@@ -2317,14 +2605,7 @@ export function bootDesktop(): void {
         overviewDialog.close();
         dispatch({ type: "activate", id: record.id });
       });
-      const frame = frameFor(record.id);
-      if (frame) {
-        try {
-          if (frameInput.get(frame)?.()) open.classList.add("is-dirty");
-        } catch {
-          /* a frame that is not readable yet has no input to warn about */
-        }
-      }
+      if (dirtyIds([record.id]).length) open.classList.add("is-dirty");
       const close = document.createElement("button");
       close.type = "button";
       close.className = "desk-win-btn";
@@ -2333,25 +2614,149 @@ export function bootDesktop(): void {
       close.setAttribute("aria-label", `${text("Close")}: ${label}`);
       close.title = text("Close");
       close.addEventListener("click", () => {
-        void closeWindows([record.id]).then(() => fillOverview(query));
+        void closeWindows([record.id]).then(fillOverview);
       });
       row.append(open, close);
       host.append(row);
     }
+    if (closedHistory.length) appendClosedHistory(host);
+    if (overviewSearch.value) filterOverview();
+  }
+
+  function filterOverview(): void {
+    const needle = overviewSearch.value.trim().toLowerCase();
+    for (const row of overviewDialog.querySelectorAll<HTMLElement>("[data-window-search]")) {
+      row.hidden = !row.dataset.windowSearch!.includes(needle);
+    }
+    const history = overviewDialog.querySelector<HTMLElement>(".desk-closed-history");
+    if (history) history.hidden = !history.querySelector("[data-reopen]:not([hidden])");
+  }
+
+  function appendClosedHistory(host: HTMLElement): void {
+    const history = document.createElement("section");
+    history.className = "desk-closed-history";
+    const heading = document.createElement("h3");
+    heading.textContent = text("WinHistory");
+    const clear = document.createElement("button");
+    clear.type = "button";
+    clear.className = "ds-btn ds-btn-small";
+    clear.textContent = text("WinClear");
+    clear.addEventListener("click", () => {
+      clearClosedHistory();
+      history.remove();
+    });
+    const hint = document.createElement("p");
+    hint.className = "desk-muted";
+    hint.textContent = text("WinHistoryHint");
+    history.append(heading, clear, hint);
+    for (const record of closedHistory) {
+      const info = toolInfo(record.slug);
+      const label = record.customTitle ?? `${info.label} (${record.instance})`;
+      const restore = document.createElement("button");
+      restore.dataset.windowSearch = `${label} ${info.label}`.toLowerCase();
+      restore.type = "button";
+      restore.className = "desk-overview-open";
+      restore.dataset.reopen = record.id;
+      const name = document.createElement("span");
+      name.className = "desk-overview-name";
+      name.textContent = label;
+      restore.append(makeTile(info, "desk-task-tile"), name, text("Restore"));
+      restore.addEventListener("click", () => {
+        overviewDialog.close();
+        undoClosedWindows([record]);
+      });
+      history.append(restore);
+    }
+    host.append(history);
+  }
+
+  function companions(id: string): DeskWindow[] {
+    const source = state.windows.find((record) => record.id === id);
+    const group = source?.groupId ?? id;
+    return state.windows.filter((item) => (item.groupId ?? item.id) !== group && (!item.groupId || item.tabActive))
+      .sort((a, b) => Number(a.mode === "minimized") - Number(b.mode === "minimized") || b.z - a.z);
+  }
+
+  /** Non-modal snap assist: clicking anywhere else keeps the original docking action. */
+  function dockWithSuggestion(id: string, side: Dock): boolean {
+    const desk = deskSize();
+    dispatch({ type: "dock", id, side, desk });
+    const opposite: Record<Dock, Dock> = {
+      left: "right", right: "left", "top-left": "top-right", "top-right": "top-left",
+      "bottom-left": "bottom-right", "bottom-right": "bottom-left",
+    };
+    const other = opposite[side];
+    const area = dockBounds(desk, other);
+    const source = state.windows.find((item) => item.id === id);
+    if (!source || area.width * 2 > desk.width) return false;
+    const choices = companions(id);
+    if (choices.some((item) => item.mode === "normal" && (item.dock === other ||
+      (Math.abs(item.bounds.x - area.x) < 2 && Math.abs(item.bounds.y - area.y) < 2 && sameSize(item.bounds, area))))) return false;
+    const items: MenuEntry[] = [{ kind: "label", label: text("SplitCompanion") }];
+    function dock(companionId: string | null): void {
+      if (companionId) dispatch({ type: "dock", id: companionId, side: other, desk: deskSize() });
+    }
+    for (const item of choices) {
+      items.push({ kind: "item", icon: "windows", label: windowTitle(item, toolInfo(item.slug).label), run: () => dock(item.id) });
+    }
+    if (!choices.length) {
+      const seen = new Set(state.windows.map((item) => item.slug));
+      for (const tool of [...widgetItems("favorites"), ...widgetItems("recent"), ...payload.tools]) {
+        if (seen.has(tool.slug)) continue;
+        seen.add(tool.slug);
+        items.push({ kind: "item", icon: "plus", label: tool.title, run: () => dock(openTool(tool.slug, false)) });
+        if (items.length === 6) break;
+      }
+    }
+    const stageBox = stage.getBoundingClientRect();
+    showMenu(items, stageBox.left + area.x + area.width / 2 - 112, stageBox.top + area.y + 32);
+    menu.querySelectorAll<HTMLElement>(".desk-menu-item").forEach((button) => { button.dataset.dockCompanion = other; });
+    return true;
+  }
+
+  function schemesFor(desk: DeskSize): Scheme[] {
+    const schemes = layoutSchemes(desk);
+    for (const saved of readSchemes(readKey(SCHEMES_KEY))) {
+      if (sameSize(saved, desk)) schemes.push({ key: "SplitSaved", cells: saved.cells });
+    }
+    return schemes;
+  }
+
+  function arrange(id: string, scheme: Scheme, preferred?: string): boolean {
+    const others = companions(id);
+    if (preferred) {
+      const selected = others.findIndex((item) => item.id === preferred);
+      if (selected > 0) others.unshift(others.splice(selected, 1)[0]!);
+    }
+    if (others.length + 1 < scheme.cells.length) {
+      showToast(fill("SplitNeed", { count: scheme.cells.length }));
+      return false;
+    }
+    const bounds = new Map<string, Bounds>();
+    scheme.cells.forEach((cell, index) => bounds.set(index ? others[index - 1]!.id : id, cell));
+    dispatch({ type: "arrange", id, bounds });
+    return true;
+  }
+
+  function schemePreview(scheme: Scheme, desk: DeskSize): HTMLElement {
+    const preview = document.createElement("span");
+    preview.className = "desk-scheme-preview";
+    preview.setAttribute("aria-hidden", "true");
+    for (const cell of scheme.cells) {
+      const rect = document.createElement("span");
+      rect.style.left = `${cell.x / desk.width * 100}%`;
+      rect.style.top = `${cell.y / desk.height * 100}%`;
+      rect.style.width = `calc(${cell.width / desk.width * 100}% - 1px)`;
+      rect.style.height = `calc(${cell.height / desk.height * 100}% - 1px)`;
+      preview.append(rect);
+    }
+    return preview;
   }
 
   function openTile(id: string): void {
-    const source = state.windows.find((record) => record.id === id);
-    const sourceGroup = source?.groupId ?? source?.id;
-    const seenGroups = new Set<string>();
-    const others = state.windows.filter((record) => {
-      const key = record.groupId ?? record.id;
-      if (key === sourceGroup || seenGroups.has(key)) return false;
-      seenGroups.add(key);
-      return true;
-    });
+    const others = companions(id);
     if (others.length === 0) {
-      dispatch({ type: "dock", id, side: "left", desk: deskSize() });
+      dockWithSuggestion(id, "left");
       return;
     }
     tileFor = id;
@@ -2378,10 +2783,39 @@ export function bootDesktop(): void {
       });
       host.append(button);
     }
+    const desk = deskSize();
+    const list = tileDialog.querySelector<HTMLElement>(".desk-scheme-list")!;
+    list.replaceChildren();
+    for (const scheme of schemesFor(desk)) {
+      if (scheme.key === "TileEven" || scheme.cells.length > others.length + 1) continue;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "ds-btn";
+      button.dataset.scheme = scheme.key;
+      button.append(schemePreview(scheme, desk), fill(scheme.key, { count: scheme.cells.length }));
+      button.addEventListener("click", () => {
+        const preferred = host.querySelector<HTMLElement>("[data-companion]")?.dataset.companion;
+        if (arrange(id, scheme, preferred)) tileDialog.close();
+      });
+      list.append(button);
+    }
+    list.hidden = !list.childElementCount;
+    host.querySelector<HTMLButtonElement>("button")?.click();
     showDeskDialog(tileDialog);
   }
 
   function wireTile(): void {
+    // Snap assist must not capture the next shell shortcut or survive focus moving to another title.
+    menu.addEventListener("focusout", (event) => {
+      if (event.relatedTarget instanceof Node && menu.contains(event.relatedTarget)) return;
+      if ((event.target as HTMLElement).hasAttribute("data-dock-companion")) hideMenu();
+    });
+    menu.addEventListener("keydown", (event) => {
+      if (event.altKey && event.shiftKey && (event.target as HTMLElement).hasAttribute("data-dock-companion")) hideMenu();
+    });
+    const list = document.createElement("div");
+    list.className = "desk-scheme-list";
+    tileDialog.querySelector(".desk-tile-ratios")!.after(list);
     tileDialog.querySelectorAll<HTMLButtonElement>("[data-ratio]").forEach((button) => {
       button.addEventListener("click", () => {
         const companion = tileDialog.querySelector<HTMLElement>("[data-companion]")?.dataset.companion;
@@ -2394,16 +2828,15 @@ export function bootDesktop(): void {
   }
 
   function wireOverview(): void {
-    overviewDialog.querySelector<HTMLInputElement>("[data-overview-input]")?.addEventListener("input", (event) => {
-      fillOverview((event.target as HTMLInputElement).value);
-    });
+    overviewDialog.addEventListener("close", () => overviewDialog.querySelector("[data-overview-list]")?.replaceChildren());
+    overviewSearch.addEventListener("input", filterOverview);
     overviewDialog.querySelector("[data-close-others]")?.addEventListener("click", () => {
       const active = state.windows.find((record) => record.id === state.activeId);
       const keepGroup = active?.groupId;
       const ids = state.windows
         .filter((record) => keepGroup ? record.groupId !== keepGroup : record.id !== active?.id)
         .map((record) => record.id);
-      void closeWindows(ids).then(() => fillOverview(""));
+      void closeWindows(ids, false, true).then(fillOverview);
     });
   }
 
@@ -2442,49 +2875,69 @@ export function bootDesktop(): void {
       button.addEventListener("click", () => {
         settingsDialog.querySelectorAll("[data-preset]").forEach((node) => node.removeAttribute("aria-checked"));
         button.setAttribute("aria-checked", "true");
-        previewSettings();
+        if (prefs.hasImage || draftBlob || settingsApply.disabled) removeImage.click();
+        else previewSettings();
       });
     });
     settingsDialog.querySelector<HTMLInputElement>("[data-dim]")?.addEventListener("input", previewSettings);
     settingsDialog.querySelectorAll<HTMLInputElement>("[data-fit]").forEach((input) => input.addEventListener("change", previewSettings));
+    const settingsApply = must<HTMLButtonElement>("[data-settings-apply]");
     settingsDialog.querySelector<HTMLInputElement>("[data-wallpaper-file]")?.addEventListener("change", (event) => {
-      const file = (event.target as HTMLInputElement).files?.[0];
+      const picker = event.target as HTMLInputElement;
+      const file = picker.files?.[0];
       if (!file) return;
+      picker.value = "";
+      settingsApply.disabled = true;
+      const revision = ++draftRevision;
       void prepareWallpaper(file)
         .then((prepared) => {
+          if (revision !== draftRevision || !settingsDialog.open) return;
           draftBlob = prepared.blob;
           draftRemoveImage = false;
           if (draftUrl) URL.revokeObjectURL(draftUrl);
           draftUrl = URL.createObjectURL(prepared.blob);
           const warning = settingsDialog.querySelector<HTMLElement>("[data-image-warning]");
-          if (warning) warning.hidden = !prepared.tooSmall;
+          if (warning) {
+            warning.hidden = !prepared.tooSmall;
+            warning.textContent = text("ImageTooSmall");
+          }
           previewSettings();
         })
         .catch(() => {
+          if (revision !== draftRevision || !settingsDialog.open) return;
           const warning = settingsDialog.querySelector<HTMLElement>("[data-image-warning]");
           if (warning) {
             warning.hidden = false;
             warning.textContent = text("ImageInvalid");
           }
+        })
+        .finally(() => {
+          if (revision === draftRevision) settingsApply.disabled = false;
         });
     });
-    settingsDialog.querySelector("[data-remove-image]")?.addEventListener("click", () => {
+    const removeImage = must<HTMLButtonElement>("[data-remove-image]");
+    removeImage.addEventListener("click", () => {
+      draftRevision++;
+      settingsApply.disabled = false;
+      must<HTMLElement>("[data-image-warning]").hidden = true;
       draftBlob = null;
       draftRemoveImage = true;
       if (draftUrl) URL.revokeObjectURL(draftUrl);
       draftUrl = null;
       previewSettings();
     });
-    settingsDialog.querySelector("[data-settings-apply]")?.addEventListener("click", () => void applySettings());
+    settingsApply.addEventListener("click", () => void applySettings());
     settingsDialog.querySelectorAll("[data-settings-cancel]").forEach((button) => {
-      button.addEventListener("click", () => {
-        draftBlob = null;
-        draftRemoveImage = false;
-        if (draftUrl) URL.revokeObjectURL(draftUrl);
-        draftUrl = null;
-        applyWallpaper(prefs, imageUrl);
-        settingsDialog.close();
-      });
+      button.addEventListener("click", () => settingsDialog.close());
+    });
+    settingsDialog.addEventListener("close", () => {
+      draftRevision++;
+      settingsApply.disabled = false;
+      draftBlob = null;
+      draftRemoveImage = false;
+      if (draftUrl) URL.revokeObjectURL(draftUrl);
+      draftUrl = null;
+      applyWallpaper(prefs, imageUrl);
     });
     settingsDialog.querySelector("[data-align]")?.addEventListener("click", () => {
       const laid = currentLayout();
@@ -2567,12 +3020,21 @@ export function bootDesktop(): void {
     let hasImage = prefs.hasImage;
     try {
       if (draftRemoveImage) {
-        await clearWallpaperBlob();
+        imageRevision++;
+        projects.setImage(null);
         if (imageUrl) URL.revokeObjectURL(imageUrl);
         imageUrl = null;
         hasImage = false;
       } else if (draftBlob) {
-        await saveWallpaperBlob(draftBlob);
+        const revision = ++draftRevision;
+        const key = `wallpaper-${crypto.randomUUID()}`;
+        await saveWallpaperBlob(draftBlob, key);
+        if (revision !== draftRevision || !settingsDialog.open) {
+          await clearWallpaperBlob(key);
+          return;
+        }
+        imageRevision++;
+        projects.setImage(key);
         if (imageUrl) URL.revokeObjectURL(imageUrl);
         imageUrl = draftUrl;
         draftUrl = null;
@@ -2600,19 +3062,33 @@ export function bootDesktop(): void {
     settingsDialog.close();
   }
 
+  function refreshProjectWallpaper(): void {
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
+    imageUrl = null;
+    applyWallpaper(prefs, null);
+    void restoreImage().then(() => {
+      if (!settingsDialog.open && imageUrl) applyWallpaper(prefs, imageUrl);
+    });
+  }
+
   async function restoreImage(): Promise<void> {
-    if (!prefs.hasImage) return;
+    const revision = ++imageRevision;
+    const key = projects.imageKey();
+    if (!key) return;
     try {
-      const blob = await loadWallpaperBlob();
-      if (!blob || !(await wallpaperBlobDecodes(blob))) {
+      const blob = await loadWallpaperBlob(key);
+      if (revision !== imageRevision) return;
+      const valid = blob && await wallpaperBlobDecodes(blob);
+      if (revision !== imageRevision) return;
+      if (!blob || !valid) {
+        projects.setImage(null);
         prefs = { ...prefs, hasImage: false };
-        if (blob) await clearWallpaperBlob().catch(() => undefined);
         scheduleSave();
         return;
       }
       imageUrl = URL.createObjectURL(blob);
     } catch {
-      prefs = { ...prefs, hasImage: false };
+      // A temporarily unavailable database must not erase the saved picture.
     }
   }
 
@@ -2791,22 +3267,45 @@ export function bootDesktop(): void {
       { dock: "bottom-right", key: "LayoutBottomRight" },
     ];
     const current = state.windows.find((record) => record.id === id);
-    showMenu(
-      layouts.map((layout) => {
-        const dock = layout.dock;
-        return {
-          kind: "item" as const,
-          label: text(layout.key),
-          checked: dock ? current?.dock === dock : current?.mode === "maximized",
-          run: () => {
-            if (dock) dispatch({ type: "dock", id, side: dock, desk: deskSize() });
-            else dispatch({ type: "maximize", id });
-          },
-        };
-      }),
-      x,
-      y,
-    );
+    const desk = deskSize();
+    const items: MenuEntry[] = layouts.map(({ dock, key }) => ({
+      kind: "item",
+      label: text(key),
+      checked: dock ? current?.dock === dock : current?.mode === "maximized",
+      run: () => {
+        if (dock) dockWithSuggestion(id, dock);
+        else dispatch({ type: "maximize", id });
+      },
+    }));
+    const schemes = schemesFor(desk);
+    if (schemes.length) {
+      items.push({ kind: "separator" }, { kind: "label", label: text("SplitArrange") });
+      for (const scheme of schemes) {
+        items.push({ kind: "item", label: fill(scheme.key, { count: scheme.cells.length }), run: () => arrange(id, scheme) });
+      }
+    }
+    const visible = state.windows.filter((item) => item.mode === "normal" && (!item.groupId || item.tabActive));
+    if (visible.length > 1) {
+      items.push({ kind: "item", icon: "plus", label: text("SplitSave"), run: () => {
+        const cells = visible.map((item) => item.bounds).sort((a, b) => a.y - b.y || a.x - b.x);
+        writeKey(SCHEMES_KEY, saveScheme(readKey(SCHEMES_KEY), desk, cells));
+        showToast(text("SplitStored"));
+      } });
+    }
+    if (schemes.some((scheme) => scheme.key === "SplitSaved")) {
+      items.push({ kind: "item", label: text("SplitClear"), run: () => {
+        const others = readSchemes(readKey(SCHEMES_KEY)).filter((item) => !sameSize(item, desk));
+        writeKey(SCHEMES_KEY, JSON.stringify(others));
+      } });
+    }
+    showMenu(items, x, y);
+    const buttons = menu.querySelectorAll<HTMLButtonElement>(".desk-menu-item");
+    schemes.forEach((scheme, index) => {
+      const button = buttons[layouts.length + index]!;
+      button.dataset.scheme = scheme.key;
+      button.querySelector(".desk-menu-icon")!.append(schemePreview(scheme, desk));
+    });
+    menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - menu.offsetWidth - 8))}px`;
   }
 
   /** Window menu (the ⋮ button and a right click on the title): navigation, grouping and layout. */
@@ -2816,6 +3315,12 @@ export function bootDesktop(): void {
     const items: MenuEntry[] = [];
     if (record.kind === "tool") {
       items.push(
+        { kind: "item", label: text("WinEdit"), icon: "settings", run: () => editWindow(id) },
+        {
+          kind: "item", label: text(record.tabPinned ? "WinUnpin" : "WinPin"), icon: "lock",
+          run: () => updateWindowMeta(id, { ...record, tabPinned: !record.tabPinned }),
+        },
+        { kind: "separator" },
         {
           kind: "item",
           label: text("OpenFull"),
@@ -2854,6 +3359,11 @@ export function bootDesktop(): void {
           label: fill("GroupWith", { name: windowTitle(other, toolInfo(other.slug).label) }),
           icon: "plus",
           run: () => dispatch({ type: "group", id: record.id, targetId: other.id }),
+        });
+        if (record.groupId) items.push({
+          kind: "item",
+          label: fill("WinMoveTab", { name: windowTitle(other, toolInfo(other.slug).label) }),
+          run: () => transferTab(id, other.id, true),
         });
       }
       if (record.groupId) {
@@ -2943,10 +3453,10 @@ export function bootDesktop(): void {
   }
 
   function windowTitle(record: DeskWindow, label: string): string {
+    if (record.customTitle) return record.customTitle;
     if (record.kind !== "tool") return label;
-    const copies = state.windows.filter((item) => item.kind === "tool" && item.slug === record.slug);
-    if (copies.length < 2) return label;
-    return `${label} (${record.instance})`;
+    const duplicate = state.windows.some((item) => item.id !== record.id && item.kind === "tool" && item.slug === record.slug);
+    return duplicate ? `${label} (${record.instance})` : label;
   }
 
   function shortcutIsOpen(id: string): boolean {
@@ -2989,20 +3499,8 @@ export function bootDesktop(): void {
     return iconHost.getBoundingClientRect().width;
   }
 
-  /** Shortcut columns stop before the widget column so icons are not covered by it. */
   function iconAreaWidth(stageWidth: number): number {
-    return Math.max(0, stageWidth - 24 - widgetGutter());
-  }
-
-  /** New windows open in the area left of the widget column. A saved layout may still cover it. */
-  function windowDesk(): DeskSize {
-    const desk = deskSize();
-    return { width: Math.max(0, desk.width - widgetGutter()), height: desk.height };
-  }
-
-  function widgetGutter(): number {
-    if (widgetHost.hidden) return 0;
-    return (widgetHost.getBoundingClientRect().width || 264) + 16;
+    return Math.max(0, stageWidth - 24);
   }
 
   function deskSize(): DeskSize {
@@ -3021,10 +3519,9 @@ export function bootDesktop(): void {
   }
 
   function renderWidgets(): void {
-    widgetHost.hidden = prefs.widgets.length === 0;
-    widgetHost.replaceChildren();
+    sidebar.setFocusMode(prefs.focusMode);
     if (widgetHost.hidden) return;
-    for (const id of prefs.widgets) widgetHost.append(renderWidget(id));
+    sidebar.widgets.replaceChildren(...prefs.widgets.map(renderWidget));
   }
 
   function renderWidget(id: WidgetId): HTMLElement {
@@ -3108,7 +3605,10 @@ export function bootDesktop(): void {
       name.className = "desk-widget-name";
       name.textContent = item.title;
       button.append(mark, name);
-      button.addEventListener("click", () => openTool(item.slug, false));
+      button.addEventListener("click", () => {
+        sidebar.dismiss();
+        openTool(item.slug, false);
+      });
       row.append(button);
       list.append(row);
     }
@@ -3312,6 +3812,45 @@ export function bootDesktop(): void {
     });
   }
 
+  function workspaceAction(layout: Omit<SavedWorkspace, "id">, replace: boolean) {
+    const nonce = crypto.randomUUID();
+    const size = deskSize();
+    return {
+      type: "apply-workspace" as const,
+      replace,
+      activeIndex: layout.activeIndex,
+      windows: layout.windows.map((item) => ({
+        ...item,
+        id: `tool-${item.slug}-ws-${crypto.randomUUID()}`,
+        instance: item.instance ?? 1,
+        groupId: item.groupId ? `workspace-${item.groupId}-${nonce}` : undefined,
+        bounds: item.dock ? dockBounds(size, item.dock) : denormalizeBounds(item.bounds, size),
+        previousBounds: item.previousBounds && denormalizeBounds(item.previousBounds, size),
+      })),
+    };
+  }
+
+  function installLayout(layout: Omit<SavedWorkspace, "id">, replace: boolean): void {
+    dispatch(workspaceAction(layout, replace));
+    if (!layout.links?.length) return;
+    // The reducer places all matched and new copies last, in the exported order.
+    const ids = state.windows.slice(-layout.windows.length).map((record) => record.id);
+    const merged = [...captureSessionLinks()];
+    for (const link of restoreLinks(layout.links, ids)) {
+      if (linkProblem(merged, link.sourceId, link.targetId)) continue;
+      if (!replace && dirtyIds([link.targetId]).length) link.paused = true;
+      merged.push(link);
+    }
+    restoreSessionLinks(merged);
+  }
+
+  function duplicateProjectLayout(name: string): void {
+    const layout = snapshotLayout(state, deskSize(), name, captureSessionLinks());
+    const previous = state;
+    dispatch({ type: "new-desktop", name });
+    if (state !== previous) installLayout(layout, true);
+  }
+
   async function activateSavedWorkspace(workspace: SavedWorkspace, replace: boolean, source: "builtin" | "saved" = "saved"): Promise<void> {
     if (replace && dirtyIds(state.windows.map((record) => record.id)).length > 0) {
       const confirmed = await askDiscard(true, {
@@ -3322,20 +3861,7 @@ export function bootDesktop(): void {
       if (!confirmed) return;
     }
     const before = new Set(state.windows.map((record) => record.id));
-    const nonce = crypto.randomUUID();
-    dispatch({
-      type: "apply-workspace",
-      replace,
-      windows: workspace.windows.map((window) => ({
-        id: `tool-${window.slug}-ws-${crypto.randomUUID()}`,
-        slug: window.slug,
-        instance: 1,
-        groupId: window.groupId ? `workspace-${window.groupId}-${nonce}` : undefined,
-        tabActive: window.tabActive,
-        bounds: denormalizeBounds(window.bounds, deskSize()),
-        mode: window.mode,
-      })),
-    });
+    installLayout(workspace, replace);
     for (const record of state.windows) {
       if (!before.has(record.id) && record.kind === "tool") window.MDT?.recent.record(record.slug);
     }
@@ -3344,31 +3870,10 @@ export function bootDesktop(): void {
     if (dialog?.open) dialog.close();
   }
 
-  function wireDesktopPicker(): void {
-    const dialog = must<HTMLDialogElement>("[data-desktop-name-dialog]");
-    const title = must<HTMLElement>("[data-desktop-name-title]");
-    const input = must<HTMLInputElement>("[data-desktop-name]");
-    const apply = must<HTMLButtonElement>("[data-desktop-apply]");
-    let edit: "new-desktop" | "rename-desktop" = "new-desktop";
-    function changeName(mode: typeof edit): void {
-      edit = mode;
-      title.textContent = text(mode === "new-desktop" ? "NewDesktop" : "RenameDesktop");
-      input.value = mode === "new-desktop" ? "" : state.virtual?.name || text("Title");
-      apply.disabled = true;
-      showDeskDialog(dialog);
-      input.select();
-    }
-    input.addEventListener("input", () => {
-      const name = input.value.trim();
-      apply.disabled = !isWorkspaceName(name) || orderedDesktops(state).some((desk) => (desk.name || text("Title")) === name);
-    });
-    input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && !event.isComposing) apply.click();
-    });
-    apply.addEventListener("click", () => {
-      dispatch({ type: edit, name: input.value.trim() });
-      dialog.close();
-      desktopPicker.focus();
+  function wireDesktopPicker() {
+    const controller = createProjects({
+      state: () => state, prefs: () => prefs, slugs, categories: categoryIds, text, glyph, dispatch,
+      picker: desktopPicker, stage, showDialog: showDeskDialog, duplicate: duplicateProjectLayout, save: scheduleSave,
     });
     desktopPicker.addEventListener("click", () => {
       const desktops = orderedDesktops(state);
@@ -3376,8 +3881,8 @@ export function bootDesktop(): void {
       const items: MenuEntry[] = [{ kind: "label", label: text("Desktops") }];
       for (const [index, desk] of desktops.entries()) {
         items.push({
-          kind: "item", checked: index === current, icon: "desktop",
-          label: `${desk.name || text("Title")} · ${desk.windows.length}`,
+          kind: "item", checked: index === current, icon: controller.icon(index),
+          label: `${desk.name || text("Title")} · ${controller.frameCount(desk.windows)}`,
           run: () => {
             dispatch({ type: "switch-desktop", index });
             desktopPicker.focus();
@@ -3386,9 +3891,10 @@ export function bootDesktop(): void {
       }
       items.push({ kind: "separator" });
       if (desktops.length < MAX_DESKTOPS) {
-        items.push({ kind: "item", icon: "plus", label: text("NewDesktop"), run: () => changeName("new-desktop") });
+        items.push({ kind: "item", icon: "plus", label: text("NewDesktop"), run: () => controller.edit("new-desktop") });
+        items.push({ kind: "item", icon: "copy", label: text("ProjectDuplicate"), run: () => controller.edit("duplicate") });
       }
-      items.push({ kind: "item", label: text("RenameDesktop"), run: () => changeName("rename-desktop") });
+      items.push({ kind: "item", label: text("RenameDesktop"), run: () => controller.edit("rename-desktop") });
       if (desktops.length > 1) {
         const destination = desktops[current > 0 ? current - 1 : 1]!;
         items.push({
@@ -3407,6 +3913,7 @@ export function bootDesktop(): void {
       const box = desktopPicker.getBoundingClientRect();
       showMenu(items, box.left, box.bottom + 4);
     });
+    return controller;
   }
 
   function wireWorkspaces(): void {
@@ -3420,20 +3927,88 @@ export function bootDesktop(): void {
     const importFile = must<HTMLInputElement>("[data-workspace-import]");
     const status = must<HTMLElement>("[data-workspace-status]");
     const exportCurrent = must<HTMLButtonElement>("[data-workspace-export]");
-    function exportLayout(workspace: Pick<SavedWorkspace, "name" | "windows">): void {
+    const drafts = createDraftPanel({
+      text,
+      title: (slug) => toolInfo(slug).label,
+      active: () => state.activeId && !incoming(links, state.activeId) ? frameFor(state.activeId) ?? undefined : undefined,
+      open(slug) {
+        dialog.close();
+        const id = openTool(slug, true);
+        return id ? frameFor(id) ?? undefined : undefined;
+      },
+      failed: () => showToast(text("SessionDraftError")),
+    });
+    status.after(drafts);
+    dialog.addEventListener("close", () => { drafts.open = false; });
+    function exportLayout(workspace: Omit<SavedWorkspace, "id">): void {
       downloadText(serializeWorkspace(workspace), "mydevtools.workspace.json", "application/json");
     }
     exportCurrent.addEventListener("click", () => {
-      exportLayout({ name: nameInput.value.trim() || state.virtual?.name || text("Title"), windows: captureWorkspace(state.windows, deskSize()) });
+      const name = nameInput.value.trim() || state.virtual?.name || text("Title");
+      exportLayout(snapshotLayout(state, deskSize(), name, captureSessionLinks()));
     });
+    const exportAll = workspaceButton("SessionExportAll", () => {
+      const raw = serializeSession(state, deskSize(), captureSessionLinks(), text("Title"), (index) => projects.exportProfile(prefs, index));
+      if (raw) downloadText(raw, "mydevtools.projects.json", "application/json");
+      else status.textContent = text("SessionTooLarge");
+    }, false);
+    exportAll.dataset.sessionExport = "";
+    exportCurrent.after(exportAll);
+    async function importProjects(raw: string): Promise<void> {
+      const session = parseSession(raw, slugs, categoryIds);
+      if (!session) {
+        status.textContent = text("ImportInvalid");
+        return;
+      }
+      const current = orderedDesktops(state);
+      const reuseEmpty = !state.virtual && !state.windows.length && !prefs.hasImage;
+      const first = reuseEmpty ? 0 : current.length;
+      if (first + session.projects.length > MAX_DESKTOPS) {
+        status.textContent = text("SessionNoRoom");
+        return;
+      }
+      const confirmed = await askDiscard(false, {
+        title: text("SessionImport"),
+        body: fill("SessionImportConfirm", { count: session.projects.length }),
+        confirm: text("SessionImport"),
+      });
+      if (!confirmed) return;
+      const taken = new Set(reuseEmpty ? [] : current.map((desk) => desk.name || text("Title")));
+      const ids: string[] = [];
+      // Initialize profiles first. Hydrating once avoids loading every inactive project's iframes.
+      const imported = session.projects.map((project, index) => {
+        const name = importedProjectName(project.name, taken);
+        taken.add(name);
+        dispatch({ type: reuseEmpty && index === 0 ? "rename-desktop" : "new-desktop", name });
+        prefs = projects.importProfile(project.profile, prefs);
+        const desk = desktopReducer(emptyDesk, workspaceAction(project, true));
+        for (const record of desk.windows) ids.push(record.id);
+        return { name, ...desk };
+      });
+      const active = imported.splice(session.active, 1)[0]!;
+      const others = reuseEmpty ? imported : [...current, ...imported];
+      dispatch({ type: "hydrate", state: {
+        windows: active.windows, activeId: active.activeId, concealed: false,
+        virtual: { name: active.name, index: first + session.active, others },
+      } });
+      restoreSessionLinks([...captureSessionLinks(), ...restoreLinks(session.links, ids)]);
+      refreshProjectWallpaper();
+      scheduleSave();
+      dialog.close();
+    }
     importFile.addEventListener("change", async () => {
       const file = importFile.files?.[0];
       if (!file) return;
       importFile.value = "";
-      const raw = file.size <= WORKSPACE_FILE_LIMIT ? await file.text().catch(() => "") : "";
-      const workspace = parseWorkspace(raw, slugs);
-      if (!workspace || workspaceListFull(prefs.workspaces.length)) {
-        status.textContent = text(workspace ? "WorkspaceLimit" : "ImportInvalid");
+      const raw = file.size <= SESSION_FILE_LIMIT ? await file.text().catch(() => "") : "";
+      if (!dialog.open) return;
+      const workspace = file.size <= WORKSPACE_FILE_LIMIT ? parseWorkspace(raw, slugs) : null;
+      if (!workspace) {
+        await importProjects(raw);
+        return;
+      }
+      if (workspaceListFull(prefs.workspaces.length)) {
+        status.textContent = text("WorkspaceLimit");
         return;
       }
       prefs = { ...prefs, workspaces: [...prefs.workspaces, workspace] };
@@ -3450,11 +4025,12 @@ export function bootDesktop(): void {
     });
     must<HTMLButtonElement>("[data-workspace-save]").addEventListener("click", () => {
       const name = nameInput.value.trim();
-      const windows = captureWorkspace(state.windows, deskSize());
-      if (!isWorkspaceName(name) || windows.length === 0 || workspaceListFull(prefs.workspaces.length)) return;
+      if (!isWorkspaceName(name) || workspaceListFull(prefs.workspaces.length)) return;
+      const snapshot = snapshotLayout(state, deskSize(), name, captureSessionLinks());
+      if (!snapshot.windows.length || snapshot.windows.length > MAX_WORKSPACE_WINDOWS) return;
       prefs = {
         ...prefs,
-        workspaces: [...prefs.workspaces, { id: crypto.randomUUID(), name, windows }],
+        workspaces: [...prefs.workspaces, { id: crypto.randomUUID(), ...snapshot }],
       };
       nameInput.value = "";
       scheduleSave();
@@ -3523,11 +4099,14 @@ export function bootDesktop(): void {
       const nothing = must<HTMLElement>("[data-workspace-nothing]");
       const limit = must<HTMLElement>("[data-workspace-limit]");
       const save = must<HTMLButtonElement>("[data-workspace-save]");
-      const windows = captureWorkspace(state.windows, deskSize());
-      nothing.hidden = windows.length > 0;
-      limit.hidden = !workspaceListFull(prefs.workspaces.length);
-      save.disabled = !isWorkspaceName(nameInput.value.trim()) || windows.length === 0 || workspaceListFull(prefs.workspaces.length);
-      exportCurrent.disabled = windows.length === 0 || (!!nameInput.value.trim() && !isWorkspaceName(nameInput.value.trim()));
+      const count = state.windows.length;
+      const oversized = count > MAX_WORKSPACE_WINDOWS;
+      nothing.hidden = count > 0;
+      limit.hidden = !oversized && !workspaceListFull(prefs.workspaces.length);
+      limit.textContent = text(oversized ? "SessionWindowLimit" : "WorkspaceLimit");
+      const name = nameInput.value.trim();
+      save.disabled = !isWorkspaceName(name) || !count || oversized || workspaceListFull(prefs.workspaces.length);
+      exportCurrent.disabled = !count || oversized || (!!name && !isWorkspaceName(name));
     }
 
     function workspaceCard(workspace: SavedWorkspace): HTMLElement {
@@ -3537,7 +4116,7 @@ export function bootDesktop(): void {
       heading.textContent = workspace.name;
       const count = document.createElement("p");
       count.className = "desk-muted";
-      count.textContent = fill("WorkspaceTools", { count: workspace.windows.length });
+      count.textContent = fill("WindowCount", { count: workspace.windows.length });
       const actions = document.createElement("div");
       actions.className = "desk-workspace-actions";
       actions.append(
@@ -3576,53 +4155,102 @@ export function bootDesktop(): void {
 
   // ---------- desk clipboard ----------
 
-  /** Remembers a copy made in any window: newest first, duplicates collapse, memory only. */
   function addClip(value: string, slug: string): void {
-    if (clipboardTextRejected(value)) return;
-    const existing = clips.findIndex((clip) => clip.text === value);
-    if (existing === 0) return;
-    if (existing > 0) clips.splice(existing, 1);
-    clips.unshift({ text: value, slug });
-    clips.length = deskClipCount(clips.length);
-    if (prefs.widgets.includes("clipboard")) renderWidgets();
+    clips.add(value, slug);
   }
 
   function clearClips(): void {
-    clips.length = 0;
-    renderWidgets();
+    clips.clear();
   }
 
   function fillClipList(list: HTMLElement): void {
-    if (clips.length === 0) {
-      const empty = document.createElement("li");
-      empty.className = "desk-widget-empty";
-      empty.textContent = text("ClipboardEmpty");
-      list.append(empty);
-      return;
+    clips.mount(list);
+  }
+
+  function clipRow(clip: Clip): HTMLElement {
+    const row = document.createElement("li");
+    row.className = "desk-clip";
+    row.dataset.clipKind = clip.kind;
+    row.classList.toggle("is-pinned", clip.pinned);
+    row.classList.toggle("is-sensitive", !!clip.expiresAt);
+    row.classList.toggle("is-selected", clips.selected === clip);
+
+    const actions = document.createElement("div");
+    actions.className = "desk-clip-actions";
+    const kind = document.createElement("span");
+    kind.className = "desk-widget-name";
+    kind.textContent = clip.kind === "Text" || clip.kind === "Code" ? text(`Clip${clip.kind}`) : clip.kind;
+    actions.append(kind);
+    const pin = winButton(clip.pinned ? "ClipUnpin" : "ClipPin", glyph("star", 15), () => clips.pin(clip), "data-clip-pin");
+    pin.setAttribute("aria-pressed", String(clip.pinned));
+    const compare = winButton(clips.selected === clip ? "ClipCancelCompare" : "ClipCompare",
+      svgWrap('<path d="M8 3v14m4-14v14M2 7h3m10 6h3M3.5 5.5v3"/>', 16), () => compareClips(clip), "data-clip-compare");
+    compare.setAttribute("aria-pressed", String(clips.selected === clip));
+    const send = winButton("ClipSend", svgWrap('<path d="m2 3 16 7-16 7 3-7-3-7Zm3 7h13"/>', 16),
+      () => openClipTargets(clip, send), "data-clip-send");
+    const copy = winButton("CopyClip", glyph("copy", 14), () => void copyClip(clip), "data-clip-copy");
+    const remove = winButton("ClipRemove", glyph("close", 14), () => clips.remove(clip), "data-clip-remove");
+    for (const button of [pin, compare, send, copy, remove]) {
+      button.title = text(button.dataset.labelKey!);
+      button.setAttribute("aria-label", button.title);
+      actions.append(button);
     }
-    for (const clip of clips) {
-      const row = document.createElement("li");
-      row.className = "desk-clip";
-      const paste = document.createElement("button");
-      paste.type = "button";
-      paste.className = "desk-widget-item desk-clip-paste";
-      paste.style.setProperty("--mdt-cat", `var(--mdt-cat-${toolInfo(clip.slug).category})`);
-      const preview = document.createElement("span");
-      preview.className = "desk-widget-name desk-clip-text";
-      preview.textContent = clip.text.replace(/\s+/g, " ").trim().slice(0, 120);
-      paste.append(makeTile(toolInfo(clip.slug), "desk-task-tile"), preview);
-      paste.title = fill("PasteClip", { name: toolInfo(clip.slug).label });
-      paste.addEventListener("click", () => pasteClip(clip));
-      const copy = winButton("CopyClip", glyph("copy", 14), () => void copyClip(clip));
-      row.append(paste, copy);
-      list.append(row);
+
+    const info = toolInfo(clip.slug);
+    const paste = document.createElement("button");
+    paste.type = "button";
+    paste.className = "desk-widget-item desk-clip-paste";
+    paste.style.setProperty("--mdt-cat", `var(--mdt-cat-${info.category})`);
+    paste.title = fill("PasteClip", { name: info.label });
+    const preview = document.createElement("span");
+    preview.className = "desk-clip-text";
+    paintClipPreview(preview, clip, text("ClipSensitive"));
+    paste.append(makeTile(info, "desk-task-tile"), preview);
+    paste.addEventListener("click", () => pasteClip(clip));
+    row.append(actions, paste);
+    return row;
+  }
+
+  function openClipTargets(clip: Clip, anchor: HTMLElement): void {
+    const box = anchor.getBoundingClientRect();
+    const items: MenuEntry[] = [{ kind: "label", label: text("ClipSend") }];
+    for (const [targetSlug, mediaType] of clipTargets(clip.kind)) {
+      if (!tools.has(targetSlug)) continue;
+      items.push({
+        kind: "item", label: toolInfo(targetSlug).label,
+        run: () => {
+          if (!clip.text || (clip.expiresAt && clip.expiresAt <= Date.now())) return showToast(text("ClipUnavailable"));
+          const id = openTool(targetSlug, true);
+          const frame = id ? frameFor(id) : null;
+          if (!frame) return;
+          deliverTo(frame, { type: "mdt:transfer-deliver", requestId: crypto.randomUUID(), targetSlug, mediaType, payload: clip.text });
+          trackDeskEvent({ event: "desk_transfer", detail: "once" });
+        },
+      });
     }
-    for (const button of list.querySelectorAll<HTMLButtonElement>(".desk-win-btn")) {
-      const key = button.dataset.labelKey;
-      if (!key) continue;
-      button.setAttribute("aria-label", text(key));
-      button.title = text(key);
-    }
+    showMenu(items, box.left, box.bottom);
+  }
+
+  /** Use the diff tool's text fields, not synthetic files that would also enter the file shelf. */
+  function compareClips(clip: Clip): void {
+    const original = clips.selected;
+    clips.select(original ? null : clip);
+    if (!original || original === clip) return;
+    const id = openTool("text-diff-viewer", true);
+    const frame = id ? frameFor(id) : null;
+    if (!frame) return;
+    frame.addEventListener("load", () => {
+      const doc = frame.contentDocument;
+      const left = doc?.querySelector<HTMLTextAreaElement>('[data-diff-text="original"]');
+      const right = doc?.querySelector<HTMLTextAreaElement>('[data-diff-text="modified"]');
+      const compare = doc?.querySelector<HTMLButtonElement>("[data-diff-compare]");
+      if (!doc || !left || !right || !compare) return;
+      if (!original.text || !clip.text) return showToast(text("ClipUnavailable"));
+      doc.dispatchEvent(new Event("mdt:transferred-input"));
+      setFieldValue(left, original.text);
+      setFieldValue(right, clip.text);
+      compare.click();
+    }, { once: true });
   }
 
   /** Inserts the item at the cursor of the active window's last text field; without one it goes to the system clipboard. */
@@ -3652,7 +4280,7 @@ export function bootDesktop(): void {
     }
   }
 
-  async function copyClip(clip: Clip): Promise<void> {
+  async function copyClip(clip: Pick<Clip, "text" | "slug">): Promise<void> {
     try {
       await navigator.clipboard.writeText(clip.text);
       showToast(text("ClipCopied"));
@@ -3840,6 +4468,43 @@ export function bootDesktop(): void {
 
   // ---------- live window links ----------
 
+  function openFlows(id?: string): void {
+    flows.open(id);
+  }
+
+  function captureSessionLinks(): WindowLink[] {
+    return links.map(({ id, sourceId, targetId, paused }) => ({ id, sourceId, targetId, ...(paused && { paused }) }));
+  }
+
+  function restoreSessionLinks(items: readonly WindowLink[]): void {
+    const before = links;
+    links = [...items];
+    const changed = new Set<string>();
+    for (const link of before) {
+      if (links.includes(link)) continue;
+      clearPendingLink(link);
+      changed.add(link.sourceId);
+    }
+    for (const link of links) if (!before.includes(link)) changed.add(link.sourceId);
+    for (const id of changed) sendLinkWatch(id);
+    flows.changed();
+    renderWindowLayer();
+    if (ready) scheduleSave();
+  }
+
+  function clearPendingLink(link: WindowLink): void {
+    const target = frameFor(link.targetId);
+    const queued = target && pendingTransfers.get(target);
+    if (queued && target) pendingTransfers.set(target, queued.filter((item) => !item.live || item.requestId !== link.id));
+  }
+
+  function linksChanged(sourceId: string): void {
+    sendLinkWatch(sourceId);
+    flows.changed();
+    renderWindowLayer();
+    scheduleSave();
+  }
+
   function openLinkMenu(id: string, x: number, y: number): void {
     const record = state.windows.find((item) => item.id === id);
     if (!record || record.kind !== "tool") return;
@@ -3878,6 +4543,7 @@ export function bootDesktop(): void {
       }
     }
     if (items.length === 0) items.push({ kind: "label", label: text("NothingToLink") });
+    items.push({ kind: "separator" }, { kind: "item", label: text("FlowTitle"), icon: "link", run: () => openFlows(id) });
     showMenu(items, x, y);
   }
 
@@ -3885,8 +4551,7 @@ export function bootDesktop(): void {
     if (linkProblem(links, sourceId, targetId)) return;
     links = addLink(links, { id: `link-${crypto.randomUUID()}`, sourceId, targetId });
     trackDeskEvent({ event: "desk_transfer", detail: "link" });
-    sendLinkWatch(sourceId);
-    renderWindowLayer();
+    linksChanged(sourceId);
     const source = state.windows.find((record) => record.id === sourceId);
     const target = state.windows.find((record) => record.id === targetId);
     if (source && target) {
@@ -3898,15 +4563,21 @@ export function bootDesktop(): void {
     const link = links.find((item) => item.id === linkId);
     if (!link) return;
     links = links.filter((item) => item.id !== linkId);
-    sendLinkWatch(link.sourceId);
-    renderWindowLayer();
+    clearPendingLink(link);
+    linksChanged(link.sourceId);
+    if (link.paused) sendLinkWatch(link.targetId);
   }
 
   /** Tells a source window whether anyone follows its result, so idle tools do no work. */
   function sendLinkWatch(sourceId: string): void {
     const frame = frameFor(sourceId);
     if (!frame || !linkSources.has(frame)) return;
-    frame.contentWindow?.postMessage({ type: "mdt:link-watch", watching: outgoing(links, sourceId).length > 0 }, location.origin);
+    const run = pendingRuns.has(frame);
+    const file = pendingRuns.get(frame);
+    pendingRuns.delete(frame);
+    const children = outgoing(links, sourceId);
+    const watching = !incoming(links, sourceId)?.paused && children.some((link) => !link.paused);
+    frame.contentWindow?.postMessage({ type: "mdt:link-watch", watching, run: run && children.length > 0, file }, location.origin);
   }
 
   /** Closed windows take their links with them; a source left without followers stops watching. */
@@ -3916,7 +4587,13 @@ export function bootDesktop(): void {
     if (gone.length === 0) return;
     const before = links;
     links = dropWindows(links, gone);
-    for (const link of before) if (!links.includes(link) && liveWindow(link.sourceId)) sendLinkWatch(link.sourceId);
+    for (const link of before) {
+      if (links.includes(link)) continue;
+      clearPendingLink(link);
+      if (liveWindow(link.sourceId)) sendLinkWatch(link.sourceId);
+      if (link.paused && liveWindow(link.targetId)) sendLinkWatch(link.targetId);
+    }
+    flows.changed();
   }
 
   function linkSummary(id: string): string {
@@ -3927,6 +4604,7 @@ export function bootDesktop(): void {
       return other ? windowTitle(other, toolInfo(other.slug).label) : "";
     };
     if (from) parts.push(fill("LinkedFrom", { name: name(from.sourceId) }));
+    if (from?.paused) parts.push(text("FlowPaused"));
     const to = outgoing(links, id).map((link) => name(link.targetId)).filter(Boolean);
     if (to.length > 0) parts.push(fill("LinkedTo", { name: to.join(", ") }));
     return parts.join(" · ");
@@ -4010,8 +4688,8 @@ export function bootDesktop(): void {
   function flushSave(): void {
     window.clearTimeout(saveTimer);
     saveTimer = 0;
-    const layout = serializeLayout(state);
-    const nextPrefs = serializePrefs(prefs);
+    const layout = serializeLayout(state, captureSessionLinks());
+    const nextPrefs = serializePrefs(projects.storedPrefs(prefs));
     const bounds = serializeWindowBounds(rememberedBounds);
     if (layout !== written.layout) writeKey(LAYOUT_KEY, (written.layout = layout));
     if (nextPrefs !== written.prefs) writeKey(PREFS_KEY, (written.prefs = nextPrefs));
@@ -4026,7 +4704,7 @@ export function bootDesktop(): void {
     const next = parsePrefs(raw, slugs, categoryIds);
     if (!next) return;
     written.prefs = raw;
-    prefs = next;
+    prefs = projects.adopt(raw, next);
     // Undo snapshots predate the other tab's change and would silently revert it.
     shortcutHistory.length = 0;
     if (imageUrl) URL.revokeObjectURL(imageUrl);

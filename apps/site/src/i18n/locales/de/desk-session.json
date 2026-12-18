@@ -1,0 +1,19 @@
+{
+  "SessionExportAll": "Alle Projekte exportieren",
+  "SessionTooLarge": "Die Sicherung umfasst mehr als 512 Fenster oder ist größer als 2 MB.",
+  "SessionNoRoom": "Nicht genug Platz. Der Desktop kann bis zu 16 Projekte enthalten.",
+  "SessionImport": "Projekte importieren",
+  "SessionImportConfirm": "{count} Projekte importieren? Offene Fenster bleiben erhalten. Verknüpfungen und Aussehen eines leeren, unbenannten Desktops können ersetzt werden.",
+  "SessionWindowLimit": "Für mehr als 16 Fenster exportiere alle Projekte.",
+  "SessionDrafts": "Lokale Entwürfe",
+  "SessionDraftHint": "Aktiviere den Wortzähler, die Groß-/Kleinschreibung oder die Zeilenbearbeitung. Verknüpfte Eingaben sind ausgeschlossen. Entwürfe bleiben bis zum Löschen unverschlüsselt in diesem Browser und werden nie exportiert. Speichere keine vertraulichen Daten.",
+  "SessionConsent": "Diesen Text einmal lokal speichern erlauben",
+  "SessionDraftSave": "Entwurf speichern",
+  "SessionDraftError": "Entwurf konnte nicht geöffnet werden. Die gespeicherte Kopie ist unverändert.",
+  "SessionStorageError": "Dieser Browser konnte nicht auf lokale Entwürfe zugreifen.",
+  "SessionDraftOpen": "In neuem Fenster öffnen",
+  "SessionDraftDelete": "Entwurf löschen",
+  "SessionDraftRejected": "Verwende nicht vertraulichen Text mit 1 bis 65.536 Zeichen.",
+  "SessionDraftFull": "Du kannst 12 Entwürfe speichern. Lösche zuerst einen Entwurf.",
+  "SessionDraftSaved": "Entwurf auf diesem Gerät gespeichert."
+}

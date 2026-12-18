@@ -17,7 +17,7 @@ type ImageJobRequest = ImageWorkerRequest extends infer Request
   : never;
 type ImageJobSuccess = Extract<ImageWorkerResponse, { ok: true }>;
 const spawnImageWorker = () => new Worker(new URL("../../workers/image-tools.worker.ts", import.meta.url), { type: "module" });
-const jobs = createJobWorker<ImageJobRequest, ImageJobSuccess>(spawnImageWorker);
+const jobs = createJobWorker<ImageJobRequest, ImageJobSuccess>(spawnImageWorker, { idleMs: 60_000 });
 
 type JobPayload =
   | { op: "compress" | "convert"; format: string; quality: number }

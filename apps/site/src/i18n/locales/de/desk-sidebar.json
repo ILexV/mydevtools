@@ -1,0 +1,21 @@
+{
+  "Sidebar": "Seitenleiste",
+  "SidebarShow": "Seitenleiste einblenden",
+  "SidebarHide": "Seitenleiste ausblenden",
+  "SidebarConfigure": "Elemente der Seitenleiste auswählen",
+  "SidebarLeft": "Seitenleiste nach links verschieben",
+  "SidebarRight": "Seitenleiste nach rechts verschieben",
+  "SidebarPin": "Seitenleiste anheften",
+  "SidebarUnpin": "Seitenleiste lösen",
+  "SidebarResize": "Breite der Seitenleiste ändern",
+  "SidebarFiles": "Dateien und Ergebnisse",
+  "SidebarTasks": "Hintergrundaufgaben",
+  "SidebarNotes": "Kurznotizen",
+  "SidebarNotesHint": "Notizen gehen beim Neuladen oder Schließen dieses Tabs verloren.",
+  "SidebarAgent": "Lokaler Agent",
+  "SidebarRefresh": "Agentenstatus aktualisieren",
+  "SidebarChecking": "Wird geprüft…",
+  "SidebarOnline": "Erreichbar",
+  "SidebarUnpaired": "Nicht gekoppelt",
+  "SidebarUnavailable": "Nicht verfügbar"
+}

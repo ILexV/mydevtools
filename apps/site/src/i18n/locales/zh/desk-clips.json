@@ -1,0 +1,15 @@
+{
+  "ClipSearch": "搜索剪贴板",
+  "ClipNoMatches": "没有匹配的条目。",
+  "ClipText": "文本",
+  "ClipCode": "代码",
+  "ClipPin": "固定条目",
+  "ClipUnpin": "取消固定",
+  "ClipCompare": "与另一条目比较",
+  "ClipCancelCompare": "取消比较",
+  "ClipChooseSecond": "请点击第二个条目的“比较”。",
+  "ClipSend": "发送到工具",
+  "ClipRemove": "移除条目",
+  "ClipSensitive": "敏感内容 · 1 分钟后自动删除，即使已固定。",
+  "ClipUnavailable": "此剪贴板条目已不可用。"
+}

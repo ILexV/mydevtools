@@ -1,0 +1,21 @@
+{
+  "Sidebar": "Боковая панель",
+  "SidebarShow": "Показать боковую панель",
+  "SidebarHide": "Скрыть боковую панель",
+  "SidebarConfigure": "Выбрать элементы панели",
+  "SidebarLeft": "Переместить панель влево",
+  "SidebarRight": "Переместить панель вправо",
+  "SidebarPin": "Закрепить панель",
+  "SidebarUnpin": "Открепить панель",
+  "SidebarResize": "Изменить ширину панели",
+  "SidebarFiles": "Файлы и результаты",
+  "SidebarTasks": "Фоновые задачи",
+  "SidebarNotes": "Быстрые заметки",
+  "SidebarNotesHint": "Заметки исчезнут при перезагрузке или закрытии вкладки.",
+  "SidebarAgent": "Локальный агент",
+  "SidebarRefresh": "Обновить статус агента",
+  "SidebarChecking": "Проверка…",
+  "SidebarOnline": "В сети",
+  "SidebarUnpaired": "Не подключён",
+  "SidebarUnavailable": "Недоступен"
+}

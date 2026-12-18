@@ -1,0 +1,14 @@
+{
+  "LauncherPlaceholder": "खोजें या पेस्ट करें · > कमांड · @ डेस्कटॉप · = गणना · 10 MB से KB",
+  "LauncherCloseAll": "सभी विंडो बंद करें",
+  "LauncherSplit": "स्क्रीन बाँटें",
+  "LauncherLayout": "विंडो लेआउट",
+  "LauncherCurrentDesk": "मौजूदा डेस्कटॉप",
+  "LauncherSwitchDesk": "डेस्कटॉप बदलें",
+  "LauncherDate": "तारीख या समय बदलें",
+  "LauncherResult": "परिणाम",
+  "LauncherMathHelp": "व्यंजक दर्ज करें, जैसे = (2 + 3) * 4। परिमित संख्याओं का उपयोग करें और शून्य से भाग न दें।",
+  "LauncherNoDesk": "कोई मेल खाता डेस्कटॉप नहीं मिला।",
+  "LauncherNoCommand": "कोई मेल खाता कमांड नहीं मिला।",
+  "LauncherNoWindows": "कोई मेल खाता कमांड नहीं मिला। विंडो कमांड का उपयोग करने के लिए पहले एक विंडो खोलें।"
+}

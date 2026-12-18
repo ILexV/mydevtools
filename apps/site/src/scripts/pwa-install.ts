@@ -101,4 +101,4 @@ function initPwaInstall(): void {
   });
 }
 
-initPwaInstall();
+if (window.top === window) initPwaInstall();

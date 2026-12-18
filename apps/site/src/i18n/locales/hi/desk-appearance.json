@@ -1,0 +1,7 @@
+{
+  "PresetPrism": "प्रिज़्म",
+  "PresetBlueprint": "खाका",
+  "PresetFacets": "फलक",
+  "ResourceTitle": "डेस्कटॉप संसाधन",
+  "ResourceStats": "विंडो: {total} · दिखाई दे रही हैं: {visible} · लोड: {loaded} · संपादक: {editors} · WASM डाउनलोड: {wasm}"
+}

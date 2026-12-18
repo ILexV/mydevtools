@@ -81,13 +81,17 @@ Explorer exports do not persist file handles. Where supported, the save picker o
 
 ## Desktop shell (2026-10-16)
 
-The computer workspace at `/{lang}/desktop/` stores layout and appearance only. Tool text, files, keys and results stay out of these keys. A broken payload or an unknown `v` opens an empty desk; the catalog still works.
+The workspace at `/{lang}/desktop/` automatically remembers project layouts, window names, tab groups, pins, colours, links and appearance. Project and pipeline exports never include field contents, files, results or drafts. Text drafts require explicit consent for each save. A broken payload or an unknown `v` opens an empty desk; the catalog still works.
 
 | Key | Storage | Shape |
 |---|---|---|
 | `mdt.desktop.layout.v1` | localStorage | `{ v: 1, activeId, windows[] }` — id, kind (`tool` or legacy `folder`), slug, instance, optional `groupId`/`tabActive`, bounds, previousBounds, mode, modeBeforeMinimize, dock, z. Equal `groupId` values restore tools as tabs in one frame; `tabActive` remembers each background group’s selected tab and inactive tab iframes stay mounted while the page remains open. Dock accepts halves and the four corner quarters. Not `concealed`, transfer payloads or tool contents. |
 | `mdt.desktop.window-bounds.v1` | localStorage | `{ v: 1, bounds: { [toolSlug]: { x, y, width, height } } }` — last explicitly moved/resized/snapped geometry in stage CSS pixels, independent of the open-window list. Known tools and finite positive sizes only. No tool contents. |
 | `mdt.desktop.prefs.v1` | localStorage | `{ v: 1, preset, fit, dim, hasImage, shortcuts, positions, pinned, iconSize, density, locked, hintDismissed, workspaces, widgets, widgetsCollapsed, folders, focusMode, startersDismissed, knownWidgets }`. Shortcuts are `cat:<id>`, `tool:<slug>` or `folder:<id>`. Custom `folders` store only a user-visible name and known tool shortcut ids; nested folders and tool data are rejected. `focusMode` hides icons/widgets but keeps a visible exit. `workspaces` stores a name plus tool slugs, optional group ids and stage shares (`x`, `y`, `width`, `height` in 0–1, `mode`), never field text. A missing `widgets` list shows Favorites, Recent and Clipboard; `[]` hides the column. `knownWidgets` lists the widgets this save already knew: a widget added later is appended once, and one the person hid stays hidden. `startersDismissed` hides the ready-made scenario card on an empty desk. |
+| `mdt.desktop.splits.v1` | localStorage | Custom window proportions by workspace size. |
+| `mdt.desktop.sidebar.v1` | localStorage | Panel position, pinning and width. Notes are kept in memory only. |
+| `mdt.desktop.flows.v1` | localStorage | Named tool graphs, connections and paused steps, not the data passing through them. |
+| `mdt.desktop.drafts.v1` | localStorage | Up to 12 manually saved plain-text snapshots, each at most 65,536 characters. Only Word Counter, Text Case Converter and Text Lines are eligible. Delete snapshots in the desktop or clear them on the privacy page. |
 | `mdt.desktop.entry.v1` | localStorage | `"1"` opens the desktop from the home page. Any other value leaves the catalog. |
 | `mdt.desktop.skip` | sessionStorage | `"1"` while this tab asked to see the catalog. Stops the home-page redirect from bouncing straight back. |
 | IndexedDB `mdt.desktop` / store `files` / key `wallpaper` | blob | Custom JPG, PNG or WebP after an in-browser re-encode. `hasImage` in prefs is only a flag. |
@@ -101,7 +105,7 @@ After a reload, minimized windows and background tabs of a group keep an empty i
 
 Desktop multi-selection, the selection rectangle and drag/drop previews are transient DOM/controller state. Shortcut undo keeps at most 20 in-memory snapshots of `shortcuts`, `positions`, `pinned` and custom-folder definitions for the current page session. Reloading clears undo and selection, not committed preferences.
 
-“Restore window” keeps only the most recently closed window or tab group in controller memory for seven seconds. It recreates each tool and its geometry only; it deliberately cannot restore grouping, text, files, results or other iframe state. The notification says that input was not saved. It is not written to storage.
+The window overview can reopen up to 20 recent closures until reload, without field values, files or results. The clipboard history, shelf files and task history also stay in the tab. Clipboard entries flagged as sensitive expire after 60 seconds even if pinned.
 
 Initial window width profiles apply only when opening a new tool window. Without remembered geometry, height fits the initial embedded `.tool` after fonts load, once, within the stage with vertical margins. Tool interaction, manual geometry changes or a workspace override cancel pending fitting; it never steals focus or continually resizes as results grow. Existing windows and saved workspaces keep their geometry.
 

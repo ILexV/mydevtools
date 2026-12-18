@@ -1,0 +1,14 @@
+{
+  "LauncherPlaceholder": "Buscar o pegar · > comandos · @ escritorio · = cálculo · 10 MB a KB",
+  "LauncherCloseAll": "Cerrar todas las ventanas",
+  "LauncherSplit": "Dividir pantalla",
+  "LauncherLayout": "Distribución de ventanas",
+  "LauncherCurrentDesk": "Escritorio actual",
+  "LauncherSwitchDesk": "Cambiar de escritorio",
+  "LauncherDate": "Convertir fecha u hora",
+  "LauncherResult": "Resultado",
+  "LauncherMathHelp": "Escribe una expresión, por ejemplo = (2 + 3) * 4. Usa números finitos y no dividas por cero.",
+  "LauncherNoDesk": "No se encontró ningún escritorio.",
+  "LauncherNoCommand": "No se encontró ningún comando.",
+  "LauncherNoWindows": "No se encontró ningún comando. Abre una ventana para usar los comandos de ventana."
+}

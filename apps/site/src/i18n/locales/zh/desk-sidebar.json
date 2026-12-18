@@ -1,0 +1,21 @@
+{
+  "Sidebar": "侧边栏",
+  "SidebarShow": "显示侧边栏",
+  "SidebarHide": "隐藏侧边栏",
+  "SidebarConfigure": "选择侧边栏项目",
+  "SidebarLeft": "将侧边栏移至左侧",
+  "SidebarRight": "将侧边栏移至右侧",
+  "SidebarPin": "固定侧边栏",
+  "SidebarUnpin": "取消固定侧边栏",
+  "SidebarResize": "调整侧边栏宽度",
+  "SidebarFiles": "文件和结果",
+  "SidebarTasks": "后台任务",
+  "SidebarNotes": "随手记",
+  "SidebarNotesHint": "刷新或关闭此标签页后，笔记将被清除。",
+  "SidebarAgent": "本地代理",
+  "SidebarRefresh": "刷新代理状态",
+  "SidebarChecking": "正在检查…",
+  "SidebarOnline": "在线",
+  "SidebarUnpaired": "未配对",
+  "SidebarUnavailable": "不可用"
+}

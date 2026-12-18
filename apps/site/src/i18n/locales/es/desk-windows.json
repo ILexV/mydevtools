@@ -1,0 +1,21 @@
+{
+  "WinEdit": "Nombre y color de la pestaña",
+  "WinName": "Nombre de la ventana",
+  "WinDoubleClick": "Haz doble clic para cambiar el nombre",
+  "WinColor": "Color de la pestaña",
+  "WinColor_none": "Sin color",
+  "WinColor_blue": "Azul",
+  "WinColor_violet": "Violeta",
+  "WinColor_pink": "Rosa",
+  "WinColor_red": "Rojo",
+  "WinColor_orange": "Naranja",
+  "WinColor_green": "Verde",
+  "WinPin": "Fijar pestaña",
+  "WinUnpin": "Desfijar pestaña",
+  "WinHint": "Deja el nombre en blanco para usar el de la herramienta. Las pestañas fijadas se mantienen abiertas al cerrar un grupo u otras ventanas.",
+  "WinPinnedKept": "Las pestañas fijadas siguen abiertas.",
+  "WinMoveTab": "Mover pestaña a {name}",
+  "WinHistory": "Cerradas recientemente",
+  "WinClear": "Borrar historial",
+  "WinHistoryHint": "Las ventanas se vuelven a abrir en este escritorio sin los datos introducidos. El historial se borra al recargar la página."
+}

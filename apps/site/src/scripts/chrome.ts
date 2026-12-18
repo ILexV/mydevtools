@@ -234,6 +234,14 @@ function boot() {
       document.documentElement.setAttribute("data-theme", event.newValue);
     }
   });
+  if (document.documentElement.classList.contains("is-embed")) {
+    // The parent supplies navigation. Don't retain another full catalog,
+    // mobile drawer and SEO tree in every live tool frame.
+    for (const node of document.querySelectorAll(
+      ".site-header, .site-footer, .nav-scrim, .mobile-nav, [data-palette], [data-palette-json], .tool-seo, section.related",
+    )) node.remove();
+    return;
+  }
   initTheme();
   initLocalePersistence();
   initLangSwitcher();

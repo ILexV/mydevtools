@@ -1,0 +1,21 @@
+{
+  "Sidebar": "サイドバー",
+  "SidebarShow": "サイドバーを表示",
+  "SidebarHide": "サイドバーを非表示",
+  "SidebarConfigure": "サイドバーの項目を選択",
+  "SidebarLeft": "サイドバーを左に移動",
+  "SidebarRight": "サイドバーを右に移動",
+  "SidebarPin": "サイドバーを固定",
+  "SidebarUnpin": "サイドバーの固定を解除",
+  "SidebarResize": "サイドバーの幅を変更",
+  "SidebarFiles": "ファイルと処理結果",
+  "SidebarTasks": "バックグラウンドタスク",
+  "SidebarNotes": "クイックメモ",
+  "SidebarNotesHint": "タブを再読み込みするか閉じると、メモは消去されます。",
+  "SidebarAgent": "ローカルエージェント",
+  "SidebarRefresh": "エージェントの状態を更新",
+  "SidebarChecking": "確認中…",
+  "SidebarOnline": "オンライン",
+  "SidebarUnpaired": "未ペアリング",
+  "SidebarUnavailable": "利用不可"
+}

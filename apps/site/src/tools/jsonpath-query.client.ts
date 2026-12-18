@@ -56,6 +56,12 @@ function init() {
   root.dataset.initialized = "1";
 
   let clipboard = "";
+  // The rendered list is capped; hand off the same complete result as Copy.
+  results.addEventListener("mdt:transfer-read", (event) => {
+    const detail = (event as CustomEvent<{ length?: number; value?: string; includeValue?: boolean }>).detail;
+    detail.length = clipboard.length;
+    if (detail.includeValue) detail.value = clipboard;
+  });
   const showError = (value: string) => {
     error.textContent = value;
     error.hidden = value.length === 0;

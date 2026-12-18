@@ -1,0 +1,76 @@
+.desk-window-editor form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.desk-tab-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  padding: 0;
+  border: 0;
+}
+
+.desk-tab-colors legend { margin-bottom: 0.6rem; }
+
+.desk-tab-colors input {
+  width: 1.65rem;
+  height: 1.65rem;
+  margin: 0;
+  appearance: none;
+  border: 1px solid var(--mdt-border);
+  border-radius: 50%;
+  background: var(--desk-tab-color, linear-gradient(135deg, transparent 46%, var(--mdt-text-muted) 47% 53%, transparent 54%));
+  cursor: pointer;
+}
+
+.desk-tab-colors input:checked {
+  box-shadow: 0 0 0 2px var(--mdt-surface-raised), 0 0 0 4px var(--mdt-text);
+}
+
+.desk-window-pin { display: flex; align-items: center; gap: 0.5rem; }
+.desk-window-name { cursor: text; }
+.desk-window-tab-select { touch-action: none; cursor: grab; }
+.desk-window-tab.is-pinned { flex-basis: 10rem; }
+.desk-window-tab.is-pinned .desk-win-btn { color: var(--desk-tab-color, var(--mdt-accent)); }
+.desk-window.has-tab-color .desk-window-name::before,
+.desk-window-tab.has-tab-color .desk-window-tab-select::before {
+  content: "";
+  display: inline-block;
+  width: 0.58rem;
+  height: 0.58rem;
+  margin-right: 0.45rem;
+  border-radius: 50%;
+  vertical-align: 0.04em;
+  background: var(--desk-tab-color);
+}
+
+.desk-window-tab.has-tab-color:has([aria-selected="true"]) {
+  box-shadow: inset 0 2px var(--desk-tab-color);
+  background: color-mix(in srgb, var(--desk-tab-color) 10%, var(--mdt-surface-raised));
+}
+
+.desk-tab-ghost {
+  position: fixed;
+  z-index: 60;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  max-width: min(16rem, 65vw);
+  padding: 0.45rem 0.7rem;
+  overflow: hidden;
+  border: 1px solid var(--mdt-accent);
+  border-radius: 0.55rem;
+  background: var(--mdt-surface-raised);
+  box-shadow: var(--desk-shadow-pop);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.82rem;
+}
+
+.desk-window-tabs .desk-window-tab.is-drop-before { box-shadow: inset 3px 0 var(--mdt-accent); }
+.desk-window-tabs .desk-window-tab.is-drop-after { box-shadow: inset -3px 0 var(--mdt-accent); }
+
+@media (forced-colors: active) {
+  .desk-tab-colors input { appearance: auto; }
+}

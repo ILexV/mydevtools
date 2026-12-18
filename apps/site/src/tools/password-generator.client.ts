@@ -293,8 +293,13 @@ function init() {
     chk.addEventListener("change", saveSettings);
   }
 
-  generateBtn.addEventListener("click", () => {
-    void generate(true);
+  generateBtn.addEventListener("click", async () => {
+    generateBtn.setAttribute("aria-busy", "true");
+    try {
+      await generate(true);
+    } finally {
+      generateBtn.removeAttribute("aria-busy");
+    }
   });
 
   copyBtn.addEventListener("click", () => {

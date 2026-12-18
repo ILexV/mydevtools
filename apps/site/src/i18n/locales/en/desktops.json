@@ -7,8 +7,8 @@
   "MoveDesktop": "Move window to “{name}”",
   "DesktopHint": "Choose a unique name. Switching keeps tools running. Reloading restores the layout, not your input.",
   "ExportWorkspace": "Export layout",
-  "ImportWorkspace": "Import layout",
-  "ExportHint": "The JSON file contains the layout name, positions and tabs for up to 16 distinct tools. No input, results or files are included.",
-  "ImportInvalid": "Choose a valid MyDevTools layout (JSON, up to 64 KB).",
+  "ImportWorkspace": "Import layout or projects",
+  "ExportHint": "Layouts include up to 16 windows, copies, tabs and links. Export all projects to include shortcuts and appearance, too. JSON files never include inputs, drafts, results or files.",
+  "ImportInvalid": "Choose a valid MyDevTools JSON file: layout (up to 64 KB) or projects (up to 2 MB).",
   "ImportedWorkspace": "“{name}” added to saved layouts."
 }

@@ -45,6 +45,7 @@ export type DeskAction =
   | { type: "fit-content"; id: string; bounds: Bounds }
   | { type: "dock"; id: string; side: Dock; desk: DeskSize }
   | { type: "tile"; id: string; companionId: string; ratio: SplitRatio; desk: DeskSize }
+  | { type: "arrange"; id: string; bounds: ReadonlyMap<string, Bounds> }
   | { type: "clamp"; desk: DeskSize }
   | { type: "conceal" }
   | { type: "reveal" }
@@ -53,7 +54,8 @@ export type DeskAction =
       type: "apply-workspace";
       /** When true, other frames close. When false, an open tool keeps its iframe and only moves. */
       replace: boolean;
-      windows: { id: string; slug: string; instance: number; bounds: Bounds; mode: "normal" | "maximized"; groupId?: string; tabActive?: boolean }[];
+      activeIndex?: number;
+      windows: Omit<DeskWindow, "kind" | "z">[];
     };
 
 function normalize(windows: readonly DeskWindow[]): DeskWindow[] {
@@ -137,18 +139,6 @@ function cleanSingleTabGroups(windows: readonly DeskWindow[]): DeskWindow[] {
     if (groups.get(window.groupId)?.length === 1) return { ...window, groupId: undefined, tabActive: undefined };
     return { ...window, tabActive: selected.get(window.groupId) === window.id };
   });
-}
-
-function frontToolIndex(windows: readonly DeskWindow[], slug: string): number {
-  let best = -1;
-  let z = -Infinity;
-  windows.forEach((window, index) => {
-    if (window.kind === "tool" && window.slug === slug && window.z >= z) {
-      best = index;
-      z = window.z;
-    }
-  });
-  return best;
 }
 
 function findTool(windows: readonly DeskWindow[], slug: string): DeskWindow | undefined {
@@ -437,21 +427,35 @@ function reduceWindows(state: DeskState, action: DeskAction): WindowSet {
     }
     case "tile": {
       if (action.id === action.companionId) return state;
-      const leftIds = groupIds(state.windows, action.id);
-      const rightIds = groupIds(state.windows, action.companionId);
-      if ([...leftIds].some((id) => rightIds.has(id))) return state;
       const pair = splitPair(action.desk, action.ratio);
-      const left = state.windows.find((window) => window.id === action.id);
-      const right = state.windows.find((window) => window.id === action.companionId);
-      if (!left || !right) return state;
-      const previousLeft = left.mode === "normal" && !left.dock ? left.bounds : remember(left);
-      const previousRight = right.mode === "normal" && !right.dock ? right.bounds : remember(right);
-      const windows = state.windows.map((window) => {
-        if (leftIds.has(window.id)) return { ...window, mode: "normal" as const, dock: undefined, bounds: pair.left, previousBounds: previousLeft, modeBeforeMinimize: undefined };
-        if (rightIds.has(window.id)) return { ...window, mode: "normal" as const, dock: undefined, bounds: pair.right, previousBounds: previousRight, modeBeforeMinimize: undefined };
-        return window;
+      return reduceWindows(state, {
+        type: "arrange", id: action.id, bounds: new Map([[action.id, pair.left], [action.companionId, pair.right]]),
       });
-      return withWindows(raiseGroup(windows, action.id), action.id, false);
+    }
+    case "arrange": {
+      // One transaction: every tab follows its frame; no participant is hidden behind unrelated windows.
+      const groups = new Map<string, { id: string; bounds: Bounds }>();
+      for (const window of state.windows) {
+        const bounds = action.bounds.get(window.id);
+        if (bounds) groups.set(groupKey(window), { id: window.id, bounds });
+      }
+      if (!action.bounds.has(action.id) || groups.size !== action.bounds.size) return state;
+      const top = highest(state.windows);
+      const windows = state.windows.map((window) => {
+        const cell = groups.get(groupKey(window));
+        if (!cell) return window;
+        return {
+          ...window,
+          bounds: cell.bounds,
+          previousBounds: remember(window),
+          mode: "normal" as const,
+          modeBeforeMinimize: undefined,
+          dock: undefined,
+          tabActive: window.groupId ? window.id === cell.id : undefined,
+          z: top + (cell.id === action.id ? top + 1 : window.z),
+        };
+      });
+      return withWindows(windows, action.id, false);
     }
     case "close": {
       if (!state.windows.some((window) => window.id === action.id)) return state;
@@ -467,32 +471,32 @@ function reduceWindows(state: DeskState, action: DeskAction): WindowSet {
       return withWindows(windows, activeId, state.concealed);
     }
     case "apply-workspace": {
-      const windows = action.replace ? [] : [...state.windows];
-      let activeId = action.replace ? null : state.activeId;
-      for (const incoming of action.windows) {
-        const existingIndex = action.replace ? -1 : frontToolIndex(windows, incoming.slug);
-        const existing = existingIndex >= 0 ? windows[existingIndex] : undefined;
-        const next: DeskWindow = {
-          id: existing?.id ?? incoming.id,
-          kind: "tool",
-          slug: incoming.slug,
-          instance: existing?.instance ?? incoming.instance,
-          groupId: incoming.groupId,
-          tabActive: incoming.tabActive,
-          bounds: incoming.bounds,
-          previousBounds: incoming.mode === "maximized" ? incoming.bounds : undefined,
-          mode: incoming.mode,
-          modeBeforeMinimize: undefined,
-          dock: undefined,
-          z: highest(windows) + 1,
-        };
-        if (existing) windows[existingIndex] = next;
-        else windows.push(next);
-        activeId = next.id;
+      // Match each copy once. Reusing the id keeps an existing iframe (and its input) alive.
+      const existing = new Map<string, DeskWindow>();
+      if (!action.replace) {
+        for (const window of state.windows) {
+          if (window.kind === "tool") existing.set(`${window.slug}#${window.instance}`, window);
+        }
       }
-      const cleaned = cleanSingleTabGroups(windows);
-      const group = cleaned.find((window) => window.id === activeId)?.groupId;
-      if (group) activeId = cleaned.find((window) => window.groupId === group && window.tabActive)!.id;
+      const moved = new Set<string>();
+      const top = action.replace ? 0 : highest(state.windows);
+      const applied = action.windows.map((incoming, index): DeskWindow => {
+        const prior = existing.get(`${incoming.slug}#${incoming.instance}`);
+        if (prior) moved.add(prior.id);
+        return {
+          ...incoming,
+          kind: "tool",
+          id: prior?.id ?? incoming.id,
+          previousBounds: incoming.previousBounds ?? (incoming.mode === "maximized" ? incoming.bounds : undefined),
+          z: top + index + 1,
+        };
+      });
+      const remaining = action.replace ? [] : state.windows.filter((window) => !moved.has(window.id));
+      const cleaned = cleanSingleTabGroups([...remaining, ...applied]);
+      const requested = action.activeIndex === undefined ? undefined : applied[action.activeIndex];
+      const front = requested ?? applied.findLast((window) => window.mode !== "minimized");
+      let activeId = front?.id ?? (action.replace ? null : state.activeId);
+      if (front?.groupId) activeId = cleaned.find((window) => window.groupId === front.groupId && window.tabActive)?.id ?? front.id;
       return withWindows(cleaned, activeId, false);
     }
     case "clamp": {

@@ -1,0 +1,15 @@
+{
+  "ClipSearch": "Buscar en el portapapeles",
+  "ClipNoMatches": "No hay coincidencias.",
+  "ClipText": "Texto",
+  "ClipCode": "Código",
+  "ClipPin": "Fijar entrada",
+  "ClipUnpin": "Desfijar entrada",
+  "ClipCompare": "Comparar con otra entrada",
+  "ClipCancelCompare": "Cancelar comparación",
+  "ClipChooseSecond": "Pulsa «Comparar» en la segunda entrada.",
+  "ClipSend": "Enviar a una herramienta",
+  "ClipRemove": "Eliminar entrada",
+  "ClipSensitive": "Datos sensibles · se borran al minuto, incluso si se fijan.",
+  "ClipUnavailable": "Esta entrada ya no está disponible."
+}

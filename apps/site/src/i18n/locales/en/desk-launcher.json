@@ -1,0 +1,14 @@
+{
+  "LauncherPlaceholder": "Search or paste · > commands · @ desktop · = math · 10 MB to KB",
+  "LauncherCloseAll": "Close all windows",
+  "LauncherSplit": "Split screen",
+  "LauncherLayout": "Window layouts",
+  "LauncherCurrentDesk": "Current desktop",
+  "LauncherSwitchDesk": "Switch to desktop",
+  "LauncherDate": "Convert date or time",
+  "LauncherResult": "Result",
+  "LauncherMathHelp": "Enter an expression, e.g. = (2 + 3) * 4. Use finite numbers and nonzero divisors.",
+  "LauncherNoDesk": "No matching desktop.",
+  "LauncherNoCommand": "No matching command.",
+  "LauncherNoWindows": "No matching command. Open a window to use window commands."
+}

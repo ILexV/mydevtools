@@ -1,0 +1,21 @@
+{
+  "Sidebar": "Sidebar",
+  "SidebarShow": "Show sidebar",
+  "SidebarHide": "Hide sidebar",
+  "SidebarConfigure": "Choose sidebar items",
+  "SidebarLeft": "Move sidebar to the left",
+  "SidebarRight": "Move sidebar to the right",
+  "SidebarPin": "Pin sidebar",
+  "SidebarUnpin": "Unpin sidebar",
+  "SidebarResize": "Resize sidebar",
+  "SidebarFiles": "Files and results",
+  "SidebarTasks": "Background tasks",
+  "SidebarNotes": "Quick notes",
+  "SidebarNotesHint": "Notes disappear when you reload or close this tab.",
+  "SidebarAgent": "Local agent",
+  "SidebarRefresh": "Refresh agent status",
+  "SidebarChecking": "Checking…",
+  "SidebarOnline": "Online",
+  "SidebarUnpaired": "Not paired",
+  "SidebarUnavailable": "Unavailable"
+}

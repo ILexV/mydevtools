@@ -1,0 +1,21 @@
+{
+  "WinEdit": "Name und Tabfarbe",
+  "WinName": "Fenstername",
+  "WinDoubleClick": "Zum Umbenennen doppelklicken",
+  "WinColor": "Tabfarbe",
+  "WinColor_none": "Keine Farbe",
+  "WinColor_blue": "Blau",
+  "WinColor_violet": "Violett",
+  "WinColor_pink": "Rosa",
+  "WinColor_red": "Rot",
+  "WinColor_orange": "Orangefarben",
+  "WinColor_green": "Grün",
+  "WinPin": "Tab anheften",
+  "WinUnpin": "Tab lösen",
+  "WinHint": "Lass den Namen leer, um den Toolnamen zu verwenden. Angeheftete Tabs bleiben beim Schließen einer Gruppe oder anderer Fenster geöffnet.",
+  "WinPinnedKept": "Angeheftete Tabs bleiben geöffnet.",
+  "WinMoveTab": "Tab nach „{name}“ verschieben",
+  "WinHistory": "Kürzlich geschlossen",
+  "WinClear": "Verlauf löschen",
+  "WinHistoryHint": "Fenster auf diesem Desktop ohne Eingaben wieder öffnen. Beim Neuladen der Seite wird der Verlauf gelöscht."
+}

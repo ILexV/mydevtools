@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { acceptsFile, deliveryPlan } from "../src/desktop/file-delivery.ts";
 import { fileExtension, manifestAccept, pemArmorKind, toolsForFileList, toolsForFiles } from "../src/desktop/file-routes.ts";
 import { linkDelivery, parseFrameMessage, parseOpenWithMessage, resultHandoffKind } from "../src/desktop/frame-bridge.ts";
-import { addLink, dropWindows, incoming, linkProblem, outgoing, type WindowLink } from "../src/desktop/links.ts";
+import { addLink, captureFlow, dropWindows, incoming, linkProblem, outgoing, parseFlow, type WindowLink } from "../src/desktop/links.ts";
 import { defaultPrefs, parsePrefs, serializePrefs } from "../src/desktop/persistence.ts";
 import { BUILTIN_WORKSPACES, scenarioWindows } from "../src/desktop/workspaces.ts";
 import { TOOLS } from "../src/registry/tools.ts";
@@ -302,6 +302,35 @@ test("links refuse self, a second source and cycles; closing a window drops its 
   assert.deepEqual(dropWindows(links, ["ts"]), []);
 });
 
+test("export from a leaf keeps its whole branch tree, not unrelated tools, window IDs or input values", () => {
+  const tools: Record<string, string> = { a: "json-beautifier", b: "jsonpath-query", c: "base64-encoder", d: "hash-calculator" };
+  const links = [
+    { id: "private-1", sourceId: "b", targetId: "c", paused: true, payload: "private" },
+    { id: "private-2", sourceId: "a", targetId: "b" },
+    { id: "private-3", sourceId: "a", targetId: "d" },
+    { id: "private-4", sourceId: "other", targetId: "elsewhere" },
+  ];
+  const flow = captureFlow(links, "c", (id) => tools[id]);
+  assert.deepEqual(flow.steps, [
+    { slug: "json-beautifier" }, { slug: "jsonpath-query", from: 0 },
+    { slug: "hash-calculator", from: 0 }, { slug: "base64-encoder", from: 1, paused: true },
+  ]);
+  const untrusted = { ...flow, payload: "private", steps: flow.steps.map((step) => ({ ...step, file: "private" })) };
+  assert.deepEqual(parseFlow(untrusted, slugs), flow);
+});
+
+test("import rejects cycles, disconnected tools, invalid types and incompatible links before opening windows", () => {
+  const parse = (...steps: unknown[]) => parseFlow({ version: 1, steps }, slugs);
+  const start = { slug: "json-beautifier" };
+  assert.equal(parse(start, { slug: "base64-encoder", from: 1 }), null);
+  assert.equal(parse(start, { slug: "base64-encoder" }), null);
+  assert.equal(parse(start, { slug: "base64-encoder", from: "0" }), null);
+  assert.equal(parse(start, { slug: "base64-encoder", from: 0, paused: "false" }), null);
+  assert.equal(parse(start, { slug: "jwt-decoder", from: 0 }), null);
+  assert.equal(parse(start, { slug: "http-client", from: 0 }), null);
+  assert.equal(parse(start, { slug: "hash-calculator", from: 0 }, { slug: "base64-encoder", from: 1 }), null);
+});
+
 test("link messages are accepted only from the frame's own tool and stay live on delivery", () => {
   const isTool = (slug: string) => slugs.has(slug);
   assert.deepEqual(
@@ -311,6 +340,10 @@ test("link messages are accepted only from the frame's own tool and stay live on
   assert.equal(parseFrameMessage({ type: "mdt:link-update", slug: "base64-encoder", mediaType: "application/json", payload: "{}" }, "json-beautifier", isTool), null);
   assert.equal(parseFrameMessage({ type: "mdt:link-update", slug: "json-beautifier", mediaType: "text/evil", payload: "{}" }, "json-beautifier", isTool), null);
   assert.deepEqual(parseFrameMessage({ type: "mdt:link-source-ready", slug: "json-beautifier" }, "json-beautifier", isTool), { type: "mdt:link-source-ready" });
+  const failed = { type: "mdt:link-state", slug: "json-beautifier", state: "error", detail: "Invalid JSON" };
+  assert.equal(parseFrameMessage(failed, "hash-calculator", isTool), null);
+  assert.equal(parseFrameMessage({ ...failed, state: "unknown" }, failed.slug, isTool), null);
+  assert.deepEqual(parseFrameMessage(failed, failed.slug, isTool), { type: failed.type, state: "error", detail: failed.detail });
   assert.deepEqual(parseFrameMessage({ type: "mdt:popout-return", slug: "uuid-generator" }, "uuid-generator", isTool), { type: "mdt:popout-return" });
   const delivery = linkDelivery("link-1", "json-to-typescript", { type: "mdt:link-update", mediaType: "application/json", payload: "{\"a\":1}" });
   assert.equal(delivery.live, true);

@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseLayout, parseWorkspace, serializeLayout, serializeWorkspace } from "../src/desktop/persistence.ts";
+import { defaultPrefs, parseLayout, parseWorkspace, serializeLayout, serializeWorkspace } from "../src/desktop/persistence.ts";
+import { parseSession, serializeSession, snapshotLayout } from "../src/desktop/session.ts";
+import { canSaveDraft } from "../src/desktop/session-drafts.ts";
 import { desktopReducer, orderedDesktops } from "../src/desktop/reducer.ts";
 import { emptyDesk, type DeskState } from "../src/desktop/types.ts";
 import { captureWorkspace } from "../src/desktop/workspaces.ts";
@@ -93,4 +95,74 @@ test("portable layouts preserve the selected tab but never include iframe data o
   tampered.windows[1].slug = "unknown";
   assert.equal(parseWorkspace(JSON.stringify(tampered), slugs), null);
   assert.equal(parseWorkspace(JSON.stringify({ ...JSON.parse(raw), v: 2 }), slugs), null);
+});
+
+test("two copies keep their own tab labels and links when applying over already open tools", () => {
+  const state = pair();
+  const copy = {
+    ...state.windows[0]!, id: "second-copy", instance: 2, customTitle: "Alternate",
+    tabColor: "green", tabPinned: true, tabActive: false,
+  };
+  state.windows.push(copy);
+  const layout = snapshotLayout(state, { width: 1280, height: 920 }, "Data", [
+    { id: "session-id", sourceId: "b", targetId: copy.id, paused: true },
+  ]);
+  const raw = serializeWorkspace(layout);
+  assert.doesNotMatch(raw, /second-copy|session-id/);
+  const saved = parseWorkspace(raw, slugs)!;
+  const opened = desktopReducer(state, {
+    type: "apply-workspace", replace: false, activeIndex: saved.activeIndex,
+    windows: saved.windows.map((item, index) => ({ ...item, id: `fresh-${index}`, instance: item.instance! })),
+  });
+  assert.deepEqual(opened.windows.map((window) => window.id), ["a", "b", "second-copy"]);
+  const target = opened.windows[saved.links![0]!.target]!;
+  assert.equal(target.customTitle, "Alternate");
+  assert.equal(target.tabColor, "green");
+  assert.equal(target.tabPinned, true);
+  assert.equal(saved.links![0]!.paused, true);
+  assert.equal(opened.activeId, "a");
+  const tampered = JSON.parse(raw);
+  tampered.links[0].target = 4;
+  assert.equal(parseWorkspace(JSON.stringify(tampered), slugs), null);
+  tampered.links[0].target = 1;
+  assert.equal(parseWorkspace(JSON.stringify(tampered), slugs), null);
+  tampered.links = [];
+  tampered.windows[2].instance = 1;
+  assert.equal(parseWorkspace(JSON.stringify(tampered), slugs), null);
+});
+
+test("reload and portable project backups preserve links across desktops but not ids, input or wallpaper bytes", () => {
+  let state = desktopReducer(pair(), { type: "rename-desktop", name: "First" });
+  state = desktopReducer(state, { type: "new-desktop", name: "Second" });
+  state = desktopReducer(state, { type: "open-tool", slug: "base64-encoder", id: "private-target", instance: 1, bounds, fresh: false });
+  state.windows[0] = { ...state.windows[0]!, customTitle: "Encoded" };
+  Object.assign(state.windows[0]!, { input: "private-text", result: "private-result" });
+  const links = [{ id: "private-link", sourceId: "b", targetId: "private-target", payload: "private-payload" }];
+  const live = parseLayout(serializeLayout(state, links), slugs, categories)!;
+  assert.equal(live.links?.[0]?.sourceId, "b");
+  assert.equal(live.links?.[0]?.targetId, "private-target");
+  assert.equal(live.windows[0]?.customTitle, "Encoded");
+  const profile = { ...defaultPrefs([]), icon: "desktop" as const, color: "#123456", image: "private-file" };
+  const raw = serializeSession(state, { width: 1280, height: 920 }, links, "Desk", () => profile)!;
+  assert.doesNotMatch(raw, /private-/);
+  const restored = parseSession(raw, slugs, categories)!;
+  assert.equal(restored.active, 1);
+  assert.deepEqual(restored.projects.map((project) => project.name), ["First", "Second"]);
+  assert.equal(restored.projects[1]!.profile.color, profile.color);
+  assert.equal(restored.projects[1]!.windows[0]?.customTitle, "Encoded");
+  assert.deepEqual(restored.links, [{ source: 1, target: 2 }]);
+  const broken = JSON.parse(raw);
+  broken.projects[0].windows[0].slug = "retired";
+  assert.equal(parseSession(JSON.stringify(broken), slugs, categories), null);
+});
+
+test("local draft consent cannot opt sensitive tools or recognizable credentials into storage", () => {
+  assert.equal(canSaveDraft("word-counter", "Release notes"), true);
+  assert.equal(canSaveDraft("text-lines", "one\ntwo"), true);
+  assert.equal(canSaveDraft("password-generator", "Release notes"), false);
+  assert.equal(canSaveDraft("json-beautifier", "{}"), false);
+  assert.equal(canSaveDraft("text-case-converter", "Authorization: Bearer abc"), false);
+  assert.equal(canSaveDraft("word-counter", "notes\npassword=hunter2"), false);
+  assert.equal(canSaveDraft("word-counter", "-----BEGIN RSA PRIVATE KEY-----"), false);
+  assert.equal(canSaveDraft("word-counter", "eyJhbGciOiJIUzI1NiJ9.e30.signature"), false);
 });

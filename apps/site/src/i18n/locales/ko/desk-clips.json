@@ -1,0 +1,15 @@
+{
+  "ClipSearch": "클립보드 검색",
+  "ClipNoMatches": "일치하는 항목이 없습니다.",
+  "ClipText": "텍스트",
+  "ClipCode": "코드",
+  "ClipPin": "항목 고정",
+  "ClipUnpin": "고정 해제",
+  "ClipCompare": "다른 항목과 비교",
+  "ClipCancelCompare": "비교 취소",
+  "ClipChooseSecond": "두 번째 항목에서 비교를 선택하세요.",
+  "ClipSend": "도구로 보내기",
+  "ClipRemove": "항목 삭제",
+  "ClipSensitive": "민감한 데이터 · 고정해도 1분 후에 삭제됩니다.",
+  "ClipUnavailable": "이 클립보드 항목은 더 이상 사용할 수 없습니다."
+}

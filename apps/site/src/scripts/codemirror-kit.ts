@@ -361,7 +361,9 @@ export async function createEditor(host: HTMLElement, opts: EditorOptions): Prom
     // Non-editable content is still focusable so keyboard users can select/copy.
     extensions.push(EditorView.contentAttributes.of({ tabindex: "0" }));
   } else {
-    extensions.push(history(), closeBrackets(), indentOnInput());
+    // Multiple desk editors retain independent document histories, including full-file replacements.
+    const embedded = document.documentElement.classList.contains("is-embed");
+    extensions.push(history(embedded ? { minDepth: 50 } : undefined), closeBrackets(), indentOnInput());
   }
   if (onChange) {
     extensions.push(EditorView.updateListener.of((u) => {

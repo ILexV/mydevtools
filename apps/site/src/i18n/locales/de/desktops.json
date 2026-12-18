@@ -7,8 +7,8 @@
   "MoveDesktop": "Fenster auf „{name}“ verschieben",
   "DesktopHint": "Wähle einen eindeutigen Namen. Beim Wechsel laufen die Werkzeuge weiter. Nach dem Neuladen wird nur das Layout wiederhergestellt, nicht deine Eingabe.",
   "ExportWorkspace": "Layout exportieren",
-  "ImportWorkspace": "Layout importieren",
-  "ExportHint": "Die JSON-Datei enthält den Layoutnamen, Positionen und Tabs für bis zu 16 verschiedene Werkzeuge. Eingaben, Ergebnisse und Dateien bleiben außen vor.",
-  "ImportInvalid": "Wähle ein gültiges MyDevTools-Layout (JSON, bis zu 64 KB).",
+  "ImportWorkspace": "Layout oder Projekte importieren",
+  "ExportHint": "Ein Layout enthält bis zu 16 Fenster mit Kopien, Tabs und Verbindungen. Beim Export aller Projekte werden auch Verknüpfungen und Aussehen gespeichert. Eingaben, Entwürfe, Ergebnisse und Dateien sind nicht in der JSON-Datei enthalten.",
+  "ImportInvalid": "Wähle eine gültige JSON-Datei von MyDevTools: Layout bis 64 KB oder Projekte bis 2 MB.",
   "ImportedWorkspace": "„{name}“ wurde den gespeicherten Layouts hinzugefügt."
 }

@@ -1,0 +1,15 @@
+{
+  "SplitResize": "Arraste para redimensionar os dois lados. Clique duas vezes ou pressione Enter para dividir igualmente.",
+  "SplitCompanion": "Escolha uma janela para o outro lado",
+  "SplitArrange": "Organizar janelas",
+  "SplitWide": "Painel esquerdo largo (65/35)",
+  "SplitPrimary": "Janela principal e mais duas",
+  "SplitGrid": "Grade de quatro janelas",
+  "SplitThree": "Três colunas",
+  "SplitFour": "Quatro colunas",
+  "SplitSaved": "Layout personalizado · {count}",
+  "SplitNeed": "Abra pelo menos {count} janelas para usar este layout.",
+  "SplitSave": "Salvar layout atual",
+  "SplitStored": "Layout salvo para este tamanho de tela.",
+  "SplitClear": "Excluir layouts deste tamanho"
+}

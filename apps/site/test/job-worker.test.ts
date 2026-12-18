@@ -60,6 +60,37 @@ function expectCode(code: WasmError["code"]): (error: unknown) => boolean {
   return (error) => error instanceof WasmError && error.code === code;
 }
 
+test("idle release waits for concurrent jobs and never interrupts a new job", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const workers: FakeWorker[] = [];
+  const client = createJobWorker(() => {
+    const worker = new FakeWorker();
+    workers.push(worker);
+    return asWorker(worker);
+  }, { idleMs: 500 });
+  const a = client.run({});
+  const b = client.run({});
+  const first = workers[0]!;
+  first.emitMessage({ id: requestId(first.sent[0]), ok: true });
+  await a;
+  t.mock.timers.tick(1000);
+  assert.equal(first.terminated, false);
+  first.emitMessage({ id: requestId(first.sent[1]), ok: true });
+  await b;
+  t.mock.timers.tick(450);
+  const c = client.run({});
+  t.mock.timers.tick(500);
+  assert.equal(first.terminated, false);
+  first.emitMessage({ id: requestId(first.sent[2]), ok: true });
+  await c;
+  t.mock.timers.tick(500);
+  assert.equal(first.terminated, true);
+  const d = client.run({});
+  workers[1]!.emitMessage({ id: requestId(workers[1]!.sent[0]), ok: true, text: "fresh" });
+  assert.equal((await d as { text: string }).text, "fresh");
+  client.terminate();
+});
+
 test("progress does not settle a job and successful sessions remain reusable", async () => {
   const worker = new FakeWorker();
   const jobs = createJobWorker<{ value: number }, { value: number }>(() => asWorker(worker));

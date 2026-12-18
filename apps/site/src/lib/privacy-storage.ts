@@ -17,6 +17,7 @@ const labels: Record<string, string> = {
   "mdt.path-trace.v1": "Targets",
   "mdt.desktop.prefs.v1": "Preferences",
   "mdt.desktop.layout.v1": "Layout",
+  "mdt.desktop.drafts.v1": "Document",
   "mdt.desktop.window-bounds.v1": "Layout",
   "mdt.tools.hash-calculator.algos.v1": "Settings",
   "mdt.locale": "Language",

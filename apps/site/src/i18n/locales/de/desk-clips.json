@@ -1,0 +1,15 @@
+{
+  "ClipSearch": "Zwischenablage durchsuchen",
+  "ClipNoMatches": "Keine Treffer.",
+  "ClipText": "Text",
+  "ClipCode": "Code",
+  "ClipPin": "Eintrag anheften",
+  "ClipUnpin": "Eintrag lösen",
+  "ClipCompare": "Mit anderem Eintrag vergleichen",
+  "ClipCancelCompare": "Vergleich abbrechen",
+  "ClipChooseSecond": "Beim zweiten Eintrag auf „Vergleichen“ klicken.",
+  "ClipSend": "An Werkzeug senden",
+  "ClipRemove": "Eintrag entfernen",
+  "ClipSensitive": "Vertraulich · wird auch angeheftet nach 1 Minute gelöscht.",
+  "ClipUnavailable": "Dieser Eintrag ist nicht mehr verfügbar."
+}

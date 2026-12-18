@@ -1,0 +1,9 @@
+{
+  "ProjectDuplicate": "Duplicar escritorio",
+  "ProjectCopyHint": "Se copian la distribución, los accesos directos y el fondo. No se copian los datos introducidos, los resultados ni los archivos.",
+  "ProjectColor": "Color del proyecto",
+  "ProjectIcon": "Icono del proyecto",
+  "ProjectBolt": "Rayo",
+  "ProjectSwitch": "Cambiar de escritorio",
+  "ProjectTabHint": "Haz doble clic para cambiar el nombre o personalizarlo. Arrastra aquí una ventana para moverla."
+}

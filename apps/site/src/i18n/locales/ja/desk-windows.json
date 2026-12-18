@@ -1,0 +1,21 @@
+{
+  "WinEdit": "名前とタブの色",
+  "WinName": "ウィンドウ名",
+  "WinDoubleClick": "ダブルクリックで名前を変更",
+  "WinColor": "タブの色",
+  "WinColor_none": "色なし",
+  "WinColor_blue": "青",
+  "WinColor_violet": "紫",
+  "WinColor_pink": "ピンク",
+  "WinColor_red": "赤",
+  "WinColor_orange": "オレンジ",
+  "WinColor_green": "緑",
+  "WinPin": "タブを固定",
+  "WinUnpin": "タブの固定を解除",
+  "WinHint": "空欄にするとツール名が使われます。グループや他のウィンドウを閉じても、固定したタブは開いたままになります。",
+  "WinPinnedKept": "固定したタブは開いたままです。",
+  "WinMoveTab": "タブを「{name}」に移動",
+  "WinHistory": "最近閉じたウィンドウ",
+  "WinClear": "履歴を消去",
+  "WinHistoryHint": "入力したデータは復元せず、このデスクトップで開き直します。ページを再読み込みすると履歴は消去されます。"
+}

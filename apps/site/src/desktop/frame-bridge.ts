@@ -64,6 +64,7 @@ export type FrameMessage =
   | { type: "mdt:link-source-ready" }
   /** A watched result changed; the shell forwards it to every linked window. */
   | { type: "mdt:link-update"; mediaType: string; payload: string }
+  | { type: "mdt:link-state"; state: "error" | "large" | "empty" | "done"; detail: string }
   /** "Return to desk" from a window moved into its own browser window. */
   | { type: "mdt:popout-return" };
 
@@ -116,6 +117,10 @@ export function parseFrameMessage(data: unknown, sourceSlug: string, isTool: (sl
       };
     case "mdt:link-source-ready":
       return message.slug === sourceSlug ? { type: "mdt:link-source-ready" } : null;
+    case "mdt:link-state":
+      if (message.slug !== sourceSlug || typeof message.detail !== "string" ||
+        (message.state !== "error" && message.state !== "large" && message.state !== "empty" && message.state !== "done")) return null;
+      return { type: "mdt:link-state", state: message.state, detail: message.detail.slice(0, 4096) };
     case "mdt:link-update":
       if (
         message.slug !== sourceSlug ||

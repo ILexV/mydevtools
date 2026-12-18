@@ -12,6 +12,7 @@ type Req = QrDecodeRequest extends infer R ? (R extends unknown ? Omit<R, "id"> 
 
 const decoder = createJobWorker<Req, { text: string }>(
   () => new Worker(new URL("../../workers/qrcode.worker.ts", import.meta.url), { type: "module" }),
+  { idleMs: 60_000 },
 );
 
 /** True when the live QR worker has already compiled rxing. */

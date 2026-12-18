@@ -1,0 +1,7 @@
+{
+  "PresetPrism": "棱镜",
+  "PresetBlueprint": "蓝图",
+  "PresetFacets": "切面",
+  "ResourceTitle": "桌面资源",
+  "ResourceStats": "窗口：{total} · 可见：{visible} · 已加载：{loaded} · 编辑器：{editors} · WASM 下载：{wasm}"
+}

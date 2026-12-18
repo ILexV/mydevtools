@@ -1,0 +1,15 @@
+{
+  "SplitResize": "드래그하여 양쪽 크기를 조절하세요. 두 번 클릭하거나 Enter 키를 누르면 균등하게 나뉩니다.",
+  "SplitCompanion": "반대쪽에 배치할 창 선택",
+  "SplitArrange": "창 정렬",
+  "SplitWide": "왼쪽을 넓게 (65/35)",
+  "SplitPrimary": "기본 창과 보조 창 두 개",
+  "SplitGrid": "창 네 개를 격자로 배치",
+  "SplitThree": "3열",
+  "SplitFour": "4열",
+  "SplitSaved": "맞춤 배치 · 창 {count}개",
+  "SplitNeed": "이 배치를 사용하려면 창을 {count}개 이상 여세요.",
+  "SplitSave": "현재 배치 저장",
+  "SplitStored": "이 화면 크기에 맞게 배치를 저장했습니다.",
+  "SplitClear": "이 화면 크기의 배치 삭제"
+}

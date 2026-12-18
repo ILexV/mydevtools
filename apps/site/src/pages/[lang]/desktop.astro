@@ -8,7 +8,7 @@ import { ICONS, type IconName } from "@/components/Icon.astro";
 import { TOOL_ICONS } from "@/desktop/tool-icons";
 import DesktopShelf from "@/desktop/DesktopShelf.astro";
 import { WALLPAPER_PRESETS } from "@/desktop/wallpaper";
-import { getNamespace, t } from "@/i18n/messages";
+import { getNamespace, messages, t } from "@/i18n/messages";
 import { localizedPath, withBase } from "@/lib/url";
 import { buildCatalog } from "@/registry/catalog";
 import { LOCALES, type LocaleCode } from "@/registry/locales";
@@ -30,10 +30,15 @@ const catalog = buildCatalog(lang);
 const siteName = t(lang, "common", "AppName");
 const title = t(lang, "desktop", "Title");
 const homeHref = localizedPath(lang);
-const strings = Object.fromEntries(
-  Object.entries({ ...getNamespace(lang, "desktop"), ...getNamespace(lang, "desktops") })
-    .filter((entry): entry is [string, string] => typeof entry[1] === "string"),
-);
+const strings: Record<string, string> = {};
+for (const [ns, entries] of Object.entries(messages[lang] ?? {})) {
+  if (ns !== "desktop" && ns !== "desktops" && !ns.startsWith("desk-")) continue;
+  for (const [key, value] of Object.entries(entries)) {
+    if (typeof value !== "string") continue;
+    if (key in strings && strings[key] !== value) throw new Error(`Duplicate desktop label: ${ns}.${key}`);
+    strings[key] = value;
+  }
+}
 
 function iconBody(key: string): string {
   return key in ICONS ? ICONS[key as IconName] : "";
@@ -62,7 +67,7 @@ const payload = {
   ),
 };
 const payloadJson = JSON.stringify(payload).replace(/</g, "\\u003c");
-const label = (key: string) => t(lang, "desktop", key);
+const label = (key: string) => strings[key] ?? t(lang, "desktop", key);
 /** Settings key reference: label key, Windows/Linux keys, macOS keys (swapped in by the client). */
 const keyRows: [string, string, string][] = [
   ["KeyLauncher", "Ctrl K", "⌘ K"],
@@ -176,6 +181,9 @@ const keyRows: [string, string, string][] = [
       </button>
       <div class="desk-tasks" data-desk-tasks></div>
       <div class="desk-tray">
+        <button type="button" class="desk-tray-btn" data-desk-flows aria-label={label("FlowTitle")} title={label("FlowTitle")}>
+          <Icon name="link" size={17} />
+        </button>
         <DesktopShelf lang={lang} />
         <button type="button" class="desk-tray-btn" data-desk-workspaces aria-label={label("Workspaces")} title={label("Workspaces")}>
           <Icon name="layers" size={17} />
@@ -229,6 +237,10 @@ const keyRows: [string, string, string][] = [
         <button type="button" class="desk-win-btn" data-settings-cancel aria-label={label("Cancel")} title={label("Cancel")}><Icon name="close" size={16} /></button>
       </div>
       <div class="desk-dialog-body">
+        <details class="desk-resources">
+          <summary>{label("ResourceTitle")}</summary>
+          <output data-desk-resources></output>
+        </details>
         <div class="desk-set-actions">
           {(["recipes", "privacy"] as const).map((slug) => (
             <a class="ds-btn ds-btn-small" href={localizedPath(lang, slug)} target="_blank" rel="noopener noreferrer">

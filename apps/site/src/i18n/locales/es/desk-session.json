@@ -1,0 +1,19 @@
+{
+  "SessionExportAll": "Exportar todos los proyectos",
+  "SessionTooLarge": "La copia supera las 512 ventanas o los 2 MB.",
+  "SessionNoRoom": "No hay suficiente espacio. El escritorio admite hasta 16 proyectos.",
+  "SessionImport": "Importar proyectos",
+  "SessionImportConfirm": "¿Importar {count} proyectos? Se conservarán las ventanas abiertas. Si el escritorio está vacío y no tiene nombre, podrían sustituirse sus accesos directos y su aspecto.",
+  "SessionWindowLimit": "Para más de 16 ventanas, exporta todos los proyectos.",
+  "SessionDrafts": "Borradores locales",
+  "SessionDraftHint": "Activa el contador de palabras, el conversor de mayúsculas o el editor de líneas. Se excluyen las entradas vinculadas. Los borradores se guardan sin cifrar en este navegador hasta que los elimines. Nunca se exportan. No guardes secretos.",
+  "SessionConsent": "Permito guardar este texto localmente una sola vez",
+  "SessionDraftSave": "Guardar borrador",
+  "SessionDraftError": "No se pudo abrir el borrador. La copia guardada no ha cambiado.",
+  "SessionStorageError": "El navegador no pudo acceder a los borradores locales.",
+  "SessionDraftOpen": "Abrir en una ventana nueva",
+  "SessionDraftDelete": "Eliminar borrador",
+  "SessionDraftRejected": "Usa texto sin datos sensibles de entre 1 y 65.536 caracteres.",
+  "SessionDraftFull": "Puedes conservar 12 borradores. Elimina uno antes de guardar otro.",
+  "SessionDraftSaved": "Borrador guardado en este dispositivo."
+}

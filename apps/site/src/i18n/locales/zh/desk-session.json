@@ -1,0 +1,19 @@
+{
+  "SessionExportAll": "导出所有项目",
+  "SessionTooLarge": "备份超过 512 个窗口或 2 MB。",
+  "SessionNoRoom": "空间不足。桌面最多可容纳 16 个项目。",
+  "SessionImport": "导入项目",
+  "SessionImportConfirm": "要导入 {count} 个项目吗？已打开的窗口会保留。空白无名桌面的快捷方式和外观可能会被替换。",
+  "SessionWindowLimit": "窗口超过 16 个时，请导出所有项目。",
+  "SessionDrafts": "本地草稿",
+  "SessionDraftHint": "请激活字数统计、大小写转换或文本行处理窗口。已关联的输入不会保存。草稿以明文存储在此浏览器中，直至删除，且不会导出。请勿保存机密信息。",
+  "SessionConsent": "我同意仅本次在本地保存此文本",
+  "SessionDraftSave": "保存草稿",
+  "SessionDraftError": "无法打开草稿。已保存的副本未改变。",
+  "SessionStorageError": "浏览器无法访问本地草稿。",
+  "SessionDraftOpen": "在新窗口中打开",
+  "SessionDraftDelete": "删除草稿",
+  "SessionDraftRejected": "请输入 1 至 65,536 个字符的非敏感文本。",
+  "SessionDraftFull": "最多可保留 12 份草稿。请先删除一份。",
+  "SessionDraftSaved": "草稿已保存在此设备上。"
+}

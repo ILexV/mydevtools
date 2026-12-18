@@ -1,0 +1,15 @@
+{
+  "ClipSearch": "Search clipboard",
+  "ClipNoMatches": "No matching entries.",
+  "ClipText": "Text",
+  "ClipCode": "Code",
+  "ClipPin": "Pin entry",
+  "ClipUnpin": "Unpin entry",
+  "ClipCompare": "Compare with another entry",
+  "ClipCancelCompare": "Cancel comparison",
+  "ClipChooseSecond": "Choose Compare on a second entry.",
+  "ClipSend": "Send to tool",
+  "ClipRemove": "Remove entry",
+  "ClipSensitive": "Sensitive · removed after 1 minute, even if pinned.",
+  "ClipUnavailable": "This clipboard entry is no longer available."
+}

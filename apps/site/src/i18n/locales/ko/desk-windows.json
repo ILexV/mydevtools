@@ -1,0 +1,21 @@
+{
+  "WinEdit": "이름 및 탭 색상",
+  "WinName": "창 이름",
+  "WinDoubleClick": "두 번 클릭하여 이름 변경",
+  "WinColor": "탭 색상",
+  "WinColor_none": "색상 없음",
+  "WinColor_blue": "파란색",
+  "WinColor_violet": "보라색",
+  "WinColor_pink": "분홍색",
+  "WinColor_red": "빨간색",
+  "WinColor_orange": "주황색",
+  "WinColor_green": "초록색",
+  "WinPin": "탭 고정",
+  "WinUnpin": "탭 고정 해제",
+  "WinHint": "이름을 비워 두면 도구 이름을 사용합니다. 그룹이나 다른 창을 닫아도 고정된 탭은 열린 상태로 유지됩니다.",
+  "WinPinnedKept": "고정된 탭은 닫히지 않았습니다.",
+  "WinMoveTab": "탭을 ‘{name}’(으)로 이동",
+  "WinHistory": "최근에 닫은 창",
+  "WinClear": "기록 지우기",
+  "WinHistoryHint": "입력한 데이터 없이 이 데스크톱에서 다시 엽니다. 페이지를 새로고침하면 기록이 지워집니다."
+}

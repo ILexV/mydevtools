@@ -1,0 +1,15 @@
+{
+  "SplitResize": "Ziehen für die Größe beider Seiten. Doppelklick oder Eingabetaste für gleich große Bereiche.",
+  "SplitCompanion": "Fenster für die andere Seite auswählen",
+  "SplitArrange": "Fenster anordnen",
+  "SplitWide": "Breiter Bereich links (65/35)",
+  "SplitPrimary": "Hauptfenster + zwei weitere",
+  "SplitGrid": "Vier Fenster im Raster",
+  "SplitThree": "Drei Spalten",
+  "SplitFour": "Vier Spalten",
+  "SplitSaved": "Eigenes Layout · {count}",
+  "SplitNeed": "Öffne für dieses Layout mindestens {count} Fenster.",
+  "SplitSave": "Aktuelles Layout speichern",
+  "SplitStored": "Layout für diese Bildschirmgröße gespeichert.",
+  "SplitClear": "Layouts für diese Größe löschen"
+}

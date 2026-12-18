@@ -1,0 +1,15 @@
+{
+  "SplitResize": "Drag to resize both sides. Double-click or press Enter to split evenly.",
+  "SplitCompanion": "Choose a window for the other side",
+  "SplitArrange": "Arrange windows",
+  "SplitWide": "Wide left pane (65/35)",
+  "SplitPrimary": "Main window + two",
+  "SplitGrid": "Four-window grid",
+  "SplitThree": "Three columns",
+  "SplitFour": "Four columns",
+  "SplitSaved": "Custom layout · {count}",
+  "SplitNeed": "Open at least {count} windows to use this layout.",
+  "SplitSave": "Save current layout",
+  "SplitStored": "Layout saved for this screen size.",
+  "SplitClear": "Clear layouts for this size"
+}

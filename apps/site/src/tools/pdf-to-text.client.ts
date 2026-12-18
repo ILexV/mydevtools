@@ -396,6 +396,13 @@ function init() {
     if (activeOperation === operation) activeOperation = null;
   }
 
+  // A pipeline needs the complete extraction, not the shortened preview.
+  previewEl?.addEventListener("mdt:transfer-read", (event) => {
+    const detail = (event as CustomEvent<{ length?: number; value?: string; includeValue?: boolean }>).detail;
+    const text = previewItem?.text ?? "";
+    detail.length = text.length;
+    if (detail.includeValue) detail.value = text;
+  });
   bindDropzone(zone, input, addFiles);
   pickSelect?.addEventListener("change", () => {
     previewItem = extracted()[Number(pickSelect.value)] ?? previewItem;

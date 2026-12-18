@@ -1,0 +1,7 @@
+{
+  "PresetPrism": "Призма",
+  "PresetBlueprint": "Чертёж",
+  "PresetFacets": "Грани",
+  "ResourceTitle": "Ресурсы рабочего стола",
+  "ResourceStats": "Окон: {total} · Видимых: {visible} · Загружено: {loaded} · Редакторов: {editors} · Загрузок WASM: {wasm}"
+}

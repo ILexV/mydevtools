@@ -1,12 +1,14 @@
 /**
  * Named desk layouts and the favorites/recent widget column.
- * A layout stores one frame per tool slug as fractions of the stage.
- * Typed text, files, query strings and extra copies of the same tool are omitted.
+ * A layout stores individual tool windows as fractions of the stage.
+ * Typed text, files, query strings and live window ids stay out of the layout.
  * The desk clipboard keeps a copy of exactly 1_000_000 characters.
  */
 
 import { normalizeBounds } from "./bounds.ts";
-import type { Bounds, DeskSize, DeskWindow } from "./types.ts";
+import type { Bounds, DeskSize, DeskWindow, WindowMetadata, WindowMode } from "./types.ts";
+import type { WindowLink } from "./links.ts";
+import { windowMetadata } from "./window-meta.ts";
 
 export const WIDGET_IDS = ["favorites", "recent", "clipboard"] as const;
 export type WidgetId = (typeof WIDGET_IDS)[number];
@@ -53,20 +55,34 @@ export function deskClipCount(count: number): number {
   return Math.min(count, DESK_CLIP_LIMIT);
 }
 
-export interface WorkspaceWindow {
+export interface WorkspaceWindow extends WindowMetadata {
   slug: string;
+  /** Older layouts and starter scenarios have only one instance per slug. */
+  instance?: number;
   /** Shares of the stage: x and y from the top-left, each edge inside 0–1. */
   bounds: Bounds;
-  mode: "normal" | "maximized";
+  previousBounds?: Bounds;
+  dock?: DeskWindow["dock"];
+  mode: WindowMode;
+  modeBeforeMinimize?: DeskWindow["modeBeforeMinimize"];
   /** Stable only inside this saved layout; matching values restore grouped tabs. */
   groupId?: string;
   tabActive?: boolean;
+}
+
+/** Endpoints are positions in the exported window list, never runtime ids. */
+export interface WorkspaceLink {
+  source: number;
+  target: number;
+  paused?: boolean;
 }
 
 export interface SavedWorkspace {
   id: string;
   name: string;
   windows: WorkspaceWindow[];
+  activeIndex?: number;
+  links?: WorkspaceLink[];
 }
 
 /**
@@ -115,24 +131,21 @@ export function scenarioWindows(slugs: readonly string[]): WorkspaceWindow[] {
   return list.map((slug, index) => ({ slug, bounds: layout[index]!, mode: "normal" as const }));
 }
 
-/** Front-most window of each tool, back-to-front, so applying the list leaves that window active. */
-export function captureWorkspace(windows: readonly DeskWindow[], desk: DeskSize): WorkspaceWindow[] {
-  const front = new Map<string, DeskWindow>();
-  for (const window of windows) {
-    if (window.kind !== "tool") continue;
-    const current = front.get(window.slug);
-    if (!current || window.z >= current.z) front.set(window.slug, window);
-  }
-  const chosen = [...front.values()].sort((left, right) => left.z - right.z);
+/** Back-to-front; a stable sort keeps the tab order within a group. */
+export function captureWorkspace(
+  windows: readonly DeskWindow[],
+  desk: DeskSize,
+  ids?: string[],
+  limit = MAX_WORKSPACE_WINDOWS,
+): WorkspaceWindow[] {
+  const chosen = windows.filter((window) => window.kind === "tool").sort((left, right) => left.z - right.z);
   const groupIds = new Map<string, string>();
   const result: WorkspaceWindow[] = [];
   for (const window of chosen) {
-    if (workspaceWindowListFull(result.length)) break;
-    const maximized =
-      window.mode === "maximized" || (window.mode === "minimized" && window.modeBeforeMinimize === "maximized");
-    const source = maximized ? (window.previousBounds ?? window.bounds) : window.bounds;
-    const bounds = normalizeBounds(source, desk);
+    if (result.length >= limit) break;
+    const bounds = normalizeBounds(window.bounds, desk);
     if (!bounds) continue;
+    const previousBounds = window.previousBounds && normalizeBounds(window.previousBounds, desk);
     let groupId: string | undefined;
     if (window.groupId) {
       groupId = groupIds.get(window.groupId);
@@ -141,14 +154,43 @@ export function captureWorkspace(windows: readonly DeskWindow[], desk: DeskSize)
         groupIds.set(window.groupId, groupId);
       }
     }
+    ids?.push(window.id);
     result.push({
       slug: window.slug,
+      instance: window.instance,
       bounds,
-      mode: maximized ? "maximized" : "normal",
-      ...(groupId ? { groupId, tabActive: window.tabActive } : {}),
+      mode: window.mode,
+      ...(window.dock && { dock: window.dock }),
+      ...(previousBounds && { previousBounds }),
+      ...(window.modeBeforeMinimize && { modeBeforeMinimize: window.modeBeforeMinimize }),
+      ...(groupId ? { groupId, tabActive: window.tabActive === true } : {}),
+      ...windowMetadata(window),
     });
   }
   return result;
+}
+
+export function captureLinks(links: readonly WindowLink[], ids: readonly string[]): WorkspaceLink[] {
+  if (!links.length) return [];
+  const indices = new Map(ids.map((id, index) => [id, index]));
+  const result: WorkspaceLink[] = [];
+  for (const link of links) {
+    const source = indices.get(link.sourceId);
+    const target = indices.get(link.targetId);
+    if (source !== undefined && target !== undefined) {
+      result.push({ source, target, ...(link.paused && { paused: true }) });
+    }
+  }
+  return result;
+}
+
+export function restoreLinks(links: readonly WorkspaceLink[], ids: readonly string[]): WindowLink[] {
+  return links.map(({ source, target, paused }) => ({
+    id: `link-${crypto.randomUUID()}`,
+    sourceId: ids[source]!,
+    targetId: ids[target]!,
+    ...(paused && { paused: true }),
+  }));
 }
 
 /** True for a layout id of 1 to 64 letters, digits, "_" or "-". Empty and one character past 64 are refused. */

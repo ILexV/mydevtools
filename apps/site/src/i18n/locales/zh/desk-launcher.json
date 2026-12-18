@@ -1,0 +1,14 @@
+{
+  "LauncherPlaceholder": "搜索或粘贴 · > 命令 · @ 桌面 · = 计算 · 10 MB 转 KB",
+  "LauncherCloseAll": "关闭所有窗口",
+  "LauncherSplit": "分屏",
+  "LauncherLayout": "窗口布局",
+  "LauncherCurrentDesk": "当前桌面",
+  "LauncherSwitchDesk": "切换桌面",
+  "LauncherDate": "转换日期或时间",
+  "LauncherResult": "结果",
+  "LauncherMathHelp": "请输入表达式，例如 = (2 + 3) * 4。请使用有限数值，除数不能为零。",
+  "LauncherNoDesk": "未找到匹配的桌面。",
+  "LauncherNoCommand": "未找到匹配的命令。",
+  "LauncherNoWindows": "未找到匹配的命令。请先打开窗口，再使用窗口命令。"
+}

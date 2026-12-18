@@ -1,0 +1,21 @@
+{
+  "WinEdit": "Name and tab color",
+  "WinName": "Window name",
+  "WinDoubleClick": "Double-click to rename",
+  "WinColor": "Tab color",
+  "WinColor_none": "No color",
+  "WinColor_blue": "Blue",
+  "WinColor_violet": "Violet",
+  "WinColor_pink": "Pink",
+  "WinColor_red": "Red",
+  "WinColor_orange": "Orange",
+  "WinColor_green": "Green",
+  "WinPin": "Pin tab",
+  "WinUnpin": "Unpin tab",
+  "WinHint": "Leave the name blank to use the tool name. Pinned tabs stay open when you close a group or other windows.",
+  "WinPinnedKept": "Pinned tabs stayed open.",
+  "WinMoveTab": "Move tab to {name}",
+  "WinHistory": "Recently closed",
+  "WinClear": "Clear history",
+  "WinHistoryHint": "Reopen on this desktop without tool input. History lasts until you reload the page."
+}

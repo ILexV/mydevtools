@@ -1,0 +1,19 @@
+{
+  "SessionExportAll": "すべてのプロジェクトを書き出す",
+  "SessionTooLarge": "バックアップが 512 ウィンドウまたは 2 MB を超えています。",
+  "SessionNoRoom": "空きが足りません。プロジェクトは最大 16 件です。",
+  "SessionImport": "プロジェクトを読み込む",
+  "SessionImportConfirm": "{count} 件のプロジェクトを読み込みますか？ 開いているウィンドウは保持されます。名前のない空のデスクトップでは、ショートカットと外観が置き換わる場合があります。",
+  "SessionWindowLimit": "ウィンドウが 16 個を超える場合は、すべてのプロジェクトを書き出してください。",
+  "SessionDrafts": "ローカルの下書き",
+  "SessionDraftHint": "文字数カウンター、大文字・小文字変換、行編集のいずれかを選択してください。連携中の入力欄は対象外です。下書きは削除するまでこのブラウザーに暗号化せずに保存され、書き出しには含まれません。機密情報は保存しないでください。",
+  "SessionConsent": "このテキストのローカル保存を今回のみ許可する",
+  "SessionDraftSave": "下書きを保存",
+  "SessionDraftError": "下書きを開けませんでした。保存済みのコピーは変更されていません。",
+  "SessionStorageError": "ブラウザーがローカルの下書きにアクセスできません。",
+  "SessionDraftOpen": "新しいウィンドウで開く",
+  "SessionDraftDelete": "下書きを削除",
+  "SessionDraftRejected": "機密情報を含まない 1～65,536 文字のテキストを入力してください。",
+  "SessionDraftFull": "下書きは 12 件までです。先に 1 件削除してください。",
+  "SessionDraftSaved": "下書きをこの端末に保存しました。"
+}

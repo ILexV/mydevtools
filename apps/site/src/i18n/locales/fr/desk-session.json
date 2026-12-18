@@ -1,0 +1,19 @@
+{
+  "SessionExportAll": "Exporter tous les projets",
+  "SessionTooLarge": "La sauvegarde dépasse 512 fenêtres ou 2 Mo.",
+  "SessionNoRoom": "Espace insuffisant. Le bureau peut contenir 16 projets.",
+  "SessionImport": "Importer les projets",
+  "SessionImportConfirm": "Importer {count} projets ? Les fenêtres ouvertes seront conservées. Les raccourcis et l’aspect d’un bureau vide sans nom peuvent être remplacés.",
+  "SessionWindowLimit": "Pour plus de 16 fenêtres, exportez tous les projets.",
+  "SessionDrafts": "Brouillons locaux",
+  "SessionDraftHint": "Activez le compteur de mots, le convertisseur de casse ou l’éditeur de lignes. Les champs liés sont exclus. Les brouillons restent dans ce navigateur sans chiffrement jusqu’à leur suppression et ne sont jamais exportés. N’enregistrez aucun secret.",
+  "SessionConsent": "J’autorise un enregistrement local unique de ce texte",
+  "SessionDraftSave": "Enregistrer le brouillon",
+  "SessionDraftError": "Impossible d’ouvrir le brouillon. La copie enregistrée reste intacte.",
+  "SessionStorageError": "Ce navigateur ne peut pas accéder aux brouillons locaux.",
+  "SessionDraftOpen": "Ouvrir dans une nouvelle fenêtre",
+  "SessionDraftDelete": "Supprimer le brouillon",
+  "SessionDraftRejected": "Utilisez un texte non confidentiel de 1 à 65 536 caractères.",
+  "SessionDraftFull": "Vous pouvez conserver 12 brouillons. Supprimez-en un pour continuer.",
+  "SessionDraftSaved": "Brouillon enregistré sur cet appareil."
+}

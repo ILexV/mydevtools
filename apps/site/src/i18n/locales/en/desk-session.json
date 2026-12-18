@@ -1,0 +1,19 @@
+{
+  "SessionExportAll": "Export all projects",
+  "SessionTooLarge": "The backup exceeds 512 windows or 2 MB.",
+  "SessionNoRoom": "Not enough free projects. The desktop can hold 16 projects.",
+  "SessionImport": "Import projects",
+  "SessionImportConfirm": "Import {count} projects? Open windows will stay. An empty, unnamed desktop may be reused, including its shortcuts and appearance.",
+  "SessionWindowLimit": "For more than 16 windows, export all projects instead.",
+  "SessionDrafts": "Local drafts",
+  "SessionDraftHint": "Activate Word Counter, Text Case Converter or Text Lines to save its text. Linked inputs are excluded. Drafts stay in this browser, unencrypted, until deleted. They are never exported. Do not save secrets.",
+  "SessionConsent": "I agree to store this text locally once",
+  "SessionDraftSave": "Save draft",
+  "SessionDraftError": "Could not open the draft. The saved copy is unchanged.",
+  "SessionStorageError": "This browser could not access local drafts.",
+  "SessionDraftOpen": "Open in a new window",
+  "SessionDraftDelete": "Delete draft",
+  "SessionDraftRejected": "Use non-sensitive text between 1 and 65,536 characters.",
+  "SessionDraftFull": "Delete a draft before saving more. You can keep 12.",
+  "SessionDraftSaved": "Draft saved on this device."
+}

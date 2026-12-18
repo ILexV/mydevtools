@@ -15,6 +15,7 @@ type Req = PdfWorkerRequest extends infer R ? (R extends unknown ? Omit<R, "id">
 
 const jobs = createJobWorker<Req, { output?: ArrayBuffer; text?: string; outputs?: ArrayBuffer[] }>(
   () => new Worker(new URL("../../workers/pdf.worker.ts", import.meta.url), { type: "module" }),
+  { idleMs: 60_000 },
 );
 
 /** True when the live PDF worker has already compiled lopdf. */

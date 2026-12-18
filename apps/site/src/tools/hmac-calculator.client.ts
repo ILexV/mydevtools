@@ -229,7 +229,12 @@ function init() {
   messageArea.addEventListener("input", () => void calculate());
   algorithm?.addEventListener("change", () => void calculate());
   calculateBtn?.addEventListener("click", async () => {
-    if (await calculate(true)) revealOutput(outputPanel);
+    calculateBtn.setAttribute("aria-busy", "true");
+    try {
+      if (await calculate(true)) revealOutput(outputPanel);
+    } finally {
+      calculateBtn.removeAttribute("aria-busy");
+    }
   });
   secretArea.addEventListener("input", syncTotp);
   totpAlgorithm?.addEventListener("change", syncTotp);

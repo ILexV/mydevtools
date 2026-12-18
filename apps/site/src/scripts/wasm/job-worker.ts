@@ -85,13 +85,19 @@ function isProgressResponse<T>(message: JobResponse<T>): message is JobProgressR
   );
 }
 
-export function createJobWorker<Req extends object, Res extends object>(spawn: () => Worker): JobWorker<Req, Res> {
+export function createJobWorker<Req extends object, Res extends object>(
+  spawn: () => Worker,
+  { idleMs }: { idleMs?: number } = {},
+): JobWorker<Req, Res> {
   let active: WorkerState<Res> | null = null;
   let nextId = 1;
+  // Opt in only for stateless jobs. Explorers keep the open document in their worker.
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
   function cleanupJob(state: WorkerState<Res>, id: number, pending: PendingJob<Res>): void {
     state.pending.delete(id);
     pending.signal?.removeEventListener("abort", pending.onAbort);
+    if (idleMs && !state.pending.size) idleTimer = setTimeout(terminate, idleMs);
   }
 
   function detach(state: WorkerState<Res>): void {
@@ -103,7 +109,10 @@ export function createJobWorker<Req extends object, Res extends object>(spawn: (
   function discard(state: WorkerState<Res>, error: WasmError): void {
     if (state.closed) return;
     state.closed = true;
-    if (active === state) active = null;
+    if (active === state) {
+      active = null;
+      clearTimeout(idleTimer);
+    }
     detach(state);
     try {
       state.worker.terminate();
@@ -215,6 +224,7 @@ export function createJobWorker<Req extends object, Res extends object>(spawn: (
         return Promise.reject(toWasmError(error, "worker-failed", "Worker could not be started"));
       }
     }
+    clearTimeout(idleTimer);
     const current = state;
     const id = nextId++;
     const { promise, resolve, reject } = Promise.withResolvers<Res>();

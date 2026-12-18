@@ -1,0 +1,7 @@
+{
+  "PresetPrism": "プリズム",
+  "PresetBlueprint": "設計図",
+  "PresetFacets": "多面体",
+  "ResourceTitle": "デスクトップのリソース",
+  "ResourceStats": "ウィンドウ：{total} · 表示中：{visible} · 読み込み済み：{loaded} · エディター：{editors} · WASM ダウンロード：{wasm}"
+}

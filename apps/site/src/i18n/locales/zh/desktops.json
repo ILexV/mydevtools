@@ -7,8 +7,8 @@
   "MoveDesktop": "将窗口移至“{name}”",
   "DesktopHint": "请选择未使用的名称。切换桌面时工具会继续运行。刷新页面后只恢复布局，不恢复输入内容。",
   "ExportWorkspace": "导出布局",
-  "ImportWorkspace": "导入布局",
-  "ExportHint": "JSON 文件包含布局名称以及最多 16 种工具的窗口位置和标签页，不包含输入内容、结果或文件。",
-  "ImportInvalid": "请选择有效的 MyDevTools 布局文件（JSON，最大 64 KB）。",
+  "ImportWorkspace": "导入布局或项目",
+  "ExportHint": "布局包含最多 16 个窗口及其副本、标签页和关联。导出所有项目时，还会保存快捷方式和外观。JSON 不包含输入内容、草稿、结果或文件。",
+  "ImportInvalid": "请选择有效的 MyDevTools JSON 文件：布局不超过 64 KB，项目不超过 2 MB。",
   "ImportedWorkspace": "已将“{name}”添加到已保存的布局。"
 }

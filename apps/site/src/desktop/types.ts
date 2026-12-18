@@ -18,7 +18,14 @@ export type ResizeEdge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
 export type SplitRatio = "1:1" | "2:1" | "1:2";
 
-export interface DeskWindow {
+/** User-defined window chrome, never the tool's document or input. */
+export interface WindowMetadata {
+  customTitle?: string;
+  tabColor?: string;
+  tabPinned?: boolean;
+}
+
+export interface DeskWindow extends WindowMetadata {
   id: string;
   kind: "tool" | "folder";
   /** Tool slug or category id. */

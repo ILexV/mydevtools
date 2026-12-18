@@ -7,8 +7,8 @@
   "MoveDesktop": "Déplacer la fenêtre vers « {name} »",
   "DesktopHint": "Choisissez un nom unique. Les outils continuent de fonctionner quand vous changez de bureau. Le rechargement rétablit la disposition, pas les saisies.",
   "ExportWorkspace": "Exporter la disposition",
-  "ImportWorkspace": "Importer une disposition",
-  "ExportHint": "Le JSON contient le nom de la disposition, les positions et les onglets de 16 outils distincts au maximum. Les saisies, résultats et fichiers sont exclus.",
-  "ImportInvalid": "Choisissez une disposition MyDevTools valide (JSON, 64 Ko maximum).",
+  "ImportWorkspace": "Importer une disposition ou des projets",
+  "ExportHint": "Une disposition contient jusqu’à 16 fenêtres avec copies, onglets et liaisons. L’export de tous les projets inclut aussi les raccourcis et l’apparence. Le JSON exclut les saisies, brouillons, résultats et fichiers.",
+  "ImportInvalid": "Choisissez un fichier JSON MyDevTools valide : disposition de 64 Ko maximum ou projets de 2 Mo maximum.",
   "ImportedWorkspace": "« {name} » a été ajouté aux dispositions enregistrées."
 }

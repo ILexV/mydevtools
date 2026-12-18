@@ -1,0 +1,14 @@
+{
+  "LauncherPlaceholder": "検索または貼り付け · > コマンド · @ デスクトップ · = 計算 · 10 MB から KB",
+  "LauncherCloseAll": "すべてのウィンドウを閉じる",
+  "LauncherSplit": "画面を分割",
+  "LauncherLayout": "ウィンドウのレイアウト",
+  "LauncherCurrentDesk": "現在のデスクトップ",
+  "LauncherSwitchDesk": "デスクトップを切り替える",
+  "LauncherDate": "日付または時刻を変換",
+  "LauncherResult": "計算結果",
+  "LauncherMathHelp": "式を入力してください（例：= (2 + 3) * 4）。有限の数値を使い、ゼロで割らないでください。",
+  "LauncherNoDesk": "一致するデスクトップがありません。",
+  "LauncherNoCommand": "一致するコマンドがありません。",
+  "LauncherNoWindows": "一致するコマンドがありません。ウィンドウ操作を使うには、まずウィンドウを開いてください。"
+}

@@ -139,6 +139,32 @@ body.desk {
     linear-gradient(160deg, #4b1517, #1a0a0c);
 }
 
+.wp-prism {
+  --desk-wash:
+    conic-gradient(from 239deg at 65% 55%, transparent 0 90deg, #6f80ff55 90deg 150deg, transparent 150deg 215deg, #53d8eb39 215deg 260deg, transparent 260deg),
+    conic-gradient(from 205deg at 65% 22%, #465cbc77 0 35deg, transparent 35deg 290deg, #57d0df44 290deg 360deg),
+    radial-gradient(ellipse at 65% 55%, #524690, #181735 45%, #0a1021);
+}
+.wp-blueprint {
+  --desk-wash:
+    linear-gradient(#6dc7ff19 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, #6dc7ff19 1px, transparent 1px) 0 0 / 32px 32px,
+    radial-gradient(#92dcff55 1px, transparent 1px) 16px 16px / 32px 32px,
+    linear-gradient(140deg, #142642, #103461 60%, #101d36);
+}
+.wp-facets {
+  --desk-wash:
+    conic-gradient(from 45deg at 35% 72%, #ff96732b, transparent 25%, #ff75962b 25% 50%, transparent 50%),
+    conic-gradient(from 135deg at 75% 32%, #57dfda26, transparent 25%, #a879f329 25% 50%, transparent 50%),
+    linear-gradient(135deg, #191229, #493155 55%, #123449);
+}
+.desk-resources {
+  font-size: var(--mdt-fs-label);
+  color: var(--mdt-text-muted);
+}
+.desk-resources summary { cursor: pointer; }
+.desk-resources output { display: block; margin-top: .45rem; font-variant-numeric: tabular-nums; }
+
 /* ---------- top bar ---------- */
 
 .desk-top {
@@ -553,7 +579,7 @@ body.desk {
 }
 
 /* A user photo can be light anywhere: labels get their own backing there. */
-.desk-bg.has-image ~ .desk-stage .desk-icon-label {
+.desk-bg.has-image ~ .desk-workarea .desk-icon-label {
   padding: 0.05rem 0.35rem;
   border-radius: 0.4rem;
   background: rgba(10, 12, 24, 0.42);
@@ -694,21 +720,6 @@ body.desk[data-density="compact"] .desk-taskbar {
 }
 
 /* ---------- widgets ---------- */
-
-/* Favorites and recent sit on the wallpaper, under windows, to the right of shortcuts. */
-.desk-widgets {
-  position: absolute;
-  z-index: 1;
-  top: 0.75rem;
-  right: 0.75rem;
-  bottom: 0.75rem;
-  width: 17rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  overflow: auto;
-  scrollbar-width: none;
-}
 
 .desk-widget {
   flex: none;
@@ -860,7 +871,28 @@ body.desk[data-density="compact"] .desk-taskbar {
 }
 
 :root .desk-window.is-active {
-  border-color: color-mix(in srgb, var(--mdt-accent) 65%, var(--mdt-border));
+  border-color: color-mix(in srgb, var(--mdt-cat) 75%, var(--mdt-border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mdt-cat) 20%, transparent), var(--desk-shadow-window);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .desk-window {
+    transition: border-color 140ms, box-shadow 140ms;
+  }
+  .desk-window.is-max:not([hidden]) {
+    animation: desk-expand 165ms var(--mdt-ease, ease-out);
+  }
+  @keyframes desk-expand {
+    from { transform: scale(.97); opacity: .75; }
+  }
+  @supports (transition-behavior: allow-discrete) {
+    .desk-window[hidden] {
+      opacity: 0;
+      scale: .94;
+      translate: 0 16px;
+      pointer-events: none;
+      transition: opacity 120ms, scale 120ms, translate 120ms, display 120ms allow-discrete;
+    }
+  }
 }
 
 .desk-window.is-max {
@@ -886,7 +918,7 @@ body.desk[data-density="compact"] .desk-taskbar {
 }
 
 .desk-window.is-active .desk-window-title {
-  background: color-mix(in srgb, var(--mdt-accent) 7%, var(--mdt-surface-raised));
+  background: linear-gradient(105deg, color-mix(in srgb, var(--mdt-cat) 13%, var(--mdt-surface-raised)), var(--mdt-surface-raised));
 }
 
 .desk-window.is-tab-target .desk-window-title {
@@ -1207,9 +1239,9 @@ body.desk[data-density="compact"] .desk-taskbar {
   padding: 0 0.4rem;
   border: 1px solid var(--desk-glass-line);
   border-radius: 1rem;
-  background: var(--desk-glass);
-  backdrop-filter: blur(22px) saturate(160%);
-  box-shadow: var(--desk-shadow-bar);
+  background: color-mix(in srgb, var(--desk-glass) 90%, transparent);
+  backdrop-filter: blur(26px) saturate(155%);
+  box-shadow: inset 0 1px 0 #ffffff12, var(--desk-shadow-bar);
 }
 
 .desk-launch {

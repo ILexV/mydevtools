@@ -14,6 +14,9 @@ export const WALLPAPER_PRESETS = [
   { id: "alpine", labelKey: "PresetAlpine" },
   { id: "silk", labelKey: "PresetSilk" },
   { id: "ember", labelKey: "PresetEmber" },
+  { id: "prism", labelKey: "PresetPrism" },
+  { id: "blueprint", labelKey: "PresetBlueprint" },
+  { id: "facets", labelKey: "PresetFacets" },
 ] as const;
 
 export type WallpaperPresetId = (typeof WALLPAPER_PRESETS)[number]["id"];
@@ -31,7 +34,6 @@ export function wallpaperFileRejected(type: string, fileSize: number): boolean {
 }
 const DB_NAME = "mdt.desktop";
 const STORE = "files";
-const KEY = "wallpaper";
 
 /** Longer wallpaper side. Exactly 2560 stays. One pixel more is scaled down. */
 export const WALLPAPER_MAX_LONG = 2560;
@@ -117,23 +119,16 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
-export async function saveWallpaperBlob(blob: Blob): Promise<void> {
-  const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).put(blob, KEY);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-  db.close();
+export async function saveWallpaperBlob(blob: Blob, key: string): Promise<void> {
+  await updateWallpaper(key, blob);
 }
 
-export async function loadWallpaperBlob(): Promise<Blob | null> {
+export async function loadWallpaperBlob(key: string): Promise<Blob | null> {
   const db = await openDb();
   try {
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, "readonly");
-      const request = tx.objectStore(STORE).get(KEY);
+      const request = tx.objectStore(STORE).get(key);
       request.onsuccess = () => {
         const result = request.result;
         resolve(result instanceof Blob ? result : null);
@@ -145,13 +140,22 @@ export async function loadWallpaperBlob(): Promise<Blob | null> {
   }
 }
 
-export async function clearWallpaperBlob(): Promise<void> {
+export async function clearWallpaperBlob(key: string): Promise<void> {
+  await updateWallpaper(key, null);
+}
+
+async function updateWallpaper(key: string, blob: Blob | null): Promise<void> {
   const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
+  try {
     const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).delete(KEY);
+    const store = tx.objectStore(STORE);
+    const { promise, resolve, reject } = Promise.withResolvers<void>();
+    if (blob) store.put(blob, key);
+    else store.delete(key);
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-  db.close();
+    tx.onabort = () => reject(tx.error);
+    await promise;
+  } finally {
+    db.close();
+  }
 }

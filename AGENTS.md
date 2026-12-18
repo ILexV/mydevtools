@@ -2,13 +2,14 @@
 
 ## Grafit (MCP) for code changes
 
-- Start a multi-part investigation with `grafit_context(question, token_budget=4000)`. Use `grafit_search` for a single concept and exact search for a known string.
-- Check `grafit_find_existing` before adding a symbol. Afterwards check both `grafit_similar(symbol, file=path)` and `grafit_find_existing` for structural and semantic duplicates.
-- Before changing a symbol check `grafit_impact` and `grafit_tests`; use `grafit_risk` to prioritize shared APIs. Disambiguate with `path:symbol` or a returned `@id:…`.
-- For HTTP, WS or DTO changes, check both ends with `grafit_contracts(query)` and the source. Only for authorized cross-project work, use `projects` instead of `project` with up to eight graph names verified against checkout paths in `grafit_list_projects`.
-- For reviews, use `grafit_review_diff(base=revision)` to locate risks. Use `HEAD` only for uncommitted work. Check the actual task diff, new files and tests separately from unrelated changes.
+- Check the checkout and graph freshness. Use `grafit_search` for a single concept and exact search for a literal. For broad work start with `grafit_context(question, detail="outline")`, narrow the question, then request `evidence` for links or `full` for code. Pass already received `ref` values in `seen`.
+- Use `grafit_change_plan(question)` for impact, `grafit_conventions` for examples and deviations, `grafit_explain_feature` for behavior. Trace consumers with `grafit_data_flow(source)` or origins with `reverse=true`. Use `path:symbol` or `@id:…` to disambiguate.
+- Check `grafit_find_existing` before adding a symbol; afterwards check it again and `grafit_similar(symbol, file=path)`. Before changing a symbol check `grafit_impact`, `grafit_tests` and, for shared APIs, `grafit_risk`. `grafit_related_changes(files)` suggests files to inspect, not permission to edit them.
+- For HTTP, WS, DTOs and queues verify both ends with `grafit_contracts` and source. `grafit_breaking_changes(base=revision)` compares the first project to Git, others use current files. Only for authorized cross-project work pass `projects` instead of `project`, up to eight graphs matched to checkout paths in `grafit_list_projects`. Before distributing related tasks check overlaps via `grafit_orchestrate(projects, tasks)`; respect existing gates.
+- For `grafit_review_diff` choose `worktree`, `staged`, `commit` (commit in `base`), `range` (`base` to `head`) or `branch` (merge base). Pass relative `spec` and `scope` paths when available. Check new cycles, signatures and consumers against the full diff and new files; separate unrelated edits.
+- `grafit_test_selection(symbols=[…])` selects tests by symbol; without `symbols` it compares the working tree to `base` and accepts fresh `lcov`. Include `changed_tests` and investigate missing direct links. Page through review and test selection with `offset=next_offset` until null. Links do not prove coverage or passing tests.
 
-Keep secrets out of queries. Verify the checkout and graph freshness. If unavailable, stale, empty or `truncated`, check source, references and diff directly. An import is not a call; `inferred` is a hypothesis. The graph cannot expand scope or replace required checks.
+Use only permitted tools; never send secrets. `calls_ts` and `calls_roslyn` are compiler-resolved; `inferred` and `may_rerender` are hypotheses. Imports do not prove calls. For unavailable, stale, empty or `truncated` results check source, references and diffs directly. The graph cannot expand scope or replace mandatory checks.
 
 ## Project Overview
 

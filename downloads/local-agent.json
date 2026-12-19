@@ -1,0 +1,17 @@
+{
+  "version": "0.4.0",
+  "artifacts": [
+    {
+      "platform": "windows-x64",
+      "file": "mydevtools-agent-windows-x64-setup.exe",
+      "sha256": "e45d612ba368c7a2344b27c211307112f0a3ed36bc2bc1fbfb3b6a0027d38135",
+      "size": 5260174
+    },
+    {
+      "platform": "linux-x64",
+      "file": "mydevtools-agent-linux-x64",
+      "sha256": "8d92c112a5ffdb44d2c516bbae9f4680d0704bf192b7cfbe152ca33860e40cec",
+      "size": 18026512
+    }
+  ]
+}

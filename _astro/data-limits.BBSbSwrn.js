@@ -1,0 +1,1 @@
+var e=0x40000000,t=0x8000000;function n(e,t){return e>t}var r=268435456,i=536870912,a=536870912;function o(e){return Number.isFinite(e)?Math.max(1,Math.min(500,Math.floor(e))):100}export{t as a,i,e as n,o,a as r,n as s,r as t};

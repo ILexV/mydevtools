@@ -1,0 +1,1 @@
+import{r as e}from"./whole-file-message.B_Uvxtx9.js";import{i as t,o as n}from"./whole-file-limits.C45h1XNF.js";async function r(r){return n(r.size,2097152)?{error:e(t)}:{text:await r.text()}}export{r as t};

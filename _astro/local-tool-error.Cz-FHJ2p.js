@@ -1,0 +1,1 @@
+var e=class extends Error{code;line;column;constructor(e,t,n){super(e),this.name=`LocalToolError`,this.code=e,this.line=t,this.column=n}};export{e as t};

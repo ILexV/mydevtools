@@ -1,0 +1,1 @@
+function e(e){return e.length>253}export{e as t};

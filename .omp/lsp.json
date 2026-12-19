@@ -1,8 +1,8 @@
 {
   "servers": {
     "typescript-language-server": {
-      "command": "typescript-language-server",
-      "args": ["--stdio"],
+      "command": "tsc",
+      "args": ["--lsp", "--stdio"],
       "fileTypes": [".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"],
       "rootMarkers": ["tsconfig.json", "jsconfig.json", "package.json"]
     },

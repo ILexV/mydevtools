@@ -91,7 +91,7 @@ export function buildCatalog(lang: LocaleCode): Catalog {
 export function relatedTools(lang: LocaleCode, slug: string, limit = RELATED_COUNT): CatalogTool[] {
   return relatedSlugs(slug, limit)
     .map((s) => TOOLS.find((t) => t.slug === s))
-    .filter((t): t is Tool => t !== undefined)
+    .filter((t) => t !== undefined)
     .map((t) => buildTool(t, lang));
 }
 

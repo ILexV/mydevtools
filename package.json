@@ -16,6 +16,9 @@
     "bench:hash": "node apps/site/scripts/benchmark-hash.mjs",
     "preview:site": "npm run preview -w @mydevtools/site",
     "check:site": "npm run check -w @mydevtools/site",
+    "check:site:fast": "tsc --noEmit -p apps/site",
+    "check:e2e": "tsc --noEmit -p e2e",
+    "check:types": "npm run check:site:fast && npm run check:analytics && npm run check:e2e",
     "validate:i18n": "npm run validate:i18n -w @mydevtools/site",
     "build:pages": "npm run validate:i18n && npm run build:wasm && npm run build:agent && npm run build:site && npm run test:smoke -w @mydevtools/site",
     "deploy:pages": "node scripts/deploy-pages.mjs",
@@ -30,8 +33,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.62.0",
-    "typescript": "^6.0.3",
-    "typescript-language-server": "^5.3.0",
+    "typescript": "7.1.2",
     "vscode-langservers-extracted": "^4.10.0"
   }
 }

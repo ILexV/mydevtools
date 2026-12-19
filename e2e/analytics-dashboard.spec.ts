@@ -1,14 +1,18 @@
 import { test, expect, type Page } from "@playwright/test";
 import { TOOLS } from "../apps/site/src/registry/tools";
-import { DESK_EVENT_PAIRS, DURATION_BUCKETS, TOOL_ERROR_CATEGORIES, VOTE_CHOICES } from "../apps/site/src/scripts/analytics/events";
-import type { AnalyticsReport } from "../apps/site/src/scripts/analytics/reports";
+import { DESK_EVENT_PAIRS, VOTE_CHOICES } from "../apps/site/src/scripts/analytics/events";
+import type { AnalyticsReport, DurationCounts, ErrorCounts, PeriodMetrics } from "../apps/site/src/scripts/analytics/reports";
 
 const dayMs = 86_400_000;
 const counts = (total = 0) => ({ started: total, completed: total, failed: 0, cancelled: 0 });
-const durations = (total = 0) => Object.fromEntries([...DURATION_BUCKETS, "unclassified"].map((key) => [key, key === "lt_100ms" ? total : 0]));
-const errors = () => Object.fromEntries([...TOOL_ERROR_CATEGORIES, "unclassified"].map((key) => [key, 0]));
+const durations = (total = 0): DurationCounts => ({
+  lt_100ms: total, "100ms_1s": 0, "1s_5s": 0, "5s_30s": 0, gte_30s: 0, unclassified: 0,
+});
+const errors = (): ErrorCounts => ({
+  invalid_input: 0, unsupported_format: 0, wasm_unavailable: 0, processing_error: 0, unclassified: 0,
+});
 
-function metrics(total = 0, sampling = 1) {
+function metrics(total = 0, sampling = 1): PeriodMetrics {
   return {
     summary: counts(total),
     tools: TOOLS.map(({ slug }) => {

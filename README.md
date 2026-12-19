@@ -218,6 +218,9 @@ Requirements: Node 26.15.1 LTS, npm 11, Rust 1.88 with the `wasm32-unknown-unkno
 npm install
 npm run build:wasm                     # Rust → apps/site/src/generated/wasm (required before the first build)
 npm run dev -w @mydevtools/site        # http://localhost:3312/
+npm run check:site:fast                # Native TypeScript 7: site TS only, not .astro templates
+npm run check:types                    # Native TypeScript 7: site TS, analytics Worker and Playwright
+npm run check:site                     # Astro components and TS via Astro's compatible TypeScript 6
 npm run verify -w @mydevtools/site     # astro check + i18n + unit tests + build + dist smoke
 cargo test --workspace --manifest-path wasm/Cargo.toml
 ```

@@ -75,8 +75,9 @@ test("Markdown PDF keeps the sheet beside the editor when resizing the split", a
 });
 
 test("a narrow desktop window keeps paired editors and delegates maximize to its title bar", async ({ page }) => {
+  const errors: string[] = [];
   await page.setViewportSize({ width: 1220, height: 820 });
-  await openDesk(page);
+  await openDesk(page, errors);
   await launch(page, "markdown-preview", "markdown-preview");
   const win = windowOf(page, "markdown-preview");
   const frame = page.frameLocator('iframe[data-tool-slug="markdown-preview"]');
@@ -93,6 +94,7 @@ test("a narrow desktop window keeps paired editors and delegates maximize to its
   await input.press("ControlOrMeta+Shift+Enter");
   await expect(win).toHaveClass(/is-max/);
   await expect(input).toHaveValue("# A note");
+  expect(errors).toEqual([]);
 });
 
 test("hash results stay alongside the input without a panel switch", async ({ page }) => {

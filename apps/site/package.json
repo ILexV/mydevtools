@@ -50,7 +50,7 @@
     "pdfjs-dist": "5.7.284"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.9",
+    "@astrojs/check": "^0.9.12",
     "@fontsource-variable/noto-sans-jp": "5.3.0",
     "@fontsource-variable/noto-sans-kr": "5.3.0",
     "@fontsource-variable/noto-sans-sc": "5.3.0",
@@ -58,6 +58,6 @@
     "fontkitten": "^1.0.3",
     "harfbuzzjs": "1.6.3",
     "sharp": "^0.35.3",
-    "typescript": "^5.9.2"
+    "typescript": "6.0.3"
   }
 }

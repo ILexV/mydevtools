@@ -176,7 +176,7 @@ const TOOL_CATALOG = [
 /** Stable, language-neutral identifiers shared by tool actions and telemetry. */
 export type ToolId = (typeof TOOL_CATALOG)[number]["slug"];
 
-export const TOOLS: readonly Tool[] = TOOL_CATALOG;
+export const TOOLS: readonly (Tool & { slug: ToolId })[] = TOOL_CATALOG;
 
 export const TOOL_COUNT = TOOLS.length;
 

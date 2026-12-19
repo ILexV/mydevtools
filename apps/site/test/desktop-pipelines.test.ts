@@ -10,7 +10,7 @@ import { BUILTIN_WORKSPACES, scenarioWindows } from "../src/desktop/workspaces.t
 import { TOOLS } from "../src/registry/tools.ts";
 import { canReceive, LINK_MAX_PAYLOAD, linkPayloadTooLarge, resultTargets } from "../src/scripts/transfer-specs.ts";
 
-const slugs = new Set(TOOLS.map((tool) => tool.slug));
+const slugs: ReadonlySet<string> = new Set(TOOLS.map((tool) => tool.slug));
 
 test("dragged JSON response preserves exact tokens and yields a JSON file usable by the editor", async () => {
   const raw = '  {"id":9007199254740993,"n":1.00}\n';

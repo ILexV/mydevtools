@@ -2,6 +2,13 @@
 
 ## Grafit (MCP) for code changes
 
+- For longer tasks use `grafit_context` with a unique non-sensitive `session` only when persistence is allowed, the actual `model` if known, `compact=true` and `role` (planner, implementer, reviewer or tester). Check cost units. Pass the ID and exact projects to the next agent for `grafit_resume`; request `delta=true` on subsequent context calls. Recheck stale sources.
+- Use sanitized stack traces, `exclude`, `rewrite=true` and `rerank="auto"` in `grafit_search`. Verify matches in source. Never send secrets or configuration values.
+- Start with `grafit_preflight(action="create", description=goal, file=path)` or `grafit_preflight(action="modify", symbol="path:symbol")`. Do not repeat equivalent queries or widen scope.
+- Follow fields with `grafit_data_flow(source="field:OrderDto.Total")`. Choose `grafit_architecture_check` kinds: fields, config, jobs, sql, boundaries (project rules), diagrams (file globs). Check partial results and pagination; verify hypotheses against code.
+- When statistics writes are allowed, `grafit_assess(base=base)` infers reuse; `duplicates=true` investigates false positives. Only explicit user ratings warrant `grafit_confirm(confirmation_id, useful)` or `grafit_feedback`. Never auto-confirm.
+
+
 - Check the checkout and graph freshness. Use `grafit_search` for a single concept and exact search for a literal. For broad work start with `grafit_context(question, detail="outline")`, narrow the question, then request `evidence` for links or `full` for code. Pass already received `ref` values in `seen`.
 - Use `grafit_change_plan(question)` for impact, `grafit_conventions` for examples and deviations, `grafit_explain_feature` for behavior. Trace consumers with `grafit_data_flow(source)` or origins with `reverse=true`. Use `path:symbol` or `@id:…` to disambiguate.
 - Check `grafit_find_existing` before adding a symbol; afterwards check it again and `grafit_similar(symbol, file=path)`. Before changing a symbol check `grafit_impact`, `grafit_tests` and, for shared APIs, `grafit_risk`. `grafit_related_changes(files)` suggests files to inspect, not permission to edit them.

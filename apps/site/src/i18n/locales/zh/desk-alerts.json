@@ -1,0 +1,12 @@
+{
+  "AlertsTitle": "通知中心",
+  "AlertsDnd": "勿扰模式",
+  "AlertsClear": "全部清除",
+  "AlertsEmpty": "暂无通知",
+  "AlertsFocus": "转到窗口",
+  "AlertsError": "工具出错",
+  "AlertsConnected": "本地代理已连接",
+  "AlertsDisconnected": "本地代理已断开连接",
+  "AlertsUpdate": "网站更新已就绪",
+  "AlertsReview": "查看更新"
+}

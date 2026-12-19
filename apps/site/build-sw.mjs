@@ -80,15 +80,33 @@ async function* walk(dir) {
 
 // Explicit root files.
 await addIfExists("manifest.webmanifest");
+await addIfExists("index.html");
+await addIfExists("launch/index.html");
 await addIfExists("offline/index.html");
 for (const l of LOCALES) await addIfExists(`${l}/index.html`);
 
 // Attach each tool's lazy dependency list without precaching those assets.
 const writeOfflinePage = await offlinePageWriter(DIST, base);
+const launchAssets = await writeOfflinePage(distAbs("launch/index.html"), true);
+for (const asset of launchAssets) precachePaths.add(asset);
+const packs = new Map(LOCALES.map((lang) => [lang, new Set(["launch/index.html", ...launchAssets])]));
 for await (const abs of walk(DIST)) {
   const rel = toPosix(abs.slice(DIST.length + 1)); // dist-relative posix
-  if (/^[a-z]{2}\/[^/]+\/index\.html$/.test(rel)) {
-    await writeOfflinePage(abs);
+  if (rel.startsWith("admin/") || rel.startsWith("downloads/")) continue;
+  // Some upstream loaders resolve their companion binary dynamically, without
+  // a literal extension in the importing chunk. Include every emitted WASM.
+  if (rel.startsWith("_astro/") && rel.endsWith(".wasm")) {
+    for (const pack of packs.values()) pack.add(rel);
+    continue;
+  }
+  const [lang, slug, file] = rel.split("/");
+  const pack = packs.get(lang);
+  if (pack && file === "index.html" && rel === `${lang}/${slug}/${file}`) {
+    const assets = await writeOfflinePage(abs, slug === "desktop");
+    if (assets) {
+      pack.add(rel);
+      for (const asset of assets) pack.add(asset);
+    }
     continue;
   }
   // All non-_astro images anywhere in dist.
@@ -99,6 +117,28 @@ for await (const abs of walk(DIST)) {
   const dot = rel.lastIndexOf(".");
   if (dot === -1) continue;
   if (IMG_EXT.has(rel.slice(dot).toLowerCase())) precachePaths.add(rel);
+}
+
+// Only publish the download plan here. No tool or WASM enters the automatic
+// precache. SRI pins every request (including HTML) to the same deployment.
+const packHash = createHash("sha256");
+const fingerprints = new Map();
+for (const [lang, pack] of packs) {
+  const files = {};
+  let bytes = 0;
+  for (const rel of [...pack].sort()) {
+    let info = fingerprints.get(rel);
+    if (!info) {
+      const content = await readFile(distAbs(rel));
+      info = { size: content.length, integrity: "sha256-" + createHash("sha256").update(content).digest("base64") };
+      fingerprints.set(rel, info);
+    }
+    bytes += info.size;
+    files[base + rel.replace(/index\.html$/, "")] = info.integrity;
+  }
+  const plan = JSON.stringify({ bytes, files });
+  packHash.update(plan);
+  await writeFile(distAbs(`${lang}/desktop/offline.json`), plan);
 }
 
 // 3b. Parse precached HTML files for _astro asset references.
@@ -173,7 +213,7 @@ if (precachePaths.has("offline/index.html")) {
 // Deterministic version over both content and the worker's runtime behavior.
 const template = await readFile(resolve(ROOT, "scripts", "sw-template.js"), "utf8");
 entries.sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
-const CACHE_VERSION = createHash("sha1").update(JSON.stringify(entries)).update(template).digest("hex").slice(0, 8);
+const CACHE_VERSION = createHash("sha1").update(JSON.stringify(entries)).update(packHash.digest()).update(template).digest("hex").slice(0, 8);
 
 // 5. Inject placeholders into the template and write dist/sw.js.
 const sw = template

@@ -1,0 +1,41 @@
+.desk-offline[open] {
+  padding: 0.7rem;
+  border: 1px solid var(--mdt-border);
+  border-radius: var(--mdt-radius);
+}
+
+.desk-offline summary {
+  color: var(--mdt-text);
+  font-weight: 600;
+}
+
+.desk-offline progress { width: 100%; }
+.desk-offline output:empty { display: none; }
+.desk-offline .ds-btn { white-space: normal; }
+
+.desk-offline-tools {
+  list-style: none;
+  max-height: 12rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0.4rem 0 0;
+  padding: 0;
+}
+
+.desk-offline-tools li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(6rem, 35%);
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.2rem;
+  overflow-wrap: anywhere;
+  color: var(--mdt-text);
+  border-top: 1px solid var(--mdt-border-soft);
+}
+
+.desk-offline-tools span {
+  text-align: end;
+  color: var(--mdt-text-muted);
+}
+
+.desk-offline-tools .is-ready { color: var(--mdt-success); }

@@ -1,0 +1,23 @@
+{
+  "OfflineTitle": "オフラインツールと更新",
+  "OfflineHint": "この言語のデスクトップと WebAssembly を含むモジュールをダウンロードします。ネットワーク操作には接続が必要です。インストールしたアプリは前回のプロジェクトとウィンドウ配置を復元しますが、未保存の入力は復元しません。",
+  "OfflineSave": "すべてダウンロード",
+  "OfflineRefresh": "ダウンロードを更新",
+  "OfflineSaving": "ダウンロード中… このタブを閉じないでください。",
+  "OfflineSaved": "オフライン用のダウンロードが完了しました。",
+  "OfflineClear": "ダウンロードを削除",
+  "OfflineConfirm": "この言語のオフラインパッケージを削除しますか？プロジェクト、ファイル、自動キャッシュされたページは残ります。",
+  "OfflineCleared": "ダウンロードを削除しました。",
+  "OfflineFailed": "ダウンロードを変更できません。接続と空き容量を確認してください。",
+  "OfflineReady": "オフラインで利用可",
+  "OfflineMissing": "未保存",
+  "OfflineAgent": "エージェントが必要",
+  "OfflineUnavailable": "オフラインストレージを利用できません",
+  "OfflineNoPlan": "接続してパッケージを確認してください",
+  "OfflineUpdate": "更新の準備完了",
+  "OfflineActivate": "再読み込みせずに適用",
+  "OfflineActivated": "更新を適用しました。作業を終えてからアプリを開き直すと、新しいバージョンが読み込まれます。",
+  "OfflineMonitor": "モニターを選んで開く…",
+  "OfflineScreen": "モニター",
+  "OfflineMonitorDenied": "モニターを選択するには、ブラウザーのウィンドウ管理を許可してください。"
+}

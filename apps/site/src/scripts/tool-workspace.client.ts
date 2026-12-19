@@ -24,7 +24,14 @@ function bindWorkspace(bar: HTMLElement): void {
   help.querySelector<HTMLElement>("[data-shortcut=Split]")!.hidden = !views;
   const modifier = isMacPlatform(navigator.platform) ? "⌘" : "Ctrl";
   for (const key of help.querySelectorAll("kbd")) key.textContent = key.textContent!.replace("Ctrl/⌘", modifier);
-  bar.hidden = false;
+  const framed = page.classList.contains("is-embed") && window.parent !== window;
+  if (framed) {
+    // The shell owns maximize and help. Keep only the in-place editor's view switch.
+    bar.querySelector<HTMLElement>(".ds-workspace-tools")!.hidden = true;
+    body.closest(".tool")!.classList.add("is-focused");
+    focus.setAttribute("aria-pressed", "true");
+  }
+  bar.hidden = framed && !views;
   bar.querySelector("[data-workspace-shortcuts]")!.addEventListener("click", () => help.showModal());
 
   // Both rows can wrap in long locales. Keep sticky actions and keyboard focus
@@ -78,8 +85,10 @@ function bindWorkspace(bar: HTMLElement): void {
     }
     if (!event.ctrlKey && !event.metaKey) return;
     if (event.shiftKey) {
-      if (event.key === "Enter") full.click();
-      else if (event.code === "Period") focus.click();
+      if (event.key === "Enter") {
+        if (framed) document.dispatchEvent(new Event("mdt:toggle-maximize"));
+        else full.click();
+      } else if (event.code === "Period") focus.click();
       else if (event.code === "Comma" && views) views();
       else return;
     } else {

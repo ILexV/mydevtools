@@ -122,6 +122,17 @@ function walk(parent: ParentNode): void {
   }
 }
 
+/** Never load a URL from an imported document in the print or desktop preview. */
+export function omitRemoteImages(root: ParentNode, doc: Document): void {
+  for (const img of root.querySelectorAll("img")) {
+    if (SAFE_DATA_IMAGE.test(img.getAttribute("src") ?? "")) continue;
+    const note = doc.createElement("span");
+    note.className = "md-img-omit";
+    note.textContent = img.getAttribute("alt") || "";
+    img.replaceWith(note);
+  }
+}
+
 /** Sanitize untrusted HTML into an inert fragment owned by `doc` (nothing executes while parsing). */
 export function sanitizeHtml(html: string, doc: Document = document): DocumentFragment {
   const tpl = doc.createElement("template");

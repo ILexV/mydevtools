@@ -913,7 +913,7 @@ body.desk[data-density="compact"] .desk-taskbar {
   padding: 0 0.4rem 0 0.75rem;
   border-bottom: 1px solid var(--mdt-border-soft);
   background: var(--mdt-surface-raised);
-  cursor: default;
+  cursor: grab;
   user-select: none;
 }
 
@@ -1760,6 +1760,22 @@ dialog.desk-dialog::backdrop {
   min-height: 0;
   padding: 0.25rem 1.25rem 1.1rem;
   overflow: auto;
+}
+
+[data-help-context] summary { cursor: pointer; }
+[data-help-context] dl > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .3rem;
+  padding: .45rem 0;
+  border-bottom: 1px solid var(--mdt-border-soft);
+  font-size: var(--mdt-fs-small);
+}
+[data-help-context] dd {
+  margin: 0;
+  color: var(--mdt-text-muted);
 }
 
 .desk-dialog-body > p {

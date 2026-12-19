@@ -1,0 +1,7 @@
+{
+  "TaskbarHide": "Automatically hide the taskbar",
+  "TaskbarHideHint": "Move to the bottom edge to reveal it. Drag icons to reorder, or use Shift + Left / Right. Middle-click to close a window.",
+  "TaskbarResult": "New result",
+  "TaskbarError": "New error",
+  "TaskbarCloseExternal": "Closing this separate window may discard unsaved input."
+}

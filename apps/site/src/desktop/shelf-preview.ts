@@ -19,7 +19,7 @@ export function fileKind(file: File) {
 }
 
 /** Never embed arbitrary markup or load a document in the origin of the desk. */
-async function renderPreview(file: File, content: HTMLElement, signal: AbortSignal, text: (key: string) => string) {
+export async function renderPreview(file: File, content: HTMLElement, signal: AbortSignal, text: (key: string) => string) {
   if (fileKind(file) === "image" && file.size <= IMAGE_WHOLE_FILE_MAX_BYTES) {
     const image = new Image();
     image.alt = file.name;

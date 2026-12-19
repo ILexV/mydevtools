@@ -1,0 +1,22 @@
+{
+  "DeskEditTitle": "Éditeur de fichiers",
+  "DeskEditNew": "Nouveau",
+  "DeskEditHide": "Masquer",
+  "DeskEditName": "Nom du fichier",
+  "DeskEditLanguage": "Coloration syntaxique",
+  "DeskEditAuto": "Auto",
+  "DeskEditPlain": "Texte brut",
+  "DeskEditSave": "Enregistrer sur le bureau",
+  "DeskEditDownload": "Télécharger",
+  "DeskEditFind": "Rechercher et remplacer",
+  "DeskEditCompare": "Comparer avec…",
+  "DeskEditSend": "Envoyer vers…",
+  "DeskEditInvalidName": "Saisissez un nom de fichier valide.",
+  "DeskEditSaved": "Fichier enregistré sur le bureau.",
+  "DeskEditUnsaved": "Modifications non enregistrées",
+  "DeskEditUntitled": "Sans titre",
+  "DeskEditReadError": "Choisissez un fichier texte UTF-8.",
+  "DeskEditLoadError": "Impossible de charger l’éditeur ou la coloration syntaxique.",
+  "DeskEditDiscard": "Abandonner les modifications ?",
+  "DeskEditDiscardBody": "Fermer « {name} » entraînera la perte des modifications non enregistrées."
+}

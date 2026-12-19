@@ -1,0 +1,17 @@
+{
+  "LookProject": "Personalización · Este proyecto",
+  "LookDevice": "Visualización · Todos los proyectos",
+  "LookLagoon": "Laguna",
+  "LookLinen": "Lino",
+  "LookIris": "Lirio",
+  "LookMode": "Tema",
+  "LookSite": "Igual que el sitio",
+  "LookLight": "Claro",
+  "LookDark": "Oscuro",
+  "LookAccent": "Color de acento",
+  "LookTransparency": "Transparencia de los paneles",
+  "LookBlur": "Desenfoque de los paneles",
+  "LookScale": "Escala de la interfaz",
+  "LookFont": "Tamaño de letra de los editores",
+  "LookReduceMotion": "Desactivar animaciones"
+}

@@ -1,4 +1,5 @@
 import { formatBytes } from "@/lib/format";
+import type { ResponseDrag } from "@/desktop/drop-data";
 import { syncEmptyState } from "@/scripts/tool-ui";
 import { loadEditorKit, type MdtEditor, type EditorLanguage } from "@/scripts/codemirror-loader";
 import { formatResponseJson, isTextContentType, RESPONSE_PREVIEW_MAX_BYTES, responsePreviewTruncated, textDecoderFor } from "@/tools/http-response";
@@ -3433,6 +3434,19 @@ function init(): void {
       // An open stream ends with its last line from the agent; the abort is the fallback.
       if (current.streaming) window.setTimeout(() => current.abort.abort(), 3000);
       else current.abort.abort();
+    }
+  });
+
+  // The desktop asks only at drag start. Never export a truncated preview,
+  // formatted JSON, rendered HTML or any of the request/session metadata.
+  download.addEventListener("mdt:response-drag", (event) => {
+    if (!responseBlob) return;
+    const detail = (event as CustomEvent<ResponseDrag>).detail;
+    const type = responseBlob.type.split(";", 1)[0]!.trim();
+    if (rawPreview && !type.startsWith("image/") && isTextContentType(type) && !responsePreviewTruncated(responseBlob.size)) {
+      detail.text = { value: rawPreview, mime: type };
+    } else {
+      detail.file = new File([responseBlob], responseName, { type: type.endsWith("+json") ? "application/json" : type });
     }
   });
 

@@ -11,13 +11,13 @@ export interface ProjectStyle {
 }
 
 export type ProjectSettings = Pick<DeskPrefs,
-  "preset" | "fit" | "dim" | "shortcuts" | "catalogCategories" | "positions" | "pinned" | "folders" | "iconSize" | "locked"
+  "projectTheme" | "preset" | "fit" | "dim" | "shortcuts" | "catalogCategories" | "positions" | "pinned" | "folders" | "iconSize" | "locked"
 >;
 export type ProjectProfile = ProjectStyle & ProjectSettings;
 
 export function projectSettings(prefs: ProjectSettings): ProjectSettings {
-  const { preset, fit, dim, shortcuts, catalogCategories, positions, pinned, folders, iconSize, locked } = prefs;
-  return { preset, fit, dim, shortcuts, catalogCategories, positions, pinned, folders, iconSize, locked };
+  const { projectTheme, preset, fit, dim, shortcuts, catalogCategories, positions, pinned, folders, iconSize, locked } = prefs;
+  return { projectTheme, preset, fit, dim, shortcuts, catalogCategories, positions, pinned, folders, iconSize, locked };
 }
 
 /** No IndexedDB key, wallpaper bytes, or unrelated application preferences travel with a layout. */

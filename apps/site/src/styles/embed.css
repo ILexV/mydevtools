@@ -1,7 +1,5 @@
-/* Tool page opened inside a desktop window (`?embed=1`).
-   The indexed document is unchanged: this file only hides the marketing
-   chrome and the SEO block after an inline head script sets `html.is-embed`.
-   The nodes stay in the HTML so a crawler of the canonical URL still sees them. */
+/* A tool inside a desktop window uses the iframe's own viewport, not the
+   desktop width. The same indexed page can still open outside the shell. */
 
 /* Keep editor state and workers alive when a tab or workspace is parked. */
 html.is-embed.desk-paused *,
@@ -29,12 +27,70 @@ html.is-embed .scroll-progress {
 html.is-embed .tool {
   max-width: none;
   margin: 0;
-  padding: 0.75rem 0.9rem 1.1rem;
+  padding: 0;
 }
 
 /* The hidden tool head leaves its spacing on the body; a window title already names the tool. */
 html.is-embed .tool-body {
   margin-top: 0;
+}
+
+/* Keep native action order, button state, live errors and privacy notices.
+   Only a window's outer frame has rounded corners. */
+html.is-embed .tool:not(.is-fill) .tool-body:not(:has([data-http-client])) {
+  padding: .5rem;
+}
+html.is-embed .tool-body :is(.ds-workbench, .ds-tool-grid, .ds-stack) {
+  gap: .55rem;
+}
+html.is-embed .tool-body .ds-workbench[data-editor-view="split"] {
+  column-gap: 0;
+}
+/* Keep the centre of an empty editor available for click-to-type. */
+html.is-embed .tool.is-focused .ds-editor > .ds-empty-state {
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: .65rem;
+}
+html.is-embed .tool.is-focused .ds-output > .ds-empty-state > .ds-empty-state-hint {
+  display: block;
+}
+html.is-embed .tool-body .ds-panel-head {
+  gap: .25rem .5rem;
+}
+html.is-embed .tool-body .ds-panel-actions {
+  gap: .25rem;
+  max-width: 100%;
+}
+html.is-embed .tool-body .ds-panel-actions > :is(.ds-btn, .ds-icon-btn) {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+html.is-embed .tool-body .ds-action-row {
+  gap: .4rem;
+  align-items: center;
+}
+html.is-embed .tool-body .ds-action-row > .ds-btn-primary {
+  flex: 0 1 auto;
+}
+html.is-embed .tool-body .ds-main-actions.ds-action-row {
+  padding-block: .25rem;
+}
+@media (pointer: fine) {
+  html.is-embed .tool-body .ds-action-row > .ds-btn:not(.ds-btn-small, .ds-btn-link) {
+    min-height: 2.25rem;
+  }
+}
+html.is-embed .tool:not(.is-fill) .ds-editor:not(.ds-editor-compact) > .ds-field-textarea {
+  min-height: clamp(9rem, 33dvh, 22rem);
+}
+html.is-embed .tool:not(.is-fill) .ds-workbench[data-editor-view="split"] {
+  align-items: stretch;
+}
+html.is-embed .ds-workbench[data-editor-view="split"] > .ds-output > textarea.ds-when-filled {
+  flex: 1 0 9rem;
+  min-height: 9rem;
 }
 
 html.is-embed body {
@@ -47,9 +103,6 @@ html.is-embed {
 }
 
 /* HTTP is a workspace, not a card inside the desktop's existing window frame. */
-html.is-embed:has([data-http-client]) .tool {
-  padding: 0;
-}
 
 html.is-embed .http-workbench {
   min-height: 100dvh;
@@ -172,13 +225,13 @@ html.is-embed .tool.is-fill .tool-body {
 /* The window is already a frame. Drop the second rounded border and the
    card padding that made a frame inside the frame. The panel head's
    negative margin is tied to that padding, so it shrinks with it. */
-html.is-embed .tool.is-fill .ds-card {
+html.is-embed .tool .ds-card {
   border-radius: 0;
   border-inline: 0;
   padding: 0.45rem 0.75rem 0.55rem;
 }
 
-html.is-embed .tool.is-fill .ds-card > .ds-panel-head:first-child {
+html.is-embed .tool .ds-card > .ds-panel-head:first-child {
   margin: -0.45rem -0.75rem 0.4rem;
   padding: 0.15rem 0.45rem 0.15rem 0.75rem;
   min-height: 2.25rem;
@@ -194,7 +247,7 @@ html.is-embed .tool.is-fill :is(.ds-workspace, .md-pdf-bar, #md-pdf-print-hint) 
 
 /* Only supply default tracks. The editor owns its one-pane layout and the
    three tracks (input, resize handle, result) of its split view. */
-@media (min-width: 40rem) {
+@media (min-width: 35rem) {
   html.is-embed .ds-workbench:not(.ds-workbench-single, [data-editor-view]) {
     grid-template-columns: var(--ds-workbench-cols, minmax(0, 1fr) minmax(0, 1fr));
   }
@@ -341,7 +394,7 @@ html.is-embed .tool.is-fill .ds-editor {
 
 html.is-embed .tool.is-fill .ds-editor > .ds-field-textarea,
 html.is-embed .tool.is-fill .ds-editor > .mdt-cm,
-html.is-embed .tool.is-fill .sqlx-editor {
+html.is-embed .tool.is-fill :is(.sqlx-editor, .ldp-editor) {
   flex: 1 1 0;
   height: auto;
   max-height: none;
@@ -374,14 +427,22 @@ html.is-embed .tool.is-fill .ds-workbench:not(.ds-workbench-single) > .ds-card {
   overflow: auto;
 }
 
-@media (min-width: 40rem) {
+@media (min-width: 35rem) and (min-height: 22.001rem) {
   html.is-embed .tool.is-fill .tool-body > .ds-workbench:not(.ds-workbench-single),
   html.is-embed .tool.is-fill .tool-body > .ds-stack > .ds-workbench:not(.ds-workbench-single) {
     grid-template-rows: minmax(0, 1fr);
   }
 
-  html.is-embed .tool.is-fill .ds-workbench:not(.ds-workbench-single):has(> .ds-workbench-wide) {
+  html.is-embed .tool.is-fill .tool-body > .ds-workbench:has(> .diff-bar) {
     grid-template-rows: minmax(0, 0.85fr) auto minmax(8rem, 1.15fr);
+  }
+
+  /* SQL has no middle action row. A visible download panel shares the lower area. */
+  html.is-embed .tool.is-fill .tool-body > .ds-workbench:is(.sqlx-workbench, .ldp-workbench) {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  html.is-embed .tool.is-fill .tool-body > .sqlx-workbench:has([data-sqlx-download-panel]:not([hidden])) {
+    grid-template-rows: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr);
   }
 }
 
@@ -454,12 +515,12 @@ html.is-embed .tool.is-fill .hx-table {
   font-size: 0.84rem;
 }
 
-/* Below 640px the columns stack. Let the frame scroll instead of clipping. */
-@media (max-width: 39.999rem) {
+/* Short quarter-screen frames must not clip the settings above the editor. */
+@media (max-width: 34.999rem), (max-height: 22rem) {
   html.is-embed:has(.tool.is-fill),
   html.is-embed:has(.tool.is-fill) body {
     height: auto;
-    overflow: auto;
+    overflow: visible;
   }
 
   html.is-embed .tool.is-fill,
@@ -476,8 +537,21 @@ html.is-embed .tool.is-fill .hx-table {
     min-height: 100dvh;
   }
 
-  html.is-embed .tool.is-fill .tool-body > .ds-workbench-single > :not(.ds-output) {
+  html.is-embed .tool.is-fill .ds-workbench:not(.ds-workbench-single) {
+    grid-template-rows: auto;
+  }
+  html.is-embed .tool.is-fill .ds-workbench:not(.ds-workbench-single) > .ds-card {
+    height: auto;
+    overflow: visible;
+  }
+  html.is-embed .tool.is-fill .ds-editor > :is(.ds-field-textarea, .mdt-cm) {
+    flex-basis: clamp(11rem, 45dvh, 26rem);
+  }
+
+  html.is-embed .tool.is-fill .tool-body > .ds-workbench.ds-workbench-single > * {
+    flex: none;
     max-height: none;
+    overflow: visible;
   }
 
   /* An unconstrained flex dump would grow with every row. Keep the familiar

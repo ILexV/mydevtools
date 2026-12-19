@@ -1,0 +1,22 @@
+{
+  "DeskEditTitle": "Dateieditor",
+  "DeskEditNew": "Neu",
+  "DeskEditHide": "Ausblenden",
+  "DeskEditName": "Dateiname",
+  "DeskEditLanguage": "Syntaxhervorhebung",
+  "DeskEditAuto": "Automatisch",
+  "DeskEditPlain": "Nur Text",
+  "DeskEditSave": "Auf dem Desktop speichern",
+  "DeskEditDownload": "Herunterladen",
+  "DeskEditFind": "Suchen und ersetzen",
+  "DeskEditCompare": "Vergleichen mit…",
+  "DeskEditSend": "Senden an…",
+  "DeskEditInvalidName": "Gib einen gültigen Dateinamen ein.",
+  "DeskEditSaved": "Auf dem Desktop gespeichert.",
+  "DeskEditUnsaved": "Ungespeicherte Änderungen",
+  "DeskEditUntitled": "Unbenannt",
+  "DeskEditReadError": "Wähle eine UTF-8-Textdatei aus.",
+  "DeskEditLoadError": "Der Editor oder die Syntaxhervorhebung konnte nicht geladen werden.",
+  "DeskEditDiscard": "Änderungen verwerfen?",
+  "DeskEditDiscardBody": "Beim Schließen von „{name}“ gehen ungespeicherte Änderungen verloren."
+}

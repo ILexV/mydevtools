@@ -1,0 +1,20 @@
+{
+  "DeskFilesPin": "Ajouter au bureau",
+  "DeskFilesRemoved": "Supprimé du bureau",
+  "DeskFilesStorageError": "Le navigateur n’a pas pu accéder aux copies locales. Les modifications n’ont peut-être pas été enregistrées.",
+  "DeskFilesKept": "Enregistré dans ce navigateur",
+  "DeskFilesTemporary": "Temporaire · cet onglet uniquement",
+  "DeskFilesKeys": "Double-clic pour ouvrir · Espace pour prévisualiser · F2 pour renommer · Suppr pour supprimer",
+  "DeskFilesRename": "Renommer",
+  "DeskFilesExists": "Ce dossier contient déjà un élément de ce nom.",
+  "DeskFilesOpenWith": "Ouvrir avec…",
+  "DeskFilesDownload": "Télécharger",
+  "DeskFilesEdit": "Modifier en tant que texte",
+  "DeskFilesAdd": "Ajouter des fichiers",
+  "DeskFilesMove": "Déplacer vers…",
+  "DeskFilesPreview": "Aperçu",
+  "DeskFilesKeep": "Conserver le fichier et son chemin dans ce navigateur",
+  "DeskFilesKeepFolder": "Conserver le dossier et son contenu actuel dans ce navigateur",
+  "DeskFilesForget": "Supprimer les copies locales, conserver dans l’onglet",
+  "DeskFilesCycle": "Impossible de déplacer un dossier dans lui-même ou dans l’un de ses sous-dossiers."
+}

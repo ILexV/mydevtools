@@ -1,0 +1,33 @@
+.desk-menu:has([data-surface-action]) {
+  width: max-content;
+  min-width: min(16rem, calc(100vw - 1rem));
+  overscroll-behavior: contain;
+}
+
+[data-surface-action="back"] .desk-menu-icon {
+  transform: rotate(180deg);
+}
+
+[data-surface-action][aria-haspopup="menu"]::after {
+  content: "";
+  flex: none;
+  width: .42rem;
+  height: .42rem;
+  margin-inline: auto .25rem;
+  border-top: 1.5px solid var(--mdt-text-muted);
+  border-right: 1.5px solid var(--mdt-text-muted);
+  transform: rotate(45deg);
+}
+
+.desk-paste-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: .5rem;
+}
+
+.desk-paste-choices:empty { display: none; }
+.desk-paste-choices .ds-btn {
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,13 @@
+.desk-window.is-transfer-target,
+.desk-icon.is-transfer-target,
+.desk-task.is-transfer-target,
+[data-drop-tool].is-transfer-target,
+[data-desk-files-target].is-transfer-target,
+[data-desk-files-folder].is-transfer-target {
+  outline: 2px solid var(--mdt-accent);
+  outline-offset: -2px;
+}
+
+:is(.desk-icon, .desk-task, [data-drop-tool]).is-transfer-target {
+  background: color-mix(in srgb, var(--mdt-accent) 22%, var(--mdt-surface));
+}

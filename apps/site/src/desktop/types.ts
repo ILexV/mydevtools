@@ -23,6 +23,9 @@ export interface WindowMetadata {
   customTitle?: string;
   tabColor?: string;
   tabPinned?: boolean;
+  /** Shared by all tabs of this frame. Opacity is a percentage. */
+  alwaysOnTop?: boolean;
+  opacity?: number;
 }
 
 export interface DeskWindow extends WindowMetadata {

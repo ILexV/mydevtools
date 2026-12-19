@@ -90,16 +90,23 @@ The workspace at `/{lang}/desktop/` automatically remembers project layouts, win
 | `mdt.desktop.prefs.v1` | localStorage | `{ v: 1, preset, fit, dim, hasImage, shortcuts, positions, pinned, iconSize, density, locked, hintDismissed, workspaces, widgets, widgetsCollapsed, folders, focusMode, startersDismissed, knownWidgets }`. Shortcuts are `cat:<id>`, `tool:<slug>` or `folder:<id>`. Custom `folders` store only a user-visible name and known tool shortcut ids; nested folders and tool data are rejected. `focusMode` hides icons/widgets but keeps a visible exit. `workspaces` stores a name plus tool slugs, optional group ids and stage shares (`x`, `y`, `width`, `height` in 0–1, `mode`), never field text. A missing `widgets` list shows Favorites, Recent and Clipboard; `[]` hides the column. `knownWidgets` lists the widgets this save already knew: a widget added later is appended once, and one the person hid stays hidden. `startersDismissed` hides the ready-made scenario card on an empty desk. |
 | `mdt.desktop.splits.v1` | localStorage | Custom window proportions by workspace size. |
 | `mdt.desktop.sidebar.v1` | localStorage | Panel position, pinning and width. Notes are kept in memory only. |
+| `mdt.desktop.usage.v1` | localStorage | Local launch counts by tool slug for sorting icons. |
+| `mdt.desktop.taskbar-order.v1` | localStorage | Ordered shortcut identifiers, not previews or window contents. |
+| `mdt.desktop.taskbar-hide.v1` | localStorage | `1` for auto-hide, `0` for a visible taskbar. |
+| `mdt.desktop.dnd.v1` | localStorage | `1` for silent notifications, `0` otherwise. Notifications are held in memory only. |
 | `mdt.desktop.flows.v1` | localStorage | Named tool graphs, connections and paused steps, not the data passing through them. |
 | `mdt.desktop.drafts.v1` | localStorage | Up to 12 manually saved plain-text snapshots, each at most 65,536 characters. Only Word Counter, Text Case Converter and Text Lines are eligible. Delete snapshots in the desktop or clear them on the privacy page. |
+| `mdt.desktop.locale.v1` | localStorage | Last desktop language for app launches. |
+| `mdt-offline-<lang>` | CacheStorage | Optional offline package: public tool pages, scripts, styles, fonts and processing modules. Remove it in desktop settings without deleting projects. |
 | `mdt.desktop.entry.v1` | localStorage | `"1"` opens the desktop from the home page. Any other value leaves the catalog. |
 | `mdt.desktop.skip` | sessionStorage | `"1"` while this tab asked to see the catalog. Stops the home-page redirect from bouncing straight back. |
 | IndexedDB `mdt.desktop` / store `files` / key `wallpaper` | blob | Custom JPG, PNG or WebP after an in-browser re-encode. `hasImage` in prefs is only a flag. |
+| IndexedDB `mdt.desktop.files` / store `entries` | files and folders | Files stay in the tab unless explicitly saved. Saving a folder includes its current descendants, not future drops. Parent folder names and edits to saved entries are retained. Remove saved entries from the desktop menu or the privacy page. |
 | IndexedDB `mdt-launch` / store `handles` | file handles | Written only by `/launch/` when the OS opens files with the installed app: `{ handles, at }` under a one-time random key. The desk reads it once and clears the store at once; entries older than 60 s are ignored. Handles are references to the person's files, never their contents. |
 
 Several desktop tabs share `mdt.desktop.prefs.v1` and `mdt.desktop.window-bounds.v1`: a tab adopts the other tab's save from the `storage` event (shortcut undo history is dropped then) and writes a key only when its own value changed. `mdt.desktop.layout.v1` (open windows) is per tab in spirit: the last tab that changed its windows wins on the next load.
 
-After a reload, minimized windows and background tabs of a group keep an empty iframe until first shown; nothing about them is stored beyond the layout above.
+The desktop preferences also include device appearance (interface scale, editor font size and reduced motion) and a theme for each project. After a reload, minimized windows and background tabs keep an empty iframe until first shown. The desktop editor's unsaved tabs stay in memory; downloading a document does not add it to browser storage.
 
 `theme` stays the existing light/dark key. Favorites and recent stay `mdt.favorites.v1` and `mdt.recent.v1`. An embedded tool page (`?embed=1`) does not record a second recent visit.
 

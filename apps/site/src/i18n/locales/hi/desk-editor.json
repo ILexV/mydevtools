@@ -1,0 +1,22 @@
+{
+  "DeskEditTitle": "फ़ाइल संपादक",
+  "DeskEditNew": "नई फ़ाइल",
+  "DeskEditHide": "छिपाएँ",
+  "DeskEditName": "फ़ाइल का नाम",
+  "DeskEditLanguage": "सिंटैक्स हाइलाइटिंग",
+  "DeskEditAuto": "स्वचालित",
+  "DeskEditPlain": "सादा टेक्स्ट",
+  "DeskEditSave": "डेस्कटॉप पर सहेजें",
+  "DeskEditDownload": "डाउनलोड करें",
+  "DeskEditFind": "खोजें और बदलें",
+  "DeskEditCompare": "इससे तुलना करें…",
+  "DeskEditSend": "इसमें भेजें…",
+  "DeskEditInvalidName": "फ़ाइल का मान्य नाम दर्ज करें।",
+  "DeskEditSaved": "फ़ाइल डेस्कटॉप पर सहेजी गई।",
+  "DeskEditUnsaved": "बिना सहेजे बदलाव",
+  "DeskEditUntitled": "शीर्षकहीन",
+  "DeskEditReadError": "UTF-8 टेक्स्ट फ़ाइल चुनें।",
+  "DeskEditLoadError": "संपादक या सिंटैक्स हाइलाइटिंग लोड नहीं हो सकी।",
+  "DeskEditDiscard": "बदलाव छोड़ें?",
+  "DeskEditDiscardBody": "“{name}” को बंद करने पर बिना सहेजे बदलाव खो जाएँगे।"
+}

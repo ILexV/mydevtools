@@ -6,6 +6,7 @@
 import Icon from "@/components/Icon.astro";
 import { ICONS, type IconName } from "@/components/Icon.astro";
 import { TOOL_ICONS } from "@/desktop/tool-icons";
+import { editorPhrases } from "@/tools/editor-phrases";
 import DesktopShelf from "@/desktop/DesktopShelf.astro";
 import { WALLPAPER_PRESETS } from "@/desktop/wallpaper";
 import { getNamespace, messages, t } from "@/i18n/messages";
@@ -45,6 +46,7 @@ function iconBody(key: string): string {
 }
 
 const payload = {
+  editorPhrases: editorPhrases(lang),
   tools: catalog.tools.map((tool) => ({
     slug: tool.slug,
     title: tool.title,
@@ -88,6 +90,7 @@ const keyRows: [string, string, string][] = [
     <meta name="robots" content="noindex, nofollow" />
     <meta name="description" content={label("EmptyDesktop")} />
     <title>{title} — {siteName}</title>
+    <link rel="manifest" href={withBase("manifest.webmanifest")} />
     <link rel="icon" type="image/svg+xml" href={withBase("icons/favicon.svg")} />
     <link rel="icon" type="image/png" sizes="192x192" href={withBase("icons/icon-192.png")} />
     <script is:inline>
@@ -400,6 +403,7 @@ const keyRows: [string, string, string][] = [
       </div>
       <div class="desk-dialog-body">
         <p data-help-body></p>
+        <div data-help-context></div>
       </div>
     </dialog>
 

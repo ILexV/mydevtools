@@ -18,6 +18,9 @@ function harness(base = "/") {
   let offline = false;
   const cacheApi = {
     async keys() { return [...stores.keys()]; },
+    async match(request: Request | string, { cacheName }: { cacheName: string }) {
+      return stores.get(cacheName)?.get(typeof request === "string" ? request : request.url)?.clone();
+    },
     async delete(name: string) { return stores.delete(name); },
     async open(name: string) {
       let store = stores.get(name);
@@ -124,6 +127,35 @@ test("the desktop and standalone tool share one offline page without handoff par
   goOffline();
   assert.equal(await navigate(""), "network page");
   assert.equal(await navigate("?embed=1"), "network page");
+});
+
+test("offline start and lazy WASM survive activation and an incomplete newer page visit", async () => {
+  const { handlers, cacheApi, goOffline } = harness("/site/");
+  const pack = await cacheApi.open("mdt-offline-ru");
+  const launch = origin + "/site/launch/";
+  const page = origin + "/site/ru/hash-calculator/";
+  const wasm = origin + "/site/_astro/hash.wasm";
+  await pack.put(launch, new Response("start"));
+  await pack.put(page, new Response("complete page"));
+  await pack.put(wasm, new Response("module"));
+  await (await cacheApi.open("mdt-sw-pages")).put(page, new Response("new page without its modules"));
+  let activation: Promise<unknown> | undefined;
+  handlers.get("activate")!({ waitUntil(value) { activation = value; } });
+  await activation;
+  goOffline();
+  const requestText = async (url: string) => {
+    const request = new Request(url);
+    if (url !== wasm) Object.defineProperty(request, "mode", { value: "navigate" });
+    let response: Promise<Response> | undefined;
+    handlers.get("fetch")!({ request, respondWith(value) { response = value; }, waitUntil() {} });
+    return (await response!).text();
+  };
+  assert.equal(await requestText(launch + "?source=pwa"), "start");
+  assert.equal(await requestText(page + "?embed=1"), "complete page");
+  assert.equal(await requestText(wasm), "module");
+  await cacheApi.delete("mdt-offline-ru");
+  assert.equal(await requestText(page), "new page without its modules");
+  assert.equal(await requestText(wasm), "Gateway Timeout");
 });
 
 test("native release downloads bypass stale cached binaries even while offline", async () => {

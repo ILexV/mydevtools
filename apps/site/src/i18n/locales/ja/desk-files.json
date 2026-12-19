@@ -1,0 +1,20 @@
+{
+  "DeskFilesPin": "デスクトップに追加",
+  "DeskFilesRemoved": "デスクトップから削除しました",
+  "DeskFilesStorageError": "ブラウザーがローカルコピーにアクセスできませんでした。変更が保存されていない可能性があります。",
+  "DeskFilesKept": "このブラウザーに保存済み",
+  "DeskFilesTemporary": "一時保存 · このタブのみ",
+  "DeskFilesKeys": "ダブルクリックで開く · スペースでプレビュー · F2 で名前変更 · Delete で削除",
+  "DeskFilesRename": "名前を変更",
+  "DeskFilesExists": "このフォルダーには同じ名前の項目が既にあります。",
+  "DeskFilesOpenWith": "アプリを選んで開く…",
+  "DeskFilesDownload": "ダウンロード",
+  "DeskFilesEdit": "テキストとして編集",
+  "DeskFilesAdd": "ファイルを追加",
+  "DeskFilesMove": "移動先…",
+  "DeskFilesPreview": "プレビュー",
+  "DeskFilesKeep": "ファイルとフォルダーのパスをこのブラウザーに保存",
+  "DeskFilesKeepFolder": "フォルダーと現在の内容をこのブラウザーに保存",
+  "DeskFilesForget": "ローカルコピーを削除し、このタブにのみ残す",
+  "DeskFilesCycle": "フォルダーを自身またはそのサブフォルダーに移動することはできません。"
+}

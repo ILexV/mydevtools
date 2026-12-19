@@ -35,6 +35,8 @@ export type DeskAction =
   | OpenFolder
   | { type: "activate"; id: string }
   | { type: "minimize"; id: string }
+  | { type: "minimize-others"; id: string }
+  | { type: "window-style"; id: string; style: Pick<DeskWindow, "alwaysOnTop" | "opacity"> }
   | { type: "maximize"; id: string }
   | { type: "restore"; id: string }
   | { type: "close"; id: string }
@@ -60,7 +62,8 @@ export type DeskAction =
 
 function normalize(windows: readonly DeskWindow[]): DeskWindow[] {
   const groups = new Map<string, number>();
-  const ordered = [...windows].sort((a, b) => a.z - b.z || a.id.localeCompare(b.id));
+  const ordered = [...windows].sort((a, b) =>
+    Number(!!a.alwaysOnTop) - Number(!!b.alwaysOnTop) || a.z - b.z || a.id.localeCompare(b.id));
   for (const window of ordered) {
     const key = window.groupId ?? window.id;
     if (!groups.has(key)) groups.set(key, groups.size + 1);
@@ -124,6 +127,11 @@ function mapGroup(
   return windows.map((window) => (ids.has(window.id) ? update(window) : window));
 }
 
+function minimized(window: DeskWindow): DeskWindow {
+  if (window.mode === "minimized") return window;
+  return { ...window, mode: "minimized", modeBeforeMinimize: window.mode };
+}
+
 function cleanSingleTabGroups(windows: readonly DeskWindow[]): DeskWindow[] {
   const groups = new Map<string, DeskWindow[]>();
   for (const window of windows) {
@@ -132,12 +140,13 @@ function cleanSingleTabGroups(windows: readonly DeskWindow[]): DeskWindow[] {
     if (members) members.push(window);
     else groups.set(window.groupId, [window]);
   }
-  const selected = new Map<string, string>();
-  for (const [id, members] of groups) selected.set(id, members.find((member) => member.tabActive)?.id ?? members[0]!.id);
+  const selected = new Map<string, DeskWindow>();
+  for (const [id, members] of groups) selected.set(id, members.find((member) => member.tabActive) ?? members[0]!);
   return windows.map((window) => {
     if (!window.groupId) return window.tabActive ? { ...window, tabActive: undefined } : window;
     if (groups.get(window.groupId)?.length === 1) return { ...window, groupId: undefined, tabActive: undefined };
-    return { ...window, tabActive: selected.get(window.groupId) === window.id };
+    const frame = selected.get(window.groupId)!;
+    return { ...window, tabActive: frame.id === window.id, alwaysOnTop: frame.alwaysOnTop, opacity: frame.opacity };
   });
 }
 
@@ -315,6 +324,8 @@ function reduceWindows(state: DeskState, action: DeskAction): WindowSet {
           mode: target.mode === "minimized" ? (target.modeBeforeMinimize ?? "normal") : target.mode,
           modeBeforeMinimize: undefined,
           dock: target.dock,
+          alwaysOnTop: target.alwaysOnTop,
+          opacity: target.opacity,
           z: top,
         };
       });
@@ -347,14 +358,21 @@ function reduceWindows(state: DeskState, action: DeskAction): WindowSet {
       if (!state.windows.some((window) => window.id === action.id)) return state;
       return withWindows(activateRecord(state.windows, action.id), action.id, false);
     }
+    case "window-style": {
+      const windows = mapGroup(state.windows, action.id, (window) => ({ ...window, ...action.style }));
+      return withWindows(windows, state.activeId, state.concealed);
+    }
+    case "minimize-others": {
+      const target = state.windows.find((window) => window.id === action.id);
+      if (!target) return state;
+      const active = state.activeId === target.id ? state.windows : activateRecord(state.windows, target.id);
+      const windows = active.map((window) => groupKey(window) === groupKey(target) ? window : minimized(window));
+      return withWindows(windows, target.id, false);
+    }
     case "minimize": {
       const target = state.windows.find((window) => window.id === action.id);
       if (!target || target.mode === "minimized") return state;
-      const windows = mapGroup(state.windows, action.id, (window) => ({
-        ...window,
-        mode: "minimized" as const,
-        modeBeforeMinimize: window.mode === "maximized" ? ("maximized" as const) : ("normal" as const),
-      }));
+      const windows = mapGroup(state.windows, action.id, minimized);
       const ids = groupIds(state.windows, action.id);
       const activeId = state.activeId && ids.has(state.activeId) ? nextVisible(windows, action.id) : state.activeId;
       return withWindows(windows, activeId, state.concealed);

@@ -1,0 +1,22 @@
+{
+  "DeskEditTitle": "Файловый редактор",
+  "DeskEditNew": "Создать",
+  "DeskEditHide": "Скрыть",
+  "DeskEditName": "Имя файла",
+  "DeskEditLanguage": "Подсветка синтаксиса",
+  "DeskEditAuto": "Авто",
+  "DeskEditPlain": "Обычный текст",
+  "DeskEditSave": "Сохранить на рабочий стол",
+  "DeskEditDownload": "Скачать",
+  "DeskEditFind": "Поиск и замена",
+  "DeskEditCompare": "Сравнить с…",
+  "DeskEditSend": "Передать в…",
+  "DeskEditInvalidName": "Введите допустимое имя файла.",
+  "DeskEditSaved": "Файл сохранён на рабочем столе.",
+  "DeskEditUnsaved": "Несохранённые изменения",
+  "DeskEditUntitled": "Без названия",
+  "DeskEditReadError": "Выберите текстовый файл в кодировке UTF-8.",
+  "DeskEditLoadError": "Не удалось загрузить редактор или подсветку синтаксиса.",
+  "DeskEditDiscard": "Отменить изменения?",
+  "DeskEditDiscardBody": "При закрытии файла «{name}» несохранённые изменения будут потеряны."
+}

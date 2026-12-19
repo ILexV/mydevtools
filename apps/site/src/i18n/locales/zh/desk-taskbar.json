@@ -1,0 +1,7 @@
+{
+  "TaskbarHide": "自动隐藏任务栏",
+  "TaskbarHideHint": "将指针移至底边即可显示任务栏。拖动图标或按 Shift + 左右方向键可调整顺序。单击鼠标中键可关闭窗口。",
+  "TaskbarResult": "新结果",
+  "TaskbarError": "新错误",
+  "TaskbarCloseExternal": "关闭此独立窗口可能会丢失未保存的输入内容。"
+}

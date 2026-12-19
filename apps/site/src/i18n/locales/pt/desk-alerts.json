@@ -1,0 +1,12 @@
+{
+  "AlertsTitle": "Notificações",
+  "AlertsDnd": "Não perturbe",
+  "AlertsClear": "Limpar tudo",
+  "AlertsEmpty": "Ainda não há notificações",
+  "AlertsFocus": "Ir para a janela",
+  "AlertsError": "Erro na ferramenta",
+  "AlertsConnected": "Agente local conectado",
+  "AlertsDisconnected": "Agente local desconectado",
+  "AlertsUpdate": "Uma atualização do site está pronta",
+  "AlertsReview": "Ver atualização"
+}

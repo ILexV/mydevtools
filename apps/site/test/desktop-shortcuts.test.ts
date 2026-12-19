@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { moveShortcut } from "../src/desktop/shortcuts.ts";
+import { readUsage, sortedShortcuts } from "../src/desktop/surface.ts";
 
 const positions = {
   a: { column: 0, row: 0 },
@@ -8,6 +9,26 @@ const positions = {
   c: { column: 2, row: 1 },
   d: { column: 2, row: 3 },
 };
+
+test("frequency sort credits tools inside folders and uses natural names for ties without mutating the undo snapshot", () => {
+  const tools = new Map([["a", { category: "z" }], ["b", { category: "a" }], ["c", { category: "a" }]]);
+  const counts = readUsage('{"a":2,"b":2,"c":-1,"removed":9}', new Set(tools.keys()));
+  assert.deepEqual({ ...counts }, { a: 2, b: 2 });
+  const prefs = {
+    shortcuts: ["tool:a", "tool:b", "cat:a", "folder:x"],
+    folders: [{ id: "x", name: "Folder", items: ["tool:a", "tool:b"] }],
+  };
+  const labels: Record<string, string> = { "tool:a": "Tool 10", "tool:b": "Tool 2", "cat:a": "Zebra", "folder:x": "Folder" };
+  const catalog = {
+    tools, lang: "en", folderLabel: "Folder",
+    categories: new Map([["a", { label: "Zebra" }], ["z", { label: "Alpha" }]]),
+    info: (id: string) => ({ label: labels[id]!, category: id === "tool:a" ? "z" : "a" }),
+  };
+  assert.deepEqual(sortedShortcuts("frequency", prefs, counts, catalog), ["folder:x", "tool:b", "tool:a", "cat:a"]);
+  assert.deepEqual(sortedShortcuts("category", prefs, counts, catalog), ["tool:a", "folder:x", "cat:a", "tool:b"]);
+  assert.deepEqual(sortedShortcuts("name", prefs, readUsage("invalid", new Set(tools.keys())), catalog), ["folder:x", "tool:b", "tool:a", "cat:a"]);
+  assert.deepEqual(prefs.shortcuts, ["tool:a", "tool:b", "cat:a", "folder:x"]);
+});
 
 test("group drop preserves gaps and swaps displaced icons into vacated cells", () => {
   const next = moveShortcut(positions, Object.keys(positions), "a", { column: 2, row: 1 }, ["a", "b"]);

@@ -82,9 +82,10 @@ html .tool .ds-workbench[data-editor-view="single"] {
   grid-template-columns: minmax(0, 1fr);
 }
 .ds-editor-divider { display: none; }
-@media (min-width: 40rem) {
+@media (min-width: 35rem) {
   html .tool .ds-workbench[data-editor-view="split"] {
-    --split-at: clamp(18rem, var(--editor-share, 50%), 100% - 18rem);
+    --split-min: min(18rem, 45%);
+    --split-at: clamp(var(--split-min), var(--editor-share, 50%), 100% - var(--split-min));
     grid-template-columns: minmax(0, calc(var(--split-at) - 0.6rem)) 1.2rem minmax(0, 1fr);
     column-gap: 0;
   }
@@ -110,6 +111,12 @@ html .tool .ds-workbench[data-editor-view="single"] {
     background: currentColor;
   }
   .ds-editor-divider:is(:hover, :focus-visible, :active) { color: var(--mdt-cat); }
+}
+@media (min-width: 35rem) and (max-width: 39.999rem) {
+  html:not(.is-embed) .tool .ds-workbench[data-editor-view="split"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html:not(.is-embed) .ds-editor-divider { display: none; }
 }
 @media (max-width: 48rem) {
   .ds-workspace-tools .ds-btn { padding-inline: 0.5rem; }

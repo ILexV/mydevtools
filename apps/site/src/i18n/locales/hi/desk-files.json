@@ -1,0 +1,20 @@
+{
+  "DeskFilesPin": "डेस्कटॉप पर जोड़ें",
+  "DeskFilesRemoved": "डेस्कटॉप से हटा दिया गया",
+  "DeskFilesStorageError": "ब्राउज़र स्थानीय प्रतियों तक नहीं पहुँच सका। हो सकता है कि बदलाव सहेजे न गए हों।",
+  "DeskFilesKept": "इस ब्राउज़र में सहेजा गया",
+  "DeskFilesTemporary": "अस्थायी · केवल इस टैब में",
+  "DeskFilesKeys": "खोलने के लिए डबल-क्लिक करें · पूर्वावलोकन के लिए स्पेस · नाम बदलने के लिए F2 · हटाने के लिए Delete",
+  "DeskFilesRename": "नाम बदलें",
+  "DeskFilesExists": "इस फ़ोल्डर में इस नाम का आइटम पहले से है।",
+  "DeskFilesOpenWith": "इससे खोलें…",
+  "DeskFilesDownload": "डाउनलोड करें",
+  "DeskFilesEdit": "टेक्स्ट के रूप में संपादित करें",
+  "DeskFilesAdd": "फ़ाइलें जोड़ें",
+  "DeskFilesMove": "यहाँ ले जाएँ…",
+  "DeskFilesPreview": "पूर्वावलोकन",
+  "DeskFilesKeep": "फ़ाइल और फ़ोल्डर पथ इस ब्राउज़र में सहेजें",
+  "DeskFilesKeepFolder": "फ़ोल्डर और उसकी मौजूदा सामग्री इस ब्राउज़र में सहेजें",
+  "DeskFilesForget": "स्थानीय प्रतियाँ हटाएँ, इस टैब में रखें",
+  "DeskFilesCycle": "फ़ोल्डर को उसी के अंदर या उसके सबफ़ोल्डर में नहीं ले जा सकते।"
+}

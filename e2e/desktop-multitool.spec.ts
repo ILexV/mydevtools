@@ -67,11 +67,32 @@ test("Markdown PDF keeps the sheet beside the editor when resizing the split", a
   expect((await heading.boundingBox())!.y).toBeLessThan((await preview.locator("p").boundingBox())!.y);
 
   await divider.press("ArrowRight");
-  expect((await input.boundingBox())!.width).toBeGreaterThan(left.width);
-  expect((await preview.boundingBox())!.width).toBeLessThan(right.width);
+  await expect.poll(async () => (await input.boundingBox())!.width).toBeGreaterThan(left.width);
+  await expect.poll(async () => (await preview.boundingBox())!.width).toBeLessThan(right.width);
   await divider.dblclick();
-  expect((await preview.boundingBox())!.width).toBeCloseTo(right.width);
+  await expect.poll(async () => (await preview.boundingBox())!.width).toBeCloseTo(right.width);
   expect(errors).toEqual([]);
+});
+
+test("a narrow desktop window keeps paired editors and delegates maximize to its title bar", async ({ page }) => {
+  await page.setViewportSize({ width: 1220, height: 820 });
+  await openDesk(page);
+  await launch(page, "markdown-preview", "markdown-preview");
+  const win = windowOf(page, "markdown-preview");
+  const frame = page.frameLocator('iframe[data-tool-slug="markdown-preview"]');
+  await expect(frame.locator("[data-workspace]")).toBeHidden();
+  const input = frame.locator("textarea.md-input");
+  await input.fill("# A note");
+  await win.locator(".desk-window-title").press("Alt+Shift+ArrowLeft");
+  await expect.poll(async () => (await win.boundingBox())!.width).toBeLessThan(640);
+  await expect(frame.locator(".ds-editor-divider")).toBeVisible();
+  const heading = frame.getByRole("heading", { name: "A note" });
+  await expect(heading).toBeVisible();
+  const editor = (await input.boundingBox())!;
+  expect((await heading.boundingBox())!.x).toBeGreaterThan(editor.x + editor.width);
+  await input.press("ControlOrMeta+Shift+Enter");
+  await expect(win).toHaveClass(/is-max/);
+  await expect(input).toHaveValue("# A note");
 });
 
 test("hash results stay alongside the input without a panel switch", async ({ page }) => {

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseLayout, serializeLayout } from "../src/desktop/persistence.ts";
+import { desktopReducer } from "../src/desktop/reducer.ts";
 import { moveTab, reopenWindows } from "../src/desktop/window-tabs.ts";
 import { windowMetadata } from "../src/desktop/window-meta.ts";
 import type { DeskState, DeskWindow } from "../src/desktop/types.ts";
@@ -51,9 +52,46 @@ test("restoring a closed group after opening another copy keeps every copy after
   assert.equal(saved.windows[2]?.groupId, "pair");
 });
 
+test("a translucent top frame stays above a newly focused tool across tab changes and layout restore", () => {
+  const initial: DeskState = {
+    windows: [{ ...tab("a", 1, "pair"), tabActive: true }, tab("b", 2, "pair"), tab("c", 3)],
+    activeId: "a", concealed: false,
+  };
+  const pinned = desktopReducer(initial, { type: "window-style", id: "a", style: { alwaysOnTop: true, opacity: 65 } });
+  const switched = desktopReducer(pinned, { type: "activate", id: "b" });
+  const focused = desktopReducer(switched, { type: "activate", id: "c" });
+  const saved = parseLayout(serializeLayout(focused), new Set(["json-beautifier"]), new Set())!;
+  assert.equal(saved.activeId, "c");
+  assert.equal(saved.windows[1]!.opacity, 65);
+  assert.equal(saved.windows[1]!.alwaysOnTop, true);
+  assert.ok(saved.windows[1]!.z > saved.windows[2]!.z);
+  assert.equal(saved.windows[2]!.opacity, undefined);
+  const unpinned = desktopReducer(saved, { type: "window-style", id: "b", style: { alwaysOnTop: false } });
+  const raised = desktopReducer(unpinned, { type: "activate", id: "c" });
+  assert.ok(raised.windows[2]!.z > raised.windows[0]!.z);
+});
+
+test("minimize others keeps the requested group intact and preserves maximized restore modes", () => {
+  const initial: DeskState = {
+    windows: [
+      { ...tab("a", 1, "pair"), tabActive: true }, tab("b", 2, "pair"),
+      { ...tab("c", 3), mode: "maximized" }, { ...tab("d", 4), mode: "minimized", modeBeforeMinimize: "maximized" },
+    ],
+    activeId: "c", concealed: false,
+  };
+  const next = desktopReducer(initial, { type: "minimize-others", id: "b" });
+  assert.equal(next.activeId, "b");
+  assert.deepEqual(next.windows.map((item) => item.mode), ["normal", "normal", "minimized", "minimized"]);
+  assert.equal(next.windows[1]!.tabActive, true);
+  assert.equal(next.windows[3]!.modeBeforeMinimize, "maximized");
+  assert.equal(desktopReducer(next, { type: "activate", id: "c" }).windows[2]!.mode, "maximized");
+});
+
 test("imported window chrome cannot smuggle tool data or arbitrary CSS into the next layout", () => {
   assert.deepEqual(windowMetadata({
     customTitle: "QA", input: "secret", tabColor: "url(example)", tabPinned: "false",
   }), { customTitle: "QA" });
   assert.deepEqual(windowMetadata({ customTitle: "line\nbreak", tabColor: "constructor" }), {});
+  assert.deepEqual(windowMetadata({ alwaysOnTop: "true", opacity: 0 }), {});
+  assert.deepEqual(windowMetadata({ opacity: "50" }), {});
 });

@@ -1,6 +1,7 @@
 import { ACTIVITY_CONTROLS, frameActivity, type TransferDelivery } from "@/desktop/frame-bridge";
 import { FLOW_BINARY_INPUTS, FLOW_ROOTS, linkPayloadTooLarge, SOURCES, STRUCTURED_TARGETS, TARGETS, type SourceSpec, type TargetSpec, type TransferMediaType } from "@/scripts/transfer-specs";
 import { deliverFiles } from "@/desktop/file-delivery";
+import { acceptsTextDrop, DROP_INPUT, setResultDrag } from "@/desktop/drop-data";
 import { openTransferWindow, PALETTE_INPUT } from "./transfer-window.ts";
 
 interface TransferTarget {
@@ -87,7 +88,7 @@ function init(strings: TransferStrings): void {
   const source = SOURCES[strings.slug];
   const target = TARGETS[strings.slug];
   const transferToken = new URLSearchParams(window.location.search).get("transfer");
-  const receiver = target ?? PALETTE_TARGETS[strings.slug];
+  const receiver = target ?? PALETTE_TARGETS[strings.slug] ?? (shell ? FLOW_ROOTS[strings.slug] : undefined);
   const live = document.createElement("p");
   live.className = "visually-hidden";
   live.setAttribute("role", "status");
@@ -202,6 +203,7 @@ function init(strings: TransferStrings): void {
     const trustedDesktop = Boolean(shell) && event.source === shell;
     const trustedPopup = Boolean(transferToken && event.source === window.opener && delivery.requestId === transferToken);
     if (!trustedDesktop && !trustedPopup) return;
+    if (delivery.mediaType === DROP_INPUT && !trustedDesktop) return;
     if (trustedDesktop && delivery.live) {
       if (linkPayloadTooLarge(delivery.payload.length)) report("large");
       else void runStep(delivery.payload);
@@ -209,7 +211,7 @@ function init(strings: TransferStrings): void {
     }
     const applied = delivery.mediaType === PALETTE_INPUT
       ? applyPaletteInput(strings.slug, delivery.payload)
-      : applyTransfer(target, delivery.payload);
+      : applyTransfer(delivery.mediaType === DROP_INPUT ? adapter : target, delivery.payload);
     if (applied) announce(strings.received);
   };
   window.addEventListener("message", onMessage);
@@ -299,9 +301,7 @@ function init(strings: TransferStrings): void {
           event.preventDefault();
           return;
         }
-        event.dataTransfer.effectAllowed = "copy";
-        event.dataTransfer.setData("text/plain", payload);
-        event.dataTransfer.setData("application/x-mdt-transfer", JSON.stringify({ sourceSlug: strings.slug, mediaType: spec.mediaType }));
+        setResultDrag(event.dataTransfer, strings.slug, spec.mediaType, payload);
       });
       actions.append(grip);
     }
@@ -478,7 +478,7 @@ function applyTransfer(spec: TargetSpec, payload: string, live = false): boolean
   if (!input) return false;
   if (spec === TARGETS["jsonpath-query"]) defaultJsonPath();
   // A file takes precedence over the visible text field in these tools.
-  if (spec === TARGETS["base64-encoder"]) document.querySelector<HTMLButtonElement>("[data-b64-file-clear]:not([hidden])")?.click();
+  document.querySelector<HTMLButtonElement>(":is([data-b64-file-clear], [data-b32-file-clear], [data-b58-file-clear], [data-hex-file-clear]):not([hidden])")?.click();
   if (spec === TARGETS["hash-calculator"] && document.querySelector("[data-hash-remove]")) return false;
   if (spec.write === "codemirror") {
     if (input.dataset.transferEditorReady !== "true") return false;
@@ -529,7 +529,9 @@ function parseDelivery(value: Record<string, unknown>, targetSlug: string): Tran
   const mediaType = stringField(value, "mediaType");
   const payload = stringField(value, "payload");
   if (!requestId || slug !== targetSlug || !mediaType || payload === null) return null;
-  if (mediaType === PALETTE_INPUT) {
+  if (mediaType === DROP_INPUT) {
+    if (!acceptsTextDrop(targetSlug) || value.live) return null;
+  } else if (mediaType === PALETTE_INPUT) {
     if (!PALETTE_TARGETS[targetSlug] || value.live) return null;
   } else if (!Object.hasOwn(STRUCTURED_TARGETS, mediaType) ||
     !STRUCTURED_TARGETS[mediaType as TransferMediaType].includes(targetSlug)) return null;

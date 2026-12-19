@@ -1,0 +1,7 @@
+{
+  "TaskbarHide": "タスクバーを自動的に隠す",
+  "TaskbarHideHint": "画面下端にポインターを移動すると表示されます。ドラッグまたは Shift + 左右の矢印キーでアイコンを並べ替え、中クリックでウィンドウを閉じます。",
+  "TaskbarResult": "新しい結果",
+  "TaskbarError": "新しいエラー",
+  "TaskbarCloseExternal": "この別ウィンドウを閉じると、未保存の入力内容が失われる可能性があります。"
+}

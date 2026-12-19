@@ -1,0 +1,17 @@
+{
+  "SurfaceNote": "新建笔记",
+  "SurfaceProject": "新建项目",
+  "SurfacePaste": "从剪贴板粘贴",
+  "SurfaceReading": "正在读取剪贴板…",
+  "SurfaceManual": "浏览器无法读取剪贴板。请将内容粘贴到下方输入框，然后选择工具。",
+  "SurfaceEmpty": "剪贴板中没有支持的文本或文件。",
+  "SurfaceAddFiles": "添加到桌面",
+  "SurfaceBack": "返回",
+  "SurfaceSort": "图标排序方式",
+  "SurfaceName": "按名称",
+  "SurfaceCategory": "按类别",
+  "SurfaceFrequency": "常用优先",
+  "SurfaceView": "图标大小和小组件",
+  "SurfaceNoRoom": "空间不足，无法平铺所有窗口。请扩大桌面或将窗口合并为标签页。",
+  "SurfaceAppearance": "个性化与设置"
+}

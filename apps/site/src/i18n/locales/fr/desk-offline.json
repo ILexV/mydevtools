@@ -1,0 +1,23 @@
+{
+  "OfflineTitle": "Outils hors ligne et mises à jour",
+  "OfflineHint": "Téléchargez le bureau et les modules dans cette langue, dont WebAssembly. Les opérations réseau nécessitent une connexion. L’application installée restaure le dernier projet et la disposition des fenêtres, mais pas les saisies non enregistrées.",
+  "OfflineSave": "Tout télécharger",
+  "OfflineRefresh": "Actualiser le paquet",
+  "OfflineSaving": "Téléchargement… Gardez cet onglet ouvert.",
+  "OfflineSaved": "Téléchargement hors ligne terminé.",
+  "OfflineClear": "Supprimer le paquet",
+  "OfflineConfirm": "Supprimer le paquet hors ligne de cette langue ? Les projets, les fichiers et les pages mises en cache automatiquement seront conservés.",
+  "OfflineCleared": "Paquet hors ligne supprimé.",
+  "OfflineFailed": "Impossible de modifier le paquet. Vérifiez la connexion et l’espace disponible.",
+  "OfflineReady": "Prêt hors ligne",
+  "OfflineMissing": "Non enregistré",
+  "OfflineAgent": "Agent requis",
+  "OfflineUnavailable": "Stockage hors ligne indisponible",
+  "OfflineNoPlan": "Connectez-vous pour rechercher les paquets",
+  "OfflineUpdate": "Mise à jour prête",
+  "OfflineActivate": "Appliquer sans recharger",
+  "OfflineActivated": "Mise à jour appliquée. Lorsque vous aurez terminé, rouvrez l’application pour charger la nouvelle version.",
+  "OfflineMonitor": "Ouvrir sur un écran…",
+  "OfflineScreen": "Écran",
+  "OfflineMonitorDenied": "Autorisez la gestion des fenêtres dans le navigateur pour choisir un écran."
+}

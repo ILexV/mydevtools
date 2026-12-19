@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { defaultPrefs, parseLayout, parseWorkspace, serializeLayout, serializeWorkspace } from "../src/desktop/persistence.ts";
+import { defaultPrefs, parseLayout, parsePrefs, parseWorkspace, serializeLayout, serializePrefs, serializeWorkspace } from "../src/desktop/persistence.ts";
 import { parseSession, serializeSession, snapshotLayout } from "../src/desktop/session.ts";
 import { canSaveDraft } from "../src/desktop/session-drafts.ts";
 import { desktopReducer, orderedDesktops } from "../src/desktop/reducer.ts";
@@ -154,6 +154,31 @@ test("reload and portable project backups preserve links across desktops but not
   const broken = JSON.parse(raw);
   broken.projects[0].windows[0].slug = "retired";
   assert.equal(parseSession(JSON.stringify(broken), slugs, categories), null);
+});
+
+test("project themes travel with sessions but local accessibility choices do not", () => {
+  const prefs = defaultPrefs([]);
+  prefs.appearance = { scale: 150, fontSize: 22, reduceMotion: true };
+  prefs.projectTheme = { mode: "dark", accent: "#9be5c4", transparency: 0, blur: 0 };
+  const saved = parsePrefs(serializePrefs(prefs), slugs, categories)!;
+  assert.deepEqual(saved.appearance, prefs.appearance);
+  const state = desktopReducer(pair(), { type: "new-desktop", name: "Second" });
+  const raw = serializeSession(state, { width: 1280, height: 920 }, [], "Desk", (index) => ({
+    ...saved, icon: "desktop", color: "#123456", projectTheme: { ...saved.projectTheme, mode: index ? "dark" : "light" },
+  }))!;
+  assert.doesNotMatch(raw, /"appearance"/);
+  const session = parseSession(raw, slugs, categories)!;
+  assert.equal(session.projects[0]!.profile.projectTheme.mode, "light");
+  assert.deepEqual(session.projects[1]!.profile.projectTheme, prefs.projectTheme);
+  const broken = JSON.parse(raw);
+  broken.projects[1].profile.projectTheme = { mode: "dark", accent: "url(x)", transparency: 100, blur: -5 };
+  const theme = parseSession(JSON.stringify(broken), slugs, categories)!.projects[1]!.profile.projectTheme;
+  assert.deepEqual(theme, { ...defaultPrefs([]).projectTheme, mode: "dark" });
+});
+
+test("bad desktop scale and font size cannot make saved controls unreachable", () => {
+  const prefs = parsePrefs(JSON.stringify({ v: 1, appearance: { scale: 0, fontSize: 900, reduceMotion: true } }), slugs, categories)!;
+  assert.deepEqual(prefs.appearance, { ...defaultPrefs([]).appearance, reduceMotion: true });
 });
 
 test("local draft consent cannot opt sensitive tools or recognizable credentials into storage", () => {

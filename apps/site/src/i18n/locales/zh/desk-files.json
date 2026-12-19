@@ -1,0 +1,20 @@
+{
+  "DeskFilesPin": "添加到桌面",
+  "DeskFilesRemoved": "已从桌面移除",
+  "DeskFilesStorageError": "浏览器无法访问本地副本。更改可能未保存。",
+  "DeskFilesKept": "已保存在此浏览器中",
+  "DeskFilesTemporary": "临时文件 · 仅限当前标签页",
+  "DeskFilesKeys": "双击打开 · 空格键预览 · F2 重命名 · Delete 删除",
+  "DeskFilesRename": "重命名",
+  "DeskFilesExists": "此文件夹中已存在同名项目。",
+  "DeskFilesOpenWith": "打开方式…",
+  "DeskFilesDownload": "下载",
+  "DeskFilesEdit": "以文本形式编辑",
+  "DeskFilesAdd": "添加文件",
+  "DeskFilesMove": "移动到…",
+  "DeskFilesPreview": "预览",
+  "DeskFilesKeep": "在此浏览器中保存文件及其文件夹路径",
+  "DeskFilesKeepFolder": "在此浏览器中保存文件夹及其当前内容",
+  "DeskFilesForget": "删除本地副本，仅在当前标签页中保留",
+  "DeskFilesCycle": "不能将文件夹移动到其自身或其子文件夹中。"
+}

@@ -1,0 +1,17 @@
+{
+  "SurfaceNote": "メモを作成",
+  "SurfaceProject": "プロジェクトを作成",
+  "SurfacePaste": "クリップボードから貼り付け",
+  "SurfaceReading": "クリップボードを読み取っています…",
+  "SurfaceManual": "ブラウザでクリップボードを読み取れませんでした。下の欄に貼り付けてツールを選択してください。",
+  "SurfaceEmpty": "クリップボードに対応するテキストやファイルがありません。",
+  "SurfaceAddFiles": "デスクトップに追加",
+  "SurfaceBack": "戻る",
+  "SurfaceSort": "アイコンの並べ替え",
+  "SurfaceName": "名前順",
+  "SurfaceCategory": "カテゴリ順",
+  "SurfaceFrequency": "よく使う順",
+  "SurfaceView": "アイコンのサイズとウィジェット",
+  "SurfaceNoRoom": "すべてのウィンドウを並べるスペースがありません。デスクトップを広げるか、ウィンドウをタブにまとめてください。",
+  "SurfaceAppearance": "個人用設定と環境設定"
+}

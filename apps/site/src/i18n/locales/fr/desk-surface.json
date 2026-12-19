@@ -1,0 +1,17 @@
+{
+  "SurfaceNote": "Créer une note",
+  "SurfaceProject": "Créer un projet",
+  "SurfacePaste": "Coller depuis le presse-papiers",
+  "SurfaceReading": "Lecture du presse-papiers…",
+  "SurfaceManual": "Le navigateur n’a pas pu lire le presse-papiers. Collez le contenu dans le champ ci-dessous pour choisir un outil.",
+  "SurfaceEmpty": "Le presse-papiers ne contient ni texte ni fichier compatible.",
+  "SurfaceAddFiles": "Ajouter au bureau",
+  "SurfaceBack": "Retour",
+  "SurfaceSort": "Trier les icônes par",
+  "SurfaceName": "Nom",
+  "SurfaceCategory": "Catégorie",
+  "SurfaceFrequency": "Les plus utilisées en premier",
+  "SurfaceView": "Taille des icônes et widgets",
+  "SurfaceNoRoom": "Pas assez de place pour toutes les fenêtres. Agrandissez le bureau ou regroupez les fenêtres en onglets.",
+  "SurfaceAppearance": "Personnalisation et paramètres"
+}

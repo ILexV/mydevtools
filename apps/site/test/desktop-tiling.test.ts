@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { dockBounds, MIN_WINDOW_WIDTH } from "../src/desktop/bounds.ts";
 import { desktopReducer } from "../src/desktop/reducer.ts";
-import { layoutSchemes, magneticBounds, matchingDivider, readSchemes, resizeDivider, saveScheme, sharedDividers } from "../src/desktop/tiling.ts";
+import { autoTileScheme, layoutSchemes, magneticBounds, matchingDivider, readSchemes, resizeDivider, saveScheme, sharedDividers } from "../src/desktop/tiling.ts";
 import type { Bounds, DeskWindow } from "../src/desktop/types.ts";
 
 const desk = { width: 1601, height: 899 };
@@ -54,6 +54,24 @@ test("columns and four-pane grids retain straight seams on irregular desk sizes"
     assert.equal(cells.at(-1)!.x + cells.at(-1)!.width, desk.width - 8);
     assert.equal(sharedDividers(cells.map(frame)).length, cells.length - 1);
     assert.equal(layoutSchemes({ ...desk, width: 1050 }).some((scheme) => scheme.key === name), false);
+  }
+});
+
+test("tile all uses every frame on odd grids, stacks on narrow desks and rejects an impossible fit", () => {
+  const narrow = { width: 390, height: 799 };
+  const vertical = autoTileScheme(narrow, 3)!.cells;
+  assert.deepEqual(vertical.map((cell) => cell.x), [8, 8, 8]);
+  assert.equal(vertical[2]!.y + vertical[2]!.height, narrow.height - 8);
+  assert.equal(autoTileScheme(narrow, 4), null);
+  const cells = autoTileScheme(desk, 7)!.cells;
+  assert.equal(cells.length, 7);
+  for (const a of cells) {
+    assert.ok(a.width >= MIN_WINDOW_WIDTH && a.height >= 240);
+    assert.ok(a.x >= 8 && a.y >= 8 && a.x + a.width <= desk.width - 8 && a.y + a.height <= desk.height - 8);
+    for (const b of cells) {
+      if (a === b) continue;
+      assert.ok(a.x + a.width + 8 <= b.x || b.x + b.width + 8 <= a.x || a.y + a.height + 8 <= b.y || b.y + b.height + 8 <= a.y);
+    }
   }
 });
 

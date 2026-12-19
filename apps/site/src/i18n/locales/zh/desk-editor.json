@@ -1,0 +1,22 @@
+{
+  "DeskEditTitle": "文件编辑器",
+  "DeskEditNew": "新建",
+  "DeskEditHide": "隐藏",
+  "DeskEditName": "文件名",
+  "DeskEditLanguage": "语法高亮",
+  "DeskEditAuto": "自动",
+  "DeskEditPlain": "纯文本",
+  "DeskEditSave": "保存到桌面",
+  "DeskEditDownload": "下载",
+  "DeskEditFind": "查找和替换",
+  "DeskEditCompare": "比较文件…",
+  "DeskEditSend": "发送到…",
+  "DeskEditInvalidName": "请输入有效的文件名。",
+  "DeskEditSaved": "文件已保存到桌面。",
+  "DeskEditUnsaved": "有未保存的更改",
+  "DeskEditUntitled": "未命名",
+  "DeskEditReadError": "请选择 UTF-8 编码的文本文件。",
+  "DeskEditLoadError": "无法加载编辑器或语法高亮。",
+  "DeskEditDiscard": "放弃更改？",
+  "DeskEditDiscardBody": "关闭“{name}”将丢失未保存的更改。"
+}

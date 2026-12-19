@@ -1,0 +1,12 @@
+{
+  "AlertsTitle": "알림 센터",
+  "AlertsDnd": "방해 금지",
+  "AlertsClear": "모두 지우기",
+  "AlertsEmpty": "아직 알림이 없습니다",
+  "AlertsFocus": "창으로 이동",
+  "AlertsError": "도구 오류",
+  "AlertsConnected": "로컬 에이전트가 연결되었습니다",
+  "AlertsDisconnected": "로컬 에이전트 연결이 끊겼습니다",
+  "AlertsUpdate": "사이트 업데이트가 준비되었습니다",
+  "AlertsReview": "업데이트 확인"
+}

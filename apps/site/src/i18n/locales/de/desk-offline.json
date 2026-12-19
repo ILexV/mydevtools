@@ -1,0 +1,23 @@
+{
+  "OfflineTitle": "Offline-Werkzeuge und Updates",
+  "OfflineHint": "Lade den Desktop und die Module dieser Sprache einschließlich WebAssembly herunter. Netzwerkaktionen erfordern eine Verbindung. Die installierte App stellt das letzte Projekt und die Fensteranordnung wieder her, aber keine ungespeicherten Eingaben.",
+  "OfflineSave": "Alles herunterladen",
+  "OfflineRefresh": "Download aktualisieren",
+  "OfflineSaving": "Download läuft… Diesen Tab geöffnet lassen.",
+  "OfflineSaved": "Offline-Download abgeschlossen.",
+  "OfflineClear": "Download entfernen",
+  "OfflineConfirm": "Offline-Paket dieser Sprache löschen? Projekte, Dateien und automatisch gespeicherte Seiten bleiben erhalten.",
+  "OfflineCleared": "Offline-Download entfernt.",
+  "OfflineFailed": "Download konnte nicht geändert werden. Prüfe Verbindung und Speicherplatz.",
+  "OfflineReady": "Offline verfügbar",
+  "OfflineMissing": "Nicht gespeichert",
+  "OfflineAgent": "Agent erforderlich",
+  "OfflineUnavailable": "Offline-Speicher nicht verfügbar",
+  "OfflineNoPlan": "Zum Prüfen der Downloads verbinden",
+  "OfflineUpdate": "Update bereit",
+  "OfflineActivate": "Ohne Neuladen anwenden",
+  "OfflineActivated": "Update angewendet. Öffne die App nach Abschluss deiner Arbeit erneut, um die neue Version zu laden.",
+  "OfflineMonitor": "Auf Bildschirm öffnen…",
+  "OfflineScreen": "Bildschirm",
+  "OfflineMonitorDenied": "Erlaube dem Browser die Fensterverwaltung, um einen Bildschirm auszuwählen."
+}

@@ -22,7 +22,7 @@ const CONSUMER_WAIT_MS = 800;
 function pickLanguage(): LocaleCode {
   const supported = LOCALES.map((locale) => locale.code) as string[];
   try {
-    const saved = localStorage.getItem("locale");
+    const saved = localStorage.getItem("mdt.desktop.locale.v1") || localStorage.getItem("mdt.locale") || localStorage.getItem("locale");
     if (saved && supported.includes(saved)) return saved as LocaleCode;
   } catch {
     /* storage blocked: fall back to the browser languages */
@@ -43,8 +43,11 @@ const go = (key?: string) => {
 };
 
 const queue = (window as unknown as { launchQueue?: LaunchQueue }).launchQueue;
-if (queue) {
+if (queue && new URLSearchParams(location.search).get("source") !== "pwa") {
+  const timeout = window.setTimeout(() => go(), CONSUMER_WAIT_MS);
   queue.setConsumer((params) => {
+    // Parking file handles can take longer than the launch queue itself.
+    window.clearTimeout(timeout);
     const handles = params.files.filter((handle): handle is FileSystemFileHandle => handle.kind === "file");
     if (handles.length === 0) {
       go();
@@ -52,5 +55,6 @@ if (queue) {
     }
     parkLaunchHandles(handles).then(go, () => go());
   });
+} else {
+  go();
 }
-window.setTimeout(() => go(), CONSUMER_WAIT_MS);

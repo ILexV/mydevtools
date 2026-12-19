@@ -22,15 +22,21 @@ export async function offlinePageWriter(dist, base) {
   }
 
   const graph = new Map();
-  return async function writeOfflinePage(path) {
+  return async function writeOfflinePage(path, shell = false) {
     const html = await readFile(path, "utf8");
-    if (!marker.test(html)) return;
+    // The pack includes the desktop editor and the UI of companion tools.
+    // Only local tools advertise standalone offline availability.
+    const local = marker.test(html);
+    if (!shell && !local && !html.includes('data-processing="agent"')) return;
     const dependencies = references(html);
     const manifest = [];
     // Set iteration visits additions, including transitive/cyclic imports once.
     for (const file of dependencies) {
       // Non-editor tools share the loader's download helper but never load the kit.
-      if (file.startsWith("_astro/codemirror-kit.") && !html.includes("data-offline-editor")) continue;
+      if (local && file.startsWith("_astro/codemirror-kit.") && !html.includes("data-offline-editor")) {
+        dependencies.delete(file);
+        continue;
+      }
       let info = graph.get(file);
       if (!info) {
         const fullPath = join(dist, file);
@@ -43,7 +49,10 @@ export async function offlinePageWriter(dist, base) {
       for (const child of info.children) dependencies.add(child);
     }
     if (!manifest.length) throw new Error(`No offline assets found for ${path}`);
-    const updated = html.replace(marker, `data-offline-assets="${manifest.join(" ")}"`);
-    if (updated !== html) await writeFile(path, updated);
+    if (local) {
+      const updated = html.replace(marker, `data-offline-assets="${manifest.join(" ")}"`);
+      if (updated !== html) await writeFile(path, updated);
+    }
+    return dependencies;
   };
 }

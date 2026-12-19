@@ -1,0 +1,7 @@
+{
+  "TaskbarHide": "Masquer automatiquement la barre des tâches",
+  "TaskbarHideHint": "Placez le pointeur en bas de l’écran pour l’afficher. Déplacez les icônes à la souris ou avec Maj + Gauche / Droite. Le clic du milieu ferme une fenêtre.",
+  "TaskbarResult": "Nouveau résultat",
+  "TaskbarError": "Nouvelle erreur",
+  "TaskbarCloseExternal": "Fermer cette fenêtre distincte peut entraîner la perte de données non enregistrées."
+}

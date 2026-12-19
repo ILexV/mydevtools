@@ -1,5 +1,5 @@
 import "./task-preview.css";
-import type { DeskWindow } from "./types.ts";
+import type { WindowMetadata } from "./types.ts";
 import { colorWindow } from "./window-controls.ts";
 
 const HOVER_DELAY = 180;
@@ -12,11 +12,19 @@ const POPUP_GAP = 8;
  * no field values, tool text, images or cloned documents ever leave the frame.
  * Bound the walk even for a large table or syntax-highlighted result.
  */
-export function windowThumbnail(frame: HTMLIFrameElement | null): HTMLElement {
+export function windowThumbnail(frame: HTMLIFrameElement | null, external?: Window): HTMLElement {
   const thumb = document.createElement("span");
   thumb.className = "desk-window-thumbnail";
   thumb.setAttribute("aria-hidden", "true");
-  const doc = frame?.contentDocument;
+  let doc = frame?.contentDocument;
+  if (!frame && external) {
+    try {
+      doc = external.document;
+    } catch {
+      // The person may have navigated the pop-up to another origin.
+      return thumb;
+    }
+  }
   const root = doc?.body;
   const width = doc?.documentElement.clientWidth;
   const height = doc?.documentElement.clientHeight;
@@ -88,64 +96,89 @@ export function windowThumbnail(frame: HTMLIFrameElement | null): HTMLElement {
   return thumb;
 }
 
+type AlertKind = "done" | "error";
+
 export function createTaskPreview(
   host: HTMLElement,
   options: {
-    strings: Record<string, string>;
-    thumbnail: (id: string) => HTMLElement;
-    describe: (id: string) => { title: string; state: "active" | "minimized" | "open"; dirty: boolean } | null;
-    activate: (id: string) => void;
-    close: (id: string) => Promise<void>;
+    text(key: string): string;
+    busy(id: string): boolean;
+    exists(id: string): boolean;
+    active(): string | null;
+    thumbnail(id: string): HTMLElement;
+    describe(id: string): {
+      title: string;
+      state: "active" | "minimized" | "open" | "external";
+      dirty: boolean;
+      meta?: WindowMetadata;
+    } | null;
+    activate(id: string): void;
+    minimize(id: string): void;
+    close(id: string): Promise<void>;
   },
-): { bind(button: HTMLButtonElement, id: string, records: readonly DeskWindow[]): void; hide(): void } {
+) {
+  const { text } = options;
   const popup = document.createElement("section");
   popup.id = "desk-task-preview";
   popup.className = "desk-task-preview";
   popup.hidden = true;
   popup.setAttribute("role", "dialog");
-  popup.setAttribute("aria-labelledby", "desk-task-preview-title");
-  popup.setAttribute("aria-describedby", "desk-task-preview-state");
-
-  const title = document.createElement("h2");
-  title.id = "desk-task-preview-title";
-  title.className = "desk-task-preview-title";
-
-  const details = document.createElement("div");
-  details.className = "desk-task-preview-details";
-
-  const state = document.createElement("span");
-  state.id = "desk-task-preview-state";
-  state.className = "desk-task-preview-state";
-
-  const dirty = document.createElement("span");
-  dirty.className = "desk-task-preview-dirty";
-  dirty.textContent = options.strings.UnsavedInput || "UnsavedInput";
-  dirty.hidden = true;
-  details.append(state, dirty);
-
-  const actions = document.createElement("div");
-  actions.className = "desk-task-preview-actions";
-
-  const openButton = document.createElement("button");
-  openButton.type = "button";
-  openButton.className = "desk-task-preview-action ds-btn ds-btn-small ds-btn-primary";
-
-  const closeButton = document.createElement("button");
-  closeButton.type = "button";
-  closeButton.className = "desk-task-preview-action ds-btn ds-btn-small";
-  closeButton.textContent = options.strings.Close || "Close";
-  actions.append(openButton, closeButton);
-  const preview = document.createElement("div");
-  preview.className = "desk-task-visual";
-  const copies = document.createElement("div");
-  copies.className = "desk-task-copies";
-  popup.append(title, preview, details, actions, copies);
   document.body.append(popup);
 
-  const ids = new WeakMap<HTMLButtonElement, string>();
-  const groups = new WeakMap<HTMLButtonElement, readonly DeskWindow[]>();
+  const groups = new WeakMap<HTMLButtonElement, readonly string[]>();
+  const buttons = new Map<string, HTMLButtonElement>();
+  const unread = new Map<string, AlertKind>();
+  const notices = new Map<string, HTMLElement>();
+  const status = { done: text("TaskbarResult"), error: text("TaskbarError") };
+  const states = { active: text("ActiveWindow"), minimized: text("Minimized"), open: text("WindowOpen"), external: text("PopoutTask") };
+  // Don't walk offscreen documents for a large group until their cards scroll into view.
+  const thumbnails = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting || !popup.contains(entry.target)) continue;
+      thumbnails.unobserve(entry.target);
+      entry.target.replaceChildren(options.thumbnail((entry.target as HTMLElement).dataset.thumbnail!));
+    }
+  }, { root: popup });
+
+  function sync(id: string) {
+    const button = buttons.get(id);
+    if (!button) return;
+    const ids = groups.get(button)!;
+    button.classList.toggle("is-busy", ids.some(options.busy));
+    const notice = notices.get(id);
+    const kind = unread.get(id);
+    if (notice && notice.dataset.unread !== kind) {
+      notice.hidden = !kind;
+      notice.textContent = kind ? status[kind] : "";
+      if (kind) notice.dataset.unread = kind;
+      else delete notice.dataset.unread;
+      if (activeTrigger) place(activeTrigger);
+    }
+    const marker = ids.some((key) => unread.get(key) === "error") ? "error" : ids.some((key) => unread.has(key)) ? "done" : undefined;
+    if (marker === button.dataset.unread) return;
+    if (marker) {
+      button.dataset.unread = marker;
+      button.setAttribute("aria-description", status[marker]);
+    } else {
+      delete button.dataset.unread;
+      button.removeAttribute("aria-description");
+    }
+  }
+
+  function markActiveRead() {
+    const id = options.active();
+    if (!document.hidden && id && unread.delete(id)) sync(id);
+  }
+
+  document.addEventListener("mdt:window-alert", (event) => {
+    const { id, kind } = (event as CustomEvent<{ id: string; kind: AlertKind }>).detail;
+    if (!options.exists(id) || (!document.hidden && id === options.active())) return;
+    unread.set(id, kind);
+    sync(id);
+  });
+  document.addEventListener("visibilitychange", markActiveRead);
+
   let activeTrigger: HTMLButtonElement | null = null;
-  let activeId: string | null = null;
   let pointerTrigger: HTMLButtonElement | null = null;
   let pointerInPopup = false;
   let suppressedFocus: HTMLButtonElement | null = null;
@@ -155,7 +188,7 @@ export function createTaskPreview(
   function boundButton(target: EventTarget | null): HTMLButtonElement | null {
     if (!(target instanceof Element)) return null;
     const button = target.closest<HTMLButtonElement>("button");
-    return button && host.contains(button) && ids.has(button) ? button : null;
+    return button && host.contains(button) && groups.has(button) ? button : null;
   }
 
   function clearOpenTimer(): void {
@@ -173,6 +206,7 @@ export function createTaskPreview(
   function place(trigger: HTMLButtonElement): void {
     if (popup.hidden) return;
     const triggerBox = trigger.getBoundingClientRect();
+    popup.style.maxHeight = `${Math.max(0, triggerBox.top - VIEWPORT_GAP - POPUP_GAP)}px`;
     const popupBox = popup.getBoundingClientRect();
     const viewportWidth = document.documentElement.clientWidth;
     const viewportHeight = document.documentElement.clientHeight;
@@ -191,10 +225,10 @@ export function createTaskPreview(
     const focusWasInside = popup.contains(document.activeElement);
     trigger?.setAttribute("aria-expanded", "false");
     popup.hidden = true;
-    if (preview.firstChild) preview.replaceChildren();
-    if (copies.firstChild) copies.replaceChildren();
+    thumbnails.disconnect();
+    notices.clear();
+    if (popup.firstChild) popup.replaceChildren();
     activeTrigger = null;
-    activeId = null;
     pointerInPopup = false;
     pointerTrigger = null;
     if (!restoreFocus || !focusWasInside || !trigger?.isConnected) return;
@@ -209,61 +243,109 @@ export function createTaskPreview(
     dismiss(true);
   }
 
-  function show(trigger: HTMLButtonElement, id: string, focusAction: boolean): void {
+  function card(id: string, index: number, grouped: boolean) {
+    const description = options.describe(id);
+    if (!description) return;
+    const item = document.createElement("section");
+    item.className = "desk-task-preview-item";
+    item.dataset.taskWindow = id;
+    item.dataset.state = description.state;
+    if (description.meta) colorWindow(item, description.meta);
+    const title = document.createElement("h2");
+    title.id = index ? `desk-task-preview-title-${index}` : "desk-task-preview-title";
+    title.className = "desk-task-preview-title";
+    title.textContent = description.state === "external" && grouped ? `${description.title} (${index + 1})` : description.title;
+    item.setAttribute("aria-labelledby", title.id);
+    const preview = document.createElement("button");
+    preview.type = "button";
+    preview.className = "desk-task-visual";
+    preview.tabIndex = -1;
+    preview.setAttribute("aria-labelledby", title.id);
+    if (grouped) {
+      preview.dataset.thumbnail = id;
+      thumbnails.observe(preview);
+    } else {
+      preview.append(options.thumbnail(id));
+    }
+    const details = document.createElement("div");
+    details.className = "desk-task-preview-details";
+    const state = document.createElement("span");
+    state.id = index ? `desk-task-preview-state-${index}` : "desk-task-preview-state";
+    state.className = "desk-task-preview-state";
+    state.textContent = states[description.state];
+    const dirty = document.createElement("span");
+    dirty.className = "desk-task-preview-dirty";
+    dirty.textContent = text("UnsavedInput");
+    dirty.hidden = !description.dirty;
+    const notice = document.createElement("span");
+    const kind = unread.get(id);
+    notice.hidden = !kind;
+    if (kind) {
+      notice.dataset.unread = kind;
+      notice.textContent = status[kind];
+    }
+    notices.set(id, notice);
+    details.append(state, dirty, notice);
+
+    const actions = document.createElement("div");
+    actions.className = "desk-task-preview-actions";
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "desk-task-preview-action ds-btn ds-btn-small ds-btn-primary";
+    open.textContent = text(description.state === "minimized" ? "Restore" : "Open");
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "desk-task-preview-action ds-btn ds-btn-small";
+    close.textContent = text("Close");
+    actions.append(open, close);
+    item.append(title, preview, details, actions);
+    const activate = () => {
+      dismiss(false);
+      options.activate(id);
+    };
+    preview.addEventListener("click", activate);
+    open.addEventListener("click", activate);
+    close.addEventListener("click", () => {
+      hide();
+      void options.close(id);
+    });
+    item.addEventListener("auxclick", (event) => {
+      if (event.button !== 1) return;
+      event.preventDefault();
+      hide();
+      void options.close(id);
+    });
+    popup.append(item);
+  }
+
+  function show(trigger: HTMLButtonElement, focusAction: boolean): void {
     clearOpenTimer();
     clearHideTimer();
-    if (!trigger.isConnected || !host.contains(trigger)) {
-      dismiss(false);
-      return;
+    if (!host.contains(trigger) || host.classList.contains("is-reordering")) return;
+    if (activeTrigger !== trigger) {
+      activeTrigger?.setAttribute("aria-expanded", "false");
+      activeTrigger = trigger;
+      trigger.setAttribute("aria-expanded", "true");
+      thumbnails.disconnect();
+      notices.clear();
+      popup.replaceChildren();
+      const ids = groups.get(trigger)!;
+      popup.setAttribute("aria-label", trigger.getAttribute("aria-label")!);
+      popup.style.setProperty("--task-columns", String(Math.min(ids.length, 4)));
+      ids.forEach((id, index) => card(id, index, ids.length > 1));
+      popup.hidden = false;
+      popup.scrollTop = 0;
+      place(trigger);
     }
-    const description = options.describe(id);
-    if (!description) {
-      dismiss(false);
-      return;
-    }
-    if (activeTrigger !== trigger) activeTrigger?.setAttribute("aria-expanded", "false");
-    activeTrigger = trigger;
-    activeId = id;
-    trigger.setAttribute("aria-expanded", "true");
-    title.textContent = description.title;
-    preview.replaceChildren(options.thumbnail(id));
-    copies.replaceChildren();
-    for (const item of groups.get(trigger) ?? []) {
-      if (item.id === id) continue;
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "ds-btn ds-btn-small";
-      colorWindow(button, item);
-      button.textContent = item.customTitle ?? options.describe(item.id)?.title ?? "";
-      button.addEventListener("click", () => {
-        dismiss(true);
-        options.activate(item.id);
-      });
-      copies.append(button);
-    }
-    state.textContent =
-      options.strings[
-        description.state === "active" ? "ActiveWindow" : description.state === "minimized" ? "Minimized" : "WindowOpen"
-      ] || description.state;
-    dirty.hidden = !description.dirty;
-    openButton.textContent = options.strings[description.state === "minimized" ? "Restore" : "Open"] ||
-      (description.state === "minimized" ? "Restore" : "Open");
-    popup.hidden = false;
-    place(trigger);
-    if (!focusAction) return;
-    queueMicrotask(() => {
-      if (!popup.hidden && activeTrigger === trigger && activeId === id) openButton.focus({ preventScroll: true });
-    });
+    if (focusAction) popup.querySelector<HTMLButtonElement>(".desk-task-preview-action")?.focus();
   }
 
   function scheduleShow(trigger: HTMLButtonElement): void {
     clearOpenTimer();
     clearHideTimer();
-    const id = ids.get(trigger);
-    if (!id) return;
     openTimer = window.setTimeout(() => {
       openTimer = 0;
-      if (pointerTrigger === trigger) show(trigger, id, false);
+      if (pointerTrigger === trigger) show(trigger, false);
     }, HOVER_DELAY);
   }
 
@@ -275,7 +357,7 @@ export function createTaskPreview(
       if (
         pointerTrigger === activeTrigger ||
         pointerInPopup ||
-        focus === activeTrigger ||
+        (focus === activeTrigger && focus?.matches(":focus-visible")) ||
         (focus instanceof Node && popup.contains(focus))
       ) {
         return;
@@ -304,9 +386,8 @@ export function createTaskPreview(
   host.addEventListener("focusin", (event) => {
     const trigger = boundButton(event.target);
     if (!trigger) return;
-    if (suppressedFocus === trigger) return;
-    const id = ids.get(trigger);
-    if (id) show(trigger, id, false);
+    if (suppressedFocus === trigger || !trigger.matches(":focus-visible")) return;
+    show(trigger, false);
   });
 
   host.addEventListener("focusout", (event) => {
@@ -320,10 +401,8 @@ export function createTaskPreview(
     if (event.key !== "ArrowUp") return;
     const trigger = boundButton(event.target);
     if (!trigger) return;
-    const id = ids.get(trigger);
-    if (!id) return;
     event.preventDefault();
-    show(trigger, id, true);
+    show(trigger, true);
   });
 
   popup.addEventListener("pointerenter", () => {
@@ -343,31 +422,27 @@ export function createTaskPreview(
   });
 
   popup.addEventListener("keydown", (event) => {
-    if (event.key === "ArrowDown" || (event.key === "Tab" && event.shiftKey && document.activeElement === openButton)) {
+    if (event.key === "ArrowDown" || (event.key === "Tab" && event.shiftKey &&
+      document.activeElement === popup.querySelector(".desk-task-preview-action"))) {
       event.preventDefault();
       dismiss(true);
     }
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      const item = (event.target as Element).closest(".desk-task-preview-item");
+      const next = event.key === "ArrowLeft" ? item?.previousElementSibling : item?.nextElementSibling;
+      event.preventDefault();
+      next?.querySelector<HTMLButtonElement>(".desk-task-preview-action")?.focus();
+    }
   });
 
-  openButton.addEventListener("click", () => {
-    const id = activeId;
-    if (!id || !options.describe(id)) {
-      dismiss(false);
-      return;
-    }
-    dismiss(true);
-    options.activate(id);
+  host.addEventListener("scroll", () => {
+    if (!activeTrigger) return;
+    const box = activeTrigger.getBoundingClientRect();
+    const viewport = host.getBoundingClientRect();
+    if (box.right <= viewport.left || box.left >= viewport.right) dismiss(false);
+    else place(activeTrigger);
   });
-
-  closeButton.addEventListener("click", () => {
-    const id = activeId;
-    if (!id || !options.describe(id)) {
-      dismiss(false);
-      return;
-    }
-    dismiss(true);
-    void options.close(id);
-  });
+  window.addEventListener("blur", () => dismiss(false));
 
   document.addEventListener(
     "pointerdown",
@@ -397,15 +472,34 @@ export function createTaskPreview(
   );
 
   return {
-    bind(button, id, records) {
-      ids.set(button, id);
-      if (records.length > 1) groups.set(button, records);
+    bind(button: HTMLButtonElement, ids: readonly string[], front: string, pressed: boolean) {
+      groups.set(button, ids);
+      for (const id of ids) buttons.set(id, button);
+      sync(front);
+      button.addEventListener("click", () => {
+        if (ids.length > 1) show(button, true);
+        else if (pressed) options.minimize(front);
+        else options.activate(front);
+      });
+      button.addEventListener("auxclick", (event) => {
+        if (event.button !== 1) return;
+        event.preventDefault();
+        hide();
+        void options.close(front);
+      });
       if (button.title && !button.hasAttribute("aria-label")) button.setAttribute("aria-label", button.title);
       button.removeAttribute("title");
       button.setAttribute("aria-haspopup", "dialog");
       button.setAttribute("aria-controls", popup.id);
       button.setAttribute("aria-expanded", "false");
     },
+    reset() {
+      dismiss(false);
+      buttons.clear();
+      markActiveRead();
+      for (const id of unread.keys()) if (!options.exists(id)) unread.delete(id);
+    },
     hide,
+    sync,
   };
 }

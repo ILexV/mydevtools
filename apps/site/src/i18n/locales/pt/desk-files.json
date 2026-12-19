@@ -1,0 +1,20 @@
+{
+  "DeskFilesPin": "Adicionar à área de trabalho",
+  "DeskFilesRemoved": "Removido da área de trabalho",
+  "DeskFilesStorageError": "O navegador não conseguiu acessar as cópias locais. Talvez as alterações não tenham sido salvas.",
+  "DeskFilesKept": "Salvo neste navegador",
+  "DeskFilesTemporary": "Temporário · apenas nesta aba",
+  "DeskFilesKeys": "Clique duas vezes para abrir · Espaço para visualizar · F2 para renomear · Delete para remover",
+  "DeskFilesRename": "Renomear",
+  "DeskFilesExists": "Já existe um item com esse nome nesta pasta.",
+  "DeskFilesOpenWith": "Abrir com…",
+  "DeskFilesDownload": "Baixar",
+  "DeskFilesEdit": "Editar como texto",
+  "DeskFilesAdd": "Adicionar arquivos",
+  "DeskFilesMove": "Mover para…",
+  "DeskFilesPreview": "Pré-visualizar",
+  "DeskFilesKeep": "Salvar arquivo e caminho neste navegador",
+  "DeskFilesKeepFolder": "Salvar pasta e conteúdo atual neste navegador",
+  "DeskFilesForget": "Apagar cópias locais e manter na aba",
+  "DeskFilesCycle": "Não é possível mover uma pasta para dentro dela mesma ou de uma subpasta."
+}

@@ -2,6 +2,7 @@
 import Icon from "@/components/Icon.astro";
 import { t } from "@/i18n/messages";
 import { localizedPath } from "@/lib/url";
+import { usesLocalAgent } from "@/lib/offline-storage";
 import type { LocaleCode } from "@/registry/locales";
 import type { Tool } from "@/registry/tools";
 
@@ -10,7 +11,7 @@ const { lang, tool } = Astro.props;
 const label = (key: string) => t(lang, "privacy", key);
 // The subnet calculator is pure WASM. ASN uses the agent's bundled prefix
 // snapshot, unlike the other agent tools that contact a network destination.
-const agent = tool.category === "networking" && tool.slug !== "ip-subnet-calculator";
+const agent = usesLocalAgent(tool);
 const network = agent && tool.slug !== "asn-lookup";
 const images = tool.slug === "markdown-preview";
 ---

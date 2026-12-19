@@ -1,0 +1,17 @@
+{
+  "LookProject": "Personalisierung · Dieses Projekt",
+  "LookDevice": "Anzeige · Alle Projekte",
+  "LookLagoon": "Lagune",
+  "LookLinen": "Leinen",
+  "LookIris": "Schwertlilie",
+  "LookMode": "Farbschema",
+  "LookSite": "Wie auf der Website",
+  "LookLight": "Hell",
+  "LookDark": "Dunkel",
+  "LookAccent": "Akzentfarbe",
+  "LookTransparency": "Transparenz der Leisten",
+  "LookBlur": "Hintergrundunschärfe der Leisten",
+  "LookScale": "Skalierung der Oberfläche",
+  "LookFont": "Schriftgröße der Editoren",
+  "LookReduceMotion": "Animationen deaktivieren"
+}

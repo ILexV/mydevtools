@@ -1,0 +1,20 @@
+{
+  "DeskFilesPin": "Auf den Desktop legen",
+  "DeskFilesRemoved": "Vom Desktop entfernt",
+  "DeskFilesStorageError": "Der Browser konnte nicht auf die lokalen Kopien zugreifen. Änderungen wurden eventuell nicht gespeichert.",
+  "DeskFilesKept": "In diesem Browser gespeichert",
+  "DeskFilesTemporary": "Temporär · nur in diesem Tab",
+  "DeskFilesKeys": "Doppelklick zum Öffnen · Leertaste für Vorschau · F2 zum Umbenennen · Entf zum Löschen",
+  "DeskFilesRename": "Umbenennen",
+  "DeskFilesExists": "Dieser Ordner enthält bereits ein Element mit diesem Namen.",
+  "DeskFilesOpenWith": "Öffnen mit…",
+  "DeskFilesDownload": "Herunterladen",
+  "DeskFilesEdit": "Als Text bearbeiten",
+  "DeskFilesAdd": "Dateien hinzufügen",
+  "DeskFilesMove": "Verschieben nach…",
+  "DeskFilesPreview": "Vorschau",
+  "DeskFilesKeep": "Datei und Ordnerpfad in diesem Browser speichern",
+  "DeskFilesKeepFolder": "Ordner mit aktuellem Inhalt in diesem Browser speichern",
+  "DeskFilesForget": "Lokale Kopien löschen, im Tab behalten",
+  "DeskFilesCycle": "Ein Ordner kann nicht in sich selbst oder einen seiner Unterordner verschoben werden."
+}

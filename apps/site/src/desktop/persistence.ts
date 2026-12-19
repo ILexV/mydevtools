@@ -8,6 +8,7 @@
 
 import { MAX_DESKTOPS, type Bounds, type DeskState, type DeskWindow, type ShortcutPositions, type VirtualDesktop, type WindowSet } from "./types.ts";
 import { WALLPAPER_PRESETS, type WallpaperPresetId } from "./wallpaper.ts";
+import { readDeskAppearance, readProjectTheme, type DeskAppearance, type ProjectTheme } from "./appearance-prefs.ts";
 import { canReceive } from "../scripts/transfer-specs.ts";
 import { linkProblem, type WindowLink } from "./links.ts";
 import { windowMetadata } from "./window-meta.ts";
@@ -47,6 +48,8 @@ export interface CustomFolder {
 }
 
 export interface DeskPrefs {
+  appearance: DeskAppearance;
+  projectTheme: ProjectTheme;
   preset: WallpaperPresetId;
   fit: "cover" | "contain";
   /** 0–60, applied as a dark veil over the wallpaper. */
@@ -81,6 +84,8 @@ export interface DeskPrefs {
 
 export function defaultPrefs(categoryIds: readonly string[]): DeskPrefs {
   return {
+    appearance: readDeskAppearance(),
+    projectTheme: readProjectTheme(),
     preset: "dusk",
     fit: "cover",
     dim: 0,
@@ -247,6 +252,8 @@ export function parsePrefs(
     : [];
   const pinned = pinnedIds.slice(0, deskPinnedCount(pinnedIds.length));
   return {
+    appearance: parsed.appearance ? readDeskAppearance(parsed.appearance) : fallback.appearance,
+    projectTheme: parsed.projectTheme ? readProjectTheme(parsed.projectTheme) : fallback.projectTheme,
     preset,
     fit,
     dim,
@@ -423,6 +430,7 @@ export function readWorkspaceData(
         (item.previousBounds !== undefined && !previousBounds) ||
         (item.tabActive !== undefined && (typeof item.tabActive !== "boolean" || !groupId)) ||
         item.customTitle !== metadata.customTitle || item.tabColor !== metadata.tabColor ||
+        item.opacity !== metadata.opacity || (item.alwaysOnTop !== undefined && typeof item.alwaysOnTop !== "boolean") ||
         (item.tabPinned !== undefined && typeof item.tabPinned !== "boolean"))) return null;
     windows.push({
       slug: item.slug,

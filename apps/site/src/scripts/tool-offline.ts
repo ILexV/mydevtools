@@ -1,10 +1,7 @@
 import { formatBytes } from "@/lib/format";
 import { withBase } from "@/lib/url";
 
-// These are the two runtime caches consulted by sw-template.js. Never count a
-// waiting worker's precache or rely on the HTTP cache or navigator.onLine.
-const PAGES = "mdt-sw-pages";
-const ASSETS = "mdt-sw-assets";
+import { OFFLINE_ASSETS, OFFLINE_PAGES, packName } from "@/lib/offline-storage";
 
 function bindOffline(root: HTMLElement) {
   const manifest = root.dataset.offlineAssets!;
@@ -16,6 +13,7 @@ function bindOffline(root: HTMLElement) {
   const status = root.querySelector("span")!;
   const button = root.querySelector("button")!;
   const page = location.pathname;
+  const pack = packName(document.documentElement.lang);
   const marker = `data-offline-assets="${manifest}"`;
   const worker = new URL(withBase("sw.js"), location.origin).href;
   let checking = 0;
@@ -30,12 +28,17 @@ function bindOffline(root: HTMLElement) {
   }
 
   async function inspect() {
-    const cached = await caches.match(page, { cacheName: PAGES });
+    // A pack is installed atomically. A later visit may have a newer marker
+    // but the saved version is still available and is updated as a unit.
+    if ((await caches.match(page, { cacheName: pack, ignoreVary: true }))?.ok) {
+      return { needsPage: false, missing: [], bytes: 0 };
+    }
+    const cached = await caches.match(page, { cacheName: OFFLINE_PAGES });
     const needsPage = !cached?.ok || !(await cached.text()).includes(marker);
     const missing: string[] = [];
     let bytes = 0;
     await Promise.all(Array.from(assets, async ([url, size]) => {
-      if (!(await caches.match(url, { cacheName: ASSETS, ignoreVary: true }))?.ok) {
+      if (!(await caches.match(url, { cacheName: OFFLINE_ASSETS, ignoreVary: true }))?.ok) {
         missing.push(url);
         bytes += size;
       }
@@ -69,10 +72,10 @@ function bindOffline(root: HTMLElement) {
       if (needsPage) {
         const response = await fetch(page, { cache: "no-store" });
         if (!response.ok || !(await response.clone().text()).includes(marker)) throw new Error("page-version");
-        await (await caches.open(PAGES)).put(page, response);
+        await (await caches.open(OFFLINE_PAGES)).put(page, response);
       }
       if (missing.length) {
-        const cache = await caches.open(ASSETS);
+        const cache = await caches.open(OFFLINE_ASSETS);
         // Keep memory bounded even for tools with multiple large WASM bundles.
         for (const url of missing) {
           const response = await fetch(url, { cache: "no-store" });

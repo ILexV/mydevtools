@@ -53,7 +53,7 @@ import {
 import { tagHighlighter, tags as t } from "@lezer/highlight";
 import { announce } from "@/scripts/tool-ui";
 
-export type EditorLanguage = "json" | "html" | "xml" | "yaml" | "typescript" | "sql" | "text";
+export type EditorLanguage = "json" | "html" | "xml" | "yaml" | "javascript" | "typescript" | "sql" | "text";
 export type IndentStyle = number | "tab";
 
 export interface EditorOptions {
@@ -102,6 +102,10 @@ export interface EditorDiagnostic {
 /** Small editor surface the tool controllers use. */
 export interface MdtEditor {
   readonly view: EditorView;
+  /** Independent undo, selection and search state for another document in this view. */
+  createState(doc: string): EditorState;
+  /** Switch grammar without resetting undo or applying a late import to another tab. */
+  setLanguage(language: EditorLanguage): Promise<void>;
   getValue(): string;
   setValue(text: string): void;
   setIndent(style: IndentStyle): void;
@@ -123,6 +127,7 @@ const LANGUAGES: Record<Exclude<EditorLanguage, "text">, () => Promise<LanguageS
   html: () => import("@codemirror/lang-html").then((m) => m.html()),
   xml: () => import("@codemirror/lang-xml").then((m) => m.xml()),
   yaml: () => import("@codemirror/lang-yaml").then((m) => m.yaml()),
+  javascript: () => import("@codemirror/lang-javascript").then((m) => m.javascript({ jsx: true })),
   typescript: () => import("@codemirror/lang-javascript").then((m) => m.javascript({ typescript: true })),
   sql: () => import("@codemirror/lang-sql").then((m) => m.sql({ dialect: m.StandardSQL })),
 };
@@ -309,6 +314,8 @@ const stickyHeaderMargin = EditorView.scrollMargins.of((view) => {
 /** Creates an editor inside `host` (language chunk loaded on demand). */
 export async function createEditor(host: HTMLElement, opts: EditorOptions): Promise<MdtEditor> {
   const language = await loadLanguage(opts.language);
+  const syntax = new Compartment();
+  let syntaxRevision = 0;
   const indent = new Compartment();
   const readOnly = Boolean(opts.readOnly);
 
@@ -353,7 +360,7 @@ export async function createEditor(host: HTMLElement, opts: EditorOptions): Prom
     diagnosticField,
     stickyHeaderMargin,
     mdtTheme,
-    language,
+    syntax.of(language),
   ];
   if (opts.phrases && Object.keys(opts.phrases).length) extensions.push(EditorState.phrases.of(opts.phrases));
   if (readOnly) {
@@ -375,7 +382,8 @@ export async function createEditor(host: HTMLElement, opts: EditorOptions): Prom
     if (u.docChanged && u.startState.field(diagnosticField) && !u.state.field(diagnosticField)) onDiagnosticEdited();
   }));
 
-  const view = new EditorView({ parent: host, state: EditorState.create({ doc: "", extensions }) });
+  const createState = (doc: string): EditorState => EditorState.create({ doc, extensions });
+  const view = new EditorView({ parent: host, state: createState("") });
   if (!readOnly) {
     // The desktop shell requests immutable input models without loading CodeMirror itself.
     view.contentDOM.addEventListener("mdt:input-snapshot", (event) => {
@@ -468,6 +476,14 @@ export async function createEditor(host: HTMLElement, opts: EditorOptions): Prom
 
   return {
     view,
+    createState,
+    async setLanguage(language) {
+      const revision = ++syntaxRevision;
+      const next = await loadLanguage(language);
+      if (revision === syntaxRevision && syntax.get(view.state) !== next) {
+        view.dispatch({ effects: syntax.reconfigure(next) });
+      }
+    },
     getValue: () => view.state.doc.toString(),
     setValue(text: string) {
       view.dispatch({

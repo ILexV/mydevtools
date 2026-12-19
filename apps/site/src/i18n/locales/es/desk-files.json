@@ -1,0 +1,20 @@
+{
+  "DeskFilesPin": "Añadir al escritorio",
+  "DeskFilesRemoved": "Eliminado del escritorio",
+  "DeskFilesStorageError": "El navegador no pudo acceder a las copias locales. Puede que no se hayan guardado los cambios.",
+  "DeskFilesKept": "Guardado en este navegador",
+  "DeskFilesTemporary": "Temporal · solo en esta pestaña",
+  "DeskFilesKeys": "Doble clic para abrir · Espacio para previsualizar · F2 para renombrar · Supr para eliminar",
+  "DeskFilesRename": "Cambiar nombre",
+  "DeskFilesExists": "Ya hay un elemento con ese nombre en esta carpeta.",
+  "DeskFilesOpenWith": "Abrir con…",
+  "DeskFilesDownload": "Descargar",
+  "DeskFilesEdit": "Editar como texto",
+  "DeskFilesAdd": "Añadir archivos",
+  "DeskFilesMove": "Mover a…",
+  "DeskFilesPreview": "Vista previa",
+  "DeskFilesKeep": "Guardar el archivo y su ruta en este navegador",
+  "DeskFilesKeepFolder": "Guardar la carpeta y su contenido actual en este navegador",
+  "DeskFilesForget": "Eliminar las copias locales y conservarlas en la pestaña",
+  "DeskFilesCycle": "No se puede mover una carpeta dentro de sí misma ni de una subcarpeta."
+}

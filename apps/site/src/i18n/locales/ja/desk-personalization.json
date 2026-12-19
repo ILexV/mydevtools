@@ -1,0 +1,17 @@
+{
+  "LookProject": "カスタマイズ · このプロジェクト",
+  "LookDevice": "表示 · すべてのプロジェクト",
+  "LookLagoon": "ラグーン",
+  "LookLinen": "リネン",
+  "LookIris": "アイリス",
+  "LookMode": "テーマ",
+  "LookSite": "サイトに合わせる",
+  "LookLight": "ライト",
+  "LookDark": "ダーク",
+  "LookAccent": "アクセントカラー",
+  "LookTransparency": "パネルの透明度",
+  "LookBlur": "パネルのぼかし",
+  "LookScale": "画面の表示倍率",
+  "LookFont": "エディターの文字サイズ",
+  "LookReduceMotion": "アニメーションを無効にする"
+}

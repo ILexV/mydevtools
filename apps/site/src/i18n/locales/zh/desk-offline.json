@@ -1,0 +1,23 @@
+{
+  "OfflineTitle": "离线工具和更新",
+  "OfflineHint": "下载当前语言的桌面和模块，包括 WebAssembly。网络操作仍需联网。已安装的应用会恢复上次的项目和窗口布局，但不会恢复未保存的输入。",
+  "OfflineSave": "全部下载",
+  "OfflineRefresh": "更新离线包",
+  "OfflineSaving": "正在下载… 请保持此标签页打开。",
+  "OfflineSaved": "离线包已下载。",
+  "OfflineClear": "移除离线包",
+  "OfflineConfirm": "移除此语言的离线包？项目、文件和自动缓存的页面将保留。",
+  "OfflineCleared": "离线包已移除。",
+  "OfflineFailed": "无法更改离线包。请检查网络连接和可用空间。",
+  "OfflineReady": "离线可用",
+  "OfflineMissing": "未下载",
+  "OfflineAgent": "需要代理程序",
+  "OfflineUnavailable": "离线存储不可用",
+  "OfflineNoPlan": "请联网以检查离线包",
+  "OfflineUpdate": "更新已就绪",
+  "OfflineActivate": "应用更新，不刷新页面",
+  "OfflineActivated": "已应用更新。完成工作后，重新打开应用即可加载新版本。",
+  "OfflineMonitor": "在显示器上打开…",
+  "OfflineScreen": "显示器",
+  "OfflineMonitorDenied": "请允许浏览器管理窗口以选择显示器。"
+}

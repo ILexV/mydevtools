@@ -85,11 +85,27 @@ test("custom domain: assets, canonical and sitemap use the mydevtools.app root",
 
 test("manifest: valid, base-aware, has 192 + 512 icons", { skip }, () => {
   const m = JSON.parse(read("manifest.webmanifest"));
-  assert.equal(m.start_url, "/?source=pwa");
+  assert.equal(m.id, "/?source=pwa", "existing installations retain their app id");
+  assert.equal(m.start_url, "/launch/?source=pwa");
+  assert.ok(has("launch/index.html"), "installed app entry point");
   assert.equal(m.scope, "/");
   assert.ok(m.icons.length >= 2, ">= 2 icons");
   assert.ok(m.icons.some((i) => i.sizes === "192x192"), "has 192");
   assert.ok(m.icons.some((i) => i.sizes === "512x512"), "has 512");
+});
+
+test("offline downloads cover the desktop, all tools, editor and emitted WASM, not private pages", { skip }, () => {
+  const wasm = readdirSync(new URL("_astro/", DIST)).filter((path) => path.endsWith(".wasm"));
+  for (const lang of LANGS) {
+    const { files } = JSON.parse(read(`${lang}/desktop/offline.json`));
+    const html = read(`${lang}/desktop/index.html`);
+    const { tools } = JSON.parse(html.match(/<script[^>]*id="desk-data"[^>]*>([^<]+)<\/script>/)[1]);
+    assert.ok(files["/launch/"] && files[`/${lang}/desktop/`]);
+    for (const { href } of tools) assert.ok(files[href], `${lang}: ${href}`);
+    for (const file of wasm) assert.ok(files[`/_astro/${file}`], `${lang}: ${file}`);
+    assert.ok(Object.keys(files).some((path) => path.startsWith("/_astro/codemirror-kit.")));
+    assert.ok(!Object.keys(files).some((path) => /^\/(?:admin|api|cdn-cgi|downloads)\//.test(path)));
+  }
 });
 
 test("sw.js: no leftover placeholders, versioned precache, base-prefixed", { skip }, () => {

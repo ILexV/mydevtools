@@ -1,0 +1,17 @@
+{
+  "SurfaceNote": "Create note",
+  "SurfaceProject": "Create project",
+  "SurfacePaste": "Paste from clipboard",
+  "SurfaceReading": "Reading the clipboard…",
+  "SurfaceManual": "The browser couldn’t read the clipboard. Paste into the field below to choose a tool.",
+  "SurfaceEmpty": "The clipboard contains no supported text or files.",
+  "SurfaceAddFiles": "Add to desktop",
+  "SurfaceBack": "Back",
+  "SurfaceSort": "Sort icons by",
+  "SurfaceName": "Name",
+  "SurfaceCategory": "Category",
+  "SurfaceFrequency": "Most used first",
+  "SurfaceView": "Icon size and widgets",
+  "SurfaceNoRoom": "Not enough space to tile all windows. Enlarge the desktop or group windows into tabs.",
+  "SurfaceAppearance": "Personalization and settings"
+}

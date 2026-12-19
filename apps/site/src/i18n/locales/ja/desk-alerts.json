@@ -1,0 +1,12 @@
+{
+  "AlertsTitle": "通知センター",
+  "AlertsDnd": "おやすみモード",
+  "AlertsClear": "すべて消去",
+  "AlertsEmpty": "通知はまだありません",
+  "AlertsFocus": "ウィンドウに移動",
+  "AlertsError": "ツールでエラーが発生しました",
+  "AlertsConnected": "ローカルエージェントに接続しました",
+  "AlertsDisconnected": "ローカルエージェントとの接続が切れました",
+  "AlertsUpdate": "サイトの更新準備ができました",
+  "AlertsReview": "更新を確認"
+}

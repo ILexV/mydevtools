@@ -1,0 +1,7 @@
+{
+  "PlacementOnTop": "Always on top",
+  "PlacementUnpin": "Stop keeping this window on top",
+  "PlacementOpacity": "Window opacity",
+  "PlacementMinimizeOthers": "Minimize other windows",
+  "PlacementReopen": "Reopen the last closed window"
+}

@@ -1,0 +1,23 @@
+{
+  "OfflineTitle": "오프라인 도구 및 업데이트",
+  "OfflineHint": "현재 언어의 데스크톱과 WebAssembly를 포함한 모듈을 다운로드합니다. 네트워크 작업에는 연결이 필요합니다. 설치된 앱은 마지막 프로젝트와 창 배치를 복원하지만 저장하지 않은 입력은 복원하지 않습니다.",
+  "OfflineSave": "모두 다운로드",
+  "OfflineRefresh": "다운로드 업데이트",
+  "OfflineSaving": "다운로드 중… 탭을 닫지 마세요.",
+  "OfflineSaved": "오프라인 다운로드가 완료되었습니다.",
+  "OfflineClear": "다운로드 삭제",
+  "OfflineConfirm": "이 언어의 오프라인 패키지를 삭제할까요? 프로젝트, 파일, 자동으로 캐시된 페이지는 유지됩니다.",
+  "OfflineCleared": "오프라인 다운로드가 삭제되었습니다.",
+  "OfflineFailed": "다운로드를 변경할 수 없습니다. 연결과 여유 공간을 확인하세요.",
+  "OfflineReady": "오프라인 사용 가능",
+  "OfflineMissing": "저장 안 됨",
+  "OfflineAgent": "에이전트 필요",
+  "OfflineUnavailable": "오프라인 저장소를 사용할 수 없음",
+  "OfflineNoPlan": "패키지를 확인하려면 네트워크에 연결하세요",
+  "OfflineUpdate": "업데이트 준비 완료",
+  "OfflineActivate": "새로고침 없이 적용",
+  "OfflineActivated": "업데이트가 적용되었습니다. 작업을 마친 후 앱을 다시 열어 새 버전을 불러오세요.",
+  "OfflineMonitor": "모니터에서 열기…",
+  "OfflineScreen": "모니터",
+  "OfflineMonitorDenied": "모니터를 선택하려면 브라우저에서 창 관리를 허용하세요."
+}

@@ -1,39 +1,23 @@
 import { formatBytes } from "@/lib/format";
-import { SOURCES } from "@/scripts/transfer-specs";
-import type { FrameFileOffer, TransferDelivery } from "./frame-bridge.ts";
+import { FILE_DRAG, temporaryFile } from "./drop-data.ts";
+import { readText } from "./drops.ts";
+import type { FrameFileOffer } from "./frame-bridge.ts";
 import { createShelfPreview, fileKind, type ShelfFile } from "./shelf-preview.ts";
 import { createShelfTasks } from "./shelf-tasks.ts";
+import type { DeskAlerts } from "./alerts.ts";
 import type { ShelfOperation } from "./shelf-jobs.ts";
 import "./shelf.css";
 
 interface ShelfActions {
   text(key: string): string;
-  showToast(message: string): void;
+  alerts: DeskAlerts;
+  addDeskFiles(files: File[]): void;
+  glyph(name: string, size: number): string;
   toolLabel(slug: string): string;
   toolActivity: ReadonlyMap<string, { value: number | null; label: string }>;
   frameFor(id: string): HTMLIFrameElement | null;
   activate(id: string): void;
   showOpenWith(files: File[], x: number, y: number): void;
-  handFiles(frame: HTMLIFrameElement, files: File[]): void;
-  acceptedMediaType(slug: string, preferred: string): string | null;
-  deliverTo(frame: HTMLIFrameElement, delivery: TransferDelivery): void;
-}
-
-const FILE_DRAG = "application/x-mdt-shelf-file";
-const TEXT_DRAG = "application/x-mdt-transfer";
-
-/** Only a registered result grip supplies a file name and MIME type, never arbitrary dragged HTML. */
-function textResult(data: DataTransfer) {
-  if (!data.types.includes(TEXT_DRAG)) return null;
-  let source: unknown;
-  try {
-    source = JSON.parse(data.getData(TEXT_DRAG))?.sourceSlug;
-  } catch {
-    return null;
-  }
-  if (typeof source !== "string" || !Object.hasOwn(SOURCES, source)) return null;
-  const payload = data.getData("text/plain");
-  return payload ? { source, payload, mediaType: SOURCES[source]!.mediaType } : null;
 }
 
 /** Shared across desktops in one tab. Neither the files nor their history go into layout data. */
@@ -57,6 +41,13 @@ export function createDesktopShelf(actions: ShelfActions) {
   const empty = panel.querySelector<HTMLElement>("[data-shelf-empty]")!;
   const selected = panel.querySelector<HTMLElement>("[data-shelf-selected]")!;
   const openSelected = panel.querySelector<HTMLButtonElement>("[data-shelf-open]")!;
+  const pinSelected = document.createElement("button");
+  pinSelected.type = "button";
+  pinSelected.className = "ds-btn ds-btn-small";
+  pinSelected.dataset.shelfDesktop = "";
+  pinSelected.textContent = actions.text("DeskFilesPin");
+  pinSelected.disabled = true;
+  openSelected.after(pinSelected);
   const archive = panel.querySelector<HTMLButtonElement>("[data-shelf-zip]")!;
   const operation = panel.querySelector<HTMLSelectElement>("[data-shelf-operation]")!;
   const run = panel.querySelector<HTMLButtonElement>("[data-shelf-run]")!;
@@ -152,7 +143,7 @@ export function createDesktopShelf(actions: ShelfActions) {
     all.checked = count > 0 && count === visible.length;
     all.indeterminate = count > 0 && count < visible.length;
     selected.textContent = `${count} / ${visible.length}`;
-    openSelected.disabled = archive.disabled = run.disabled = !count;
+    pinSelected.disabled = openSelected.disabled = archive.disabled = run.disabled = !count;
   }
   function render() {
     dirty = false;
@@ -225,6 +216,11 @@ export function createDesktopShelf(actions: ShelfActions) {
     actions.showOpenWith(inputs, box.left, box.top);
   }
   openSelected.addEventListener("click", () => openWith(openSelected, chosen()));
+  function pin(inputs: File[]) {
+    show(false);
+    actions.addDeskFiles(inputs);
+  }
+  pinSelected.addEventListener("click", () => pin(chosen()));
   for (const button of [run, archive]) button.addEventListener("click", () => {
     tasks.enqueue(button === archive ? "zip" : operation.value as ShelfOperation, chosen());
     show(true, "tasks");
@@ -293,6 +289,15 @@ export function createDesktopShelf(actions: ShelfActions) {
     const open = row.querySelector<HTMLButtonElement>("[data-file-open]")!;
     open.addEventListener("click", () => openWith(open, [item.file]));
     row.querySelector("[data-file-preview]")!.addEventListener("click", () => preview.open(item));
+    const desktop = document.createElement("button");
+    desktop.type = "button";
+    desktop.className = "desk-win-btn";
+    desktop.dataset.fileDesktop = "";
+    desktop.title = text("DeskFilesPin");
+    desktop.setAttribute("aria-label", desktop.title);
+    desktop.innerHTML = actions.glyph("desktop", 16);
+    desktop.addEventListener("click", () => pin([item.file]));
+    open.after(desktop);
     row.querySelector("[data-file-remove]")!.addEventListener("click", () => {
       tasks.discard(item.file);
       remove(item);
@@ -328,18 +333,17 @@ export function createDesktopShelf(actions: ShelfActions) {
   for (const zone of [toggle, panel]) {
     zone.addEventListener("dragover", (event) => {
       const types = event.dataTransfer?.types;
-      if (types?.includes("Files") || types?.includes(TEXT_DRAG)) event.preventDefault();
+      if (types?.includes("Files") || types?.includes(FILE_DRAG) || types?.includes("text/plain")) event.preventDefault();
     });
     zone.addEventListener("drop", (event) => {
       const data = event.dataTransfer;
       if (!data) return;
-      if (data.files.length) addInputs(data.files);
+      const inputs = takeDrag(data) ?? data.files;
+      if (inputs.length) addInputs(inputs);
       else {
-        const result = textResult(data);
+        const result = readText(data);
         if (!result) return;
-        const { source, mediaType, payload } = result;
-        const ext = mediaType === "text/plain" ? "txt" : mediaType.split("/")[1];
-        add(new File([payload], `${source}.${ext}`, { type: mediaType }), actions.toolLabel(source));
+        add(temporaryFile(result), result.source ? actions.toolLabel(result.source) : undefined);
         refresh();
       }
       event.preventDefault();
@@ -348,32 +352,13 @@ export function createDesktopShelf(actions: ShelfActions) {
     });
   }
 
-  function dropFile(event: DragEvent, id?: string): boolean {
-    if (!drag || event.dataTransfer?.getData(FILE_DRAG) !== drag.token) return false;
-    event.preventDefault();
-    event.stopPropagation();
+  function takeDrag(data: DataTransfer): File[] | null {
+    if (!drag || data.getData(FILE_DRAG) !== drag.token) return null;
     const inputs = drag.files;
     endDrag();
-    const target = event.target as Node;
-    if (toggle.contains(target) || panel.contains(target)) {
-      show(true, "files");
-      return true;
-    }
     show(false);
-    const frame = id && actions.frameFor(id);
-    if (id && frame) {
-      actions.activate(id);
-      actions.handFiles(frame, inputs);
-    } else actions.showOpenWith(inputs, event.clientX, event.clientY);
-    return true;
+    return inputs;
   }
-  document.addEventListener("dragover", (event) => {
-    if (drag && event.dataTransfer?.types.includes(FILE_DRAG)) event.preventDefault();
-  });
-  document.addEventListener("drop", (event) => {
-    const target = (event.target as Element).closest<HTMLElement>(".desk-window");
-    dropFile(event, target?.dataset.activeId);
-  }, true);
   document.addEventListener("dragend", endDrag);
 
   function attach(frame: HTMLIFrameElement, doc: Document, id: string): void {
@@ -382,6 +367,13 @@ export function createDesktopShelf(actions: ShelfActions) {
     const results = new WeakMap<Blob, WeakRef<ShelfFile>>();
     const latest = new WeakMap<HTMLDetailsElement, WeakRef<ShelfFile>>();
     const offers = new WeakMap<HTMLDetailsElement, FrameFileOffer>();
+    const resultImage = doc.querySelector<HTMLImageElement>("[data-ic-result]");
+    let imageHost: HTMLDetailsElement | undefined;
+    // The divider still slides from the handle or original side. A mouse drag
+    // directly on the converted side carries the actual output, not a blob URL.
+    resultImage?.addEventListener("pointerdown", (event) => {
+      if (imageHost && event.pointerType === "mouse" && event.button === 0) event.stopPropagation();
+    });
     let origins: WeakRef<ShelfFile>[] = [];
     function received(inputs: FileList) {
       addInputs(inputs);
@@ -414,7 +406,14 @@ export function createDesktopShelf(actions: ShelfActions) {
       offers.set(host, offer);
       const summary = host.querySelector("summary")!;
       summary.draggable = true;
-      summary.title = fileTemplate.content.firstElementChild!.getAttribute("title")!;
+      summary.title = text("TransferDragFile");
+      summary.classList.add("mdt-transfer-drag");
+      if (resultImage && offer.type.startsWith("image/")) {
+        imageHost = host;
+        resultImage.draggable = true;
+        resultImage.classList.add("mdt-transfer-drag");
+        resultImage.title = summary.title;
+      }
       const handle = offer.getHandle?.();
       if (handle) {
         const generation = epoch;
@@ -425,14 +424,24 @@ export function createDesktopShelf(actions: ShelfActions) {
     });
     for (const host of doc.querySelectorAll("[data-result-open-with]")) host.dispatchEvent(new Event("mdt:collect-result"));
     doc.addEventListener("dragstart", (event) => {
-      const host = (event.target as Element).closest<HTMLDetailsElement>("[data-result-open-with]");
+      const target = event.target as Element;
+      if (target.nodeType !== Node.ELEMENT_NODE) return;
+      if (target.matches("[data-imgv-preview], [data-imgr-preview], [data-imgc-preview]")) {
+        const file = origins[0]?.deref()?.file;
+        if (!file) return event.preventDefault();
+        event.dataTransfer?.clearData();
+        beginDrag(event, [file]);
+        return;
+      }
+      const host = target === resultImage ? imageHost : target.closest<HTMLDetailsElement>("[data-result-open-with]");
       if (!host) return;
       const offer = offers.get(host);
       if (!offer) return;
       let item = latest.get(host)?.deref();
       if (offer.buildOnDemand || (!offer.getHandle?.() && (!item || !files.has(item.file)))) item = collect(offer, offer.getBlob());
-      if (item && files.has(item.file)) beginDrag(event, [item.file]);
-      else event.preventDefault();
+      if (!item || !files.has(item.file)) return event.preventDefault();
+      event.dataTransfer?.clearData();
+      beginDrag(event, [item.file]);
     });
     doc.addEventListener("dragend", endDrag);
     doc.addEventListener("pointerdown", () => { if (!panel.hidden) show(false); }, true);
@@ -440,34 +449,11 @@ export function createDesktopShelf(actions: ShelfActions) {
       const input = event.target as HTMLInputElement;
       if (input.type === "file" && input.files) received(input.files);
     }, true);
-    doc.addEventListener("dragover", (event) => {
-      const data = event.dataTransfer;
-      if (!data) return;
-      if ((drag && data.types.includes(FILE_DRAG)) || (data.types.includes(TEXT_DRAG) && actions.acceptedMediaType(slug, "text/plain"))) {
-        event.preventDefault();
-        data.dropEffect = "copy";
-      }
-    }, true);
     doc.addEventListener("drop", (event) => {
-      if (dropFile(event, id)) return;
       const data = event.dataTransfer;
-      if (!data) return;
-      if (data.files.length) {
-        // Keep native file drops on the tool's own drop zone intact.
-        received(data.files);
-        return;
-      }
-      const result = textResult(data);
-      if (!result) return;
-      const { payload } = result;
-      const mediaType = actions.acceptedMediaType(slug, result.mediaType);
-      if (!mediaType) return;
-      event.preventDefault();
-      event.stopPropagation();
-      actions.activate(id);
-      actions.deliverTo(frame, { type: "mdt:transfer-deliver", requestId: crypto.randomUUID(), targetSlug: slug, mediaType, payload });
+      if (data?.files.length && !data.types.includes(FILE_DRAG)) received(data.files);
     }, true);
   }
 
-  return { attach, sync: tasks.sync, addInputs };
+  return { attach, sync: tasks.sync, addInputs, beginDrag, takeDrag, save };
 }

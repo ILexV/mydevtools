@@ -1,0 +1,17 @@
+{
+  "SurfaceNote": "Criar nota",
+  "SurfaceProject": "Criar projeto",
+  "SurfacePaste": "Colar da área de transferência",
+  "SurfaceReading": "Lendo a área de transferência…",
+  "SurfaceManual": "O navegador não conseguiu ler a área de transferência. Cole o conteúdo no campo abaixo para escolher uma ferramenta.",
+  "SurfaceEmpty": "A área de transferência não contém texto nem arquivos compatíveis.",
+  "SurfaceAddFiles": "Adicionar à área de trabalho",
+  "SurfaceBack": "Voltar",
+  "SurfaceSort": "Ordenar ícones por",
+  "SurfaceName": "Nome",
+  "SurfaceCategory": "Categoria",
+  "SurfaceFrequency": "Mais usados primeiro",
+  "SurfaceView": "Tamanho dos ícones e widgets",
+  "SurfaceNoRoom": "Não há espaço para todas as janelas. Amplie a área de trabalho ou agrupe as janelas em abas.",
+  "SurfaceAppearance": "Personalização e configurações"
+}

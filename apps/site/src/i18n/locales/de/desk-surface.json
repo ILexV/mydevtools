@@ -1,0 +1,17 @@
+{
+  "SurfaceNote": "Notiz erstellen",
+  "SurfaceProject": "Projekt erstellen",
+  "SurfacePaste": "Aus Zwischenablage einfügen",
+  "SurfaceReading": "Zwischenablage wird gelesen…",
+  "SurfaceManual": "Der Browser konnte die Zwischenablage nicht lesen. Füge den Inhalt unten ein, um ein Werkzeug auszuwählen.",
+  "SurfaceEmpty": "Die Zwischenablage enthält keinen unterstützten Text und keine unterstützten Dateien.",
+  "SurfaceAddFiles": "Zum Desktop hinzufügen",
+  "SurfaceBack": "Zurück",
+  "SurfaceSort": "Symbole sortieren nach",
+  "SurfaceName": "Bezeichnung",
+  "SurfaceCategory": "Kategorie",
+  "SurfaceFrequency": "Am häufigsten verwendet zuerst",
+  "SurfaceView": "Symbolgröße und Widgets",
+  "SurfaceNoRoom": "Nicht genug Platz für alle Fenster. Vergrößere den Desktop oder gruppiere Fenster als Tabs.",
+  "SurfaceAppearance": "Personalisierung und Einstellungen"
+}

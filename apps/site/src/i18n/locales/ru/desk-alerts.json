@@ -1,0 +1,12 @@
+{
+  "AlertsTitle": "Уведомления",
+  "AlertsDnd": "Не беспокоить",
+  "AlertsClear": "Очистить всё",
+  "AlertsEmpty": "Уведомлений пока нет",
+  "AlertsFocus": "Перейти к окну",
+  "AlertsError": "Ошибка инструмента",
+  "AlertsConnected": "Локальный агент подключён",
+  "AlertsDisconnected": "Локальный агент отключён",
+  "AlertsUpdate": "Обновление сайта готово",
+  "AlertsReview": "Посмотреть обновление"
+}

@@ -17,6 +17,7 @@ const labels: Record<string, string> = {
   "mdt.path-trace.v1": "Targets",
   "mdt.desktop.prefs.v1": "Preferences",
   "mdt.desktop.layout.v1": "Layout",
+  "mdt.desktop.locale.v1": "Language",
   "mdt.desktop.drafts.v1": "Document",
   "mdt.desktop.window-bounds.v1": "Layout",
   "mdt.tools.hash-calculator.algos.v1": "Settings",
@@ -59,6 +60,7 @@ export function webStorageItems(storage: Storage): StoredItem[] {
 
 const databases = [
   ["mdt.desktop", "files", "Wallpaper"],
+  ["mdt.desktop.files", "entries", "Document"],
   ["mdt-launch", "handles", "Launch"],
   ["mdt-handoff", "files", "Handoff"],
 ] as const;
@@ -97,6 +99,7 @@ function fileStore(name: string, store: string, clear = false): Promise<number |
       const data = row.value;
       bytes ??= 0;
       if (data instanceof Blob) bytes += data.size;
+      else if (data?.file instanceof Blob) bytes += data.file.size;
       else if (Array.isArray(data?.files)) {
         for (const file of data.files) if (file instanceof Blob) bytes += file.size;
       }
@@ -135,7 +138,7 @@ async function responseSize(response: Response) {
 export async function cacheItems(workerUrl: string): Promise<StoredItem[]> {
   const items: StoredItem[] = [];
   for (const name of await caches.keys()) {
-    const label = name === "mdt-sw-pages" ? "Pages" : name === "mdt-sw-assets" ? "Assets"
+    const label = name === "mdt-sw-pages" ? "Pages" : name === "mdt-sw-assets" || /^mdt-offline-[a-z]{2}$/.test(name) ? "Assets"
       : name.startsWith("mdt-sw-precache-") ? "Shell" : null;
     if (!label) continue;
     const cache = await caches.open(name);

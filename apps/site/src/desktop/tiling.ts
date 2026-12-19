@@ -134,6 +134,36 @@ export function layoutSchemes(desk: DeskSize): Scheme[] {
   return layouts;
 }
 
+/** Tile the whole project, not a subset. On tall or crowded screens, share the extra cells across rows. */
+export function autoTileScheme(desk: DeskSize, count: number): Scheme | null {
+  if (count < 2) return null;
+  if (count <= 4) {
+    const preset = layoutSchemes(desk).find((scheme) => scheme.cells.length === count);
+    if (preset) return preset;
+  }
+  const maxColumns = Math.floor((desk.width - GAP) / (MIN_WINDOW_WIDTH + GAP));
+  const maxRows = Math.floor((desk.height - GAP) / (MIN_WINDOW_HEIGHT + GAP));
+  if (maxColumns < 1 || maxRows < 1 || maxRows * maxColumns < count) return null;
+  const idealRows = Math.round(Math.sqrt(count * desk.height * MIN_WINDOW_WIDTH / (desk.width * MIN_WINDOW_HEIGHT)));
+  const rows = Math.max(Math.ceil(count / maxColumns), Math.min(count, maxRows, idealRows));
+  const cells: Bounds[] = [];
+  const height = desk.height - (rows + 1) * GAP;
+  for (let row = 0; row < rows; row++) {
+    const top = Math.round(row * height / rows);
+    const columns = Math.floor(count / rows) + Number(row < count % rows);
+    const width = desk.width - (columns + 1) * GAP;
+    for (let column = 0; column < columns; column++) {
+      const left = Math.round(column * width / columns);
+      cells.push({
+        x: left + (column + 1) * GAP, y: top + (row + 1) * GAP,
+        width: Math.round((column + 1) * width / columns) - left,
+        height: Math.round((row + 1) * height / rows) - top,
+      });
+    }
+  }
+  return { key: "SplitArrange", cells };
+}
+
 export const SCHEMES_KEY = "mdt.desktop.splits.v1";
 interface SavedScheme extends DeskSize { cells: Bounds[] }
 

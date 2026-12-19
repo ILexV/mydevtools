@@ -2,7 +2,8 @@
  * Desktop hotkeys shared by the shell and every tool iframe: the launcher
  * (Ctrl/⌘+K), window switching (Alt+` on Windows/Linux, Ctrl+` on macOS, where
  * Option+` types an accent) and Alt+Shift+arrows to dock, maximize or minimize,
- * plus Alt+Shift+W to close. Window keys stay out of text fields so word
+ * plus Alt+Shift+W to close and Alt+Shift+R to reopen where the browser
+ * reserves Ctrl/⌘+Shift+T. Window keys stay out of text fields so word
  * selection (Option+Shift+arrows) and typing keep working there.
  */
 
@@ -14,7 +15,8 @@ export type ShellCommand =
   | "dock-right"
   | "maximize"
   | "minimize"
-  | "close-window";
+  | "close-window"
+  | "reopen-window";
 
 export interface ShellKey {
   key: string;
@@ -24,6 +26,7 @@ export interface ShellKey {
   altKey: boolean;
   shiftKey: boolean;
   isComposing?: boolean;
+  repeat?: boolean;
 }
 
 /** Fields where the browser and the tool own the keyboard. Works across iframe realms. */
@@ -44,7 +47,13 @@ export function shellCommand(event: ShellKey, editable: boolean, mac: boolean): 
     const held = mac ? event.ctrlKey && !event.altKey : event.altKey && !event.ctrlKey;
     if (held) return event.shiftKey ? "previous-window" : "next-window";
   }
-  if (editable || !event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return null;
+  if (editable || !event.shiftKey) return null;
+  if (!event.repeat && !event.altKey && event.ctrlKey !== event.metaKey && (key === "t" || event.code === "KeyT")) {
+    return "reopen-window";
+  }
+  if (!event.altKey || event.ctrlKey || event.metaKey) return null;
+  // Chromium can also reserve Alt+Shift+T for focusing the browser toolbar.
+  if (!event.repeat && (key === "r" || event.code === "KeyR")) return "reopen-window";
   switch (event.code || event.key) {
     case "ArrowLeft":
       return "dock-left";

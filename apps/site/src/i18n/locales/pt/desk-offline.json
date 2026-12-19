@@ -1,0 +1,23 @@
+{
+  "OfflineTitle": "Ferramentas offline e atualizações",
+  "OfflineHint": "Baixe a área de trabalho e os módulos neste idioma, incluindo WebAssembly. Operações de rede exigem conexão. O aplicativo instalado restaura o último projeto e a disposição das janelas, mas não os dados não salvos.",
+  "OfflineSave": "Baixar tudo",
+  "OfflineRefresh": "Atualizar pacote",
+  "OfflineSaving": "Baixando… Mantenha a guia aberta.",
+  "OfflineSaved": "Pacote offline baixado.",
+  "OfflineClear": "Remover pacote",
+  "OfflineConfirm": "Remover o pacote offline deste idioma? Projetos, arquivos e páginas salvas automaticamente serão mantidos.",
+  "OfflineCleared": "Pacote offline removido.",
+  "OfflineFailed": "Não foi possível alterar o pacote. Verifique a conexão e o espaço livre.",
+  "OfflineReady": "Disponível offline",
+  "OfflineMissing": "Não salvo",
+  "OfflineAgent": "Exige agente",
+  "OfflineUnavailable": "Armazenamento offline indisponível",
+  "OfflineNoPlan": "Conecte-se para verificar os pacotes",
+  "OfflineUpdate": "Atualização pronta",
+  "OfflineActivate": "Aplicar sem recarregar",
+  "OfflineActivated": "Atualização aplicada. Quando terminar, reabra o aplicativo para carregar a nova versão.",
+  "OfflineMonitor": "Abrir em um monitor…",
+  "OfflineScreen": "Monitor",
+  "OfflineMonitorDenied": "Permita que o navegador gerencie janelas para escolher um monitor."
+}

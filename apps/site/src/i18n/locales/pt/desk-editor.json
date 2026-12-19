@@ -1,0 +1,22 @@
+{
+  "DeskEditTitle": "Editor de arquivos",
+  "DeskEditNew": "Novo",
+  "DeskEditHide": "Ocultar",
+  "DeskEditName": "Nome do arquivo",
+  "DeskEditLanguage": "Realce de sintaxe",
+  "DeskEditAuto": "Automático",
+  "DeskEditPlain": "Texto simples",
+  "DeskEditSave": "Salvar na área de trabalho",
+  "DeskEditDownload": "Baixar",
+  "DeskEditFind": "Localizar e substituir",
+  "DeskEditCompare": "Comparar com…",
+  "DeskEditSend": "Enviar para…",
+  "DeskEditInvalidName": "Digite um nome de arquivo válido.",
+  "DeskEditSaved": "Arquivo salvo na área de trabalho.",
+  "DeskEditUnsaved": "Alterações não salvas",
+  "DeskEditUntitled": "Sem título",
+  "DeskEditReadError": "Escolha um arquivo de texto UTF-8.",
+  "DeskEditLoadError": "Não foi possível carregar o editor ou o realce de sintaxe.",
+  "DeskEditDiscard": "Descartar alterações?",
+  "DeskEditDiscardBody": "Ao fechar “{name}”, as alterações não salvas serão perdidas."
+}

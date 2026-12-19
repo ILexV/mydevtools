@@ -1,0 +1,22 @@
+{
+  "DeskEditTitle": "File editor",
+  "DeskEditNew": "New",
+  "DeskEditHide": "Hide",
+  "DeskEditName": "File name",
+  "DeskEditLanguage": "Syntax highlighting",
+  "DeskEditAuto": "Auto",
+  "DeskEditPlain": "Plain text",
+  "DeskEditSave": "Save to desktop",
+  "DeskEditDownload": "Download",
+  "DeskEditFind": "Find and replace",
+  "DeskEditCompare": "Compare with…",
+  "DeskEditSend": "Send to…",
+  "DeskEditInvalidName": "Enter a valid file name.",
+  "DeskEditSaved": "Saved to the desktop.",
+  "DeskEditUnsaved": "Unsaved changes",
+  "DeskEditUntitled": "Untitled",
+  "DeskEditReadError": "Choose a UTF-8 text file.",
+  "DeskEditLoadError": "Could not load the editor or syntax highlighting.",
+  "DeskEditDiscard": "Discard changes?",
+  "DeskEditDiscardBody": "Closing {name} will discard unsaved changes."
+}

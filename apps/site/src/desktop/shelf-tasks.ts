@@ -1,6 +1,7 @@
 import { formatBytes, formatMs, formatString, progressPercent } from "@/lib/format";
 import { ARCHIVE_EXPORT_FALLBACK_BYTES } from "@/tools/archive-format";
 import { ACTIVITY_CONTROLS, frameActivity } from "./frame-bridge.ts";
+import type { DeskAlerts } from "./alerts.ts";
 import { ENCODING_MAX_BYTES, runShelfJob, type ShelfOperation } from "./shelf-jobs.ts";
 
 interface TaskActions {
@@ -8,7 +9,7 @@ interface TaskActions {
   frameFor(id: string): HTMLIFrameElement | null;
   activate(id: string): void;
   text(key: string): string;
-  showToast(message: string): void;
+  alerts: DeskAlerts;
   countChanged(count: number): void;
   result(file: File, source: string, inputs: File[], download: boolean): void;
 }
@@ -19,6 +20,7 @@ interface Task {
   started: number;
   value: number | null;
   canceled: boolean;
+  failed?: boolean;
 }
 interface BatchTask extends Task {
   operation: ShelfOperation;
@@ -90,17 +92,17 @@ export function createShelfTasks(panel: HTMLElement, actions: TaskActions) {
     tasks.append(row);
     return { row, title, started: performance.now(), value: null, canceled: false };
   }
-  function finish(task: Task, status: string) {
+  function finish(task: Task, status: string, kind: "done" | "error" | "info" = "info", id?: string) {
     task.row.remove();
     completed++;
     const item = document.createElement("li");
-    const message = `${task.title} · ${status}`;
     // Never retain a File, DOM handle, progress message or worker error in history.
     item.textContent = `${time.format()} · ${task.row.querySelector("bdi")!.textContent} · ${status} · ${formatMs(performance.now() - task.started)}`;
     history.prepend(item);
     if (history.childElementCount > 50) history.lastElementChild!.remove();
     clear.disabled = false;
-    actions.showToast(message);
+    // A tool error is reported when it appears, before the progress bridge goes idle.
+    if (!task.failed) actions.alerts.notify(`${task.title} · ${status}`, kind, id ? { id } : "tasks");
   }
   clear.addEventListener("click", () => { history.replaceChildren(); clear.disabled = true; });
 
@@ -113,6 +115,7 @@ export function createShelfTasks(panel: HTMLElement, actions: TaskActions) {
     job.row.dataset.state = "running";
     updateTask(job, null, text("ShelfRunning"));
     let status = text("ShelfDone");
+    let kind: "done" | "error" | "info" = "done";
     try {
       const result = await runShelfJob(job.operation, job.files, signal, ({ processed, total, elapsedMs }) => {
         if (signal.aborted) return;
@@ -127,13 +130,14 @@ export function createShelfTasks(panel: HTMLElement, actions: TaskActions) {
       signal.throwIfAborted();
       actions.result(result, job.title, job.files, job.operation === "zip");
     } catch (error) {
+      kind = signal.aborted ? "info" : "error";
       if (signal.aborted) status = text("ShelfCanceled");
       else if (error instanceof RangeError) {
         status = formatString(text("ShelfTooLarge"), formatBytes(job.operation === "zip" ? ARCHIVE_EXPORT_FALLBACK_BYTES : ENCODING_MAX_BYTES));
       } else status = text("ShelfFailed");
     } finally {
       running.delete(job);
-      finish(job, status);
+      finish(job, status, kind);
       pump();
     }
   }
@@ -174,7 +178,8 @@ export function createShelfTasks(panel: HTMLElement, actions: TaskActions) {
     for (const [id, job] of frames) {
       if (actions.toolActivity.has(id) && actions.frameFor(id)) continue;
       frames.delete(id);
-      finish(job, text(job.canceled || !actions.frameFor(id) ? "ShelfCanceled" : "ShelfEnded"));
+      const canceled = job.canceled || !actions.frameFor(id);
+      finish(job, text(canceled ? "ShelfCanceled" : job.failed ? "ShelfFailed" : "ShelfEnded"), canceled ? "info" : "done", id);
     }
     for (const [id, { value, label }] of actions.toolActivity) {
       const frame = actions.frameFor(id);
@@ -199,6 +204,10 @@ export function createShelfTasks(panel: HTMLElement, actions: TaskActions) {
   }
 
   function attach(doc: Document, id: string) {
+    actions.alerts.attach(doc, id, () => {
+      const job = frames.get(id);
+      if (job) job.failed = true;
+    });
     doc.addEventListener("click", (event) => {
       const job = frames.get(id);
       if (!job) return;

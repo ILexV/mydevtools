@@ -21,6 +21,17 @@ test("window switching uses Alt+` off macOS and Ctrl+` on macOS", () => {
   assert.equal(shellCommand(key({ key: "`", code: "Backquote", ctrlKey: true }), true, true), "next-window");
 });
 
+test("reopen works on non-Latin layouts and has a fallback without intercepting typing or AltGr", () => {
+  const reopen = key({ key: "Е", code: "KeyT", shiftKey: true });
+  assert.equal(shellCommand({ ...reopen, ctrlKey: true }, false, false), "reopen-window");
+  assert.equal(shellCommand({ ...reopen, metaKey: true }, false, true), "reopen-window");
+  const fallback = key({ key: "К", code: "KeyR", altKey: true, shiftKey: true });
+  assert.equal(shellCommand(fallback, false, false), "reopen-window");
+  assert.equal(shellCommand(fallback, true, false), null);
+  assert.equal(shellCommand({ ...fallback, ctrlKey: true }, false, false), null);
+  assert.equal(shellCommand({ ...fallback, repeat: true }, false, false), null);
+});
+
 test("Alt+Shift window keys never fire inside a text field", () => {
   assert.equal(shellCommand(key({ key: "ArrowLeft", code: "ArrowLeft", altKey: true, shiftKey: true }), false, false), "dock-left");
   assert.equal(shellCommand(key({ key: "ArrowRight", code: "ArrowRight", altKey: true, shiftKey: true }), false, false), "dock-right");

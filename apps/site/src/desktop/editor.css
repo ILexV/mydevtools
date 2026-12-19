@@ -1,0 +1,91 @@
+dialog.desk-dialog.desk-file-editor {
+  width: min(74rem, calc(100vw - 1.5rem));
+  height: min(54rem, calc(100dvh - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.desk-file-editor :is(.desk-dialog-head, .desk-edit-bar) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  padding: .65rem .85rem;
+  flex: none;
+}
+.desk-edit-bar :is(input, select) {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 11rem;
+}
+.desk-edit-bar input { flex-grow: 2; }
+.desk-edit-bar [role="status"] {
+  flex: 2 1 12rem;
+  overflow-wrap: anywhere;
+}
+.desk-file-editor .mdt-cm {
+  flex: 1 0 12rem;
+  height: auto;
+  margin-inline: .85rem;
+}
+.desk-file-editor .cm-panels { max-height: 60%; overflow: auto; }
+.desk-file-editor .cm-search input { max-width: 100%; }
+.desk-edit-tabs {
+  display: flex;
+  flex: none;
+  padding-inline: .85rem;
+  overflow: auto hidden;
+  scrollbar-width: thin;
+  background: var(--mdt-surface);
+  border-block: 1px solid var(--mdt-border);
+}
+.desk-edit-tabs > div {
+  display: flex;
+  align-items: center;
+  border-inline-end: 1px solid var(--mdt-border-soft);
+  padding-inline-end: .25rem;
+  color: var(--mdt-text-muted);
+}
+.desk-edit-tabs > div:hover { background: var(--desk-hover); }
+.desk-edit-tabs > div:has([aria-selected="true"]) {
+  color: var(--mdt-text);
+  background: var(--mdt-surface-raised);
+  box-shadow: inset 0 -2px var(--mdt-accent);
+}
+.desk-edit-tabs [role="tab"] {
+  max-width: 16rem;
+  min-height: 2.6rem;
+  padding: .4rem .6rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--mdt-fs-label);
+  cursor: pointer;
+  outline-offset: -3px;
+}
+[data-open-desk-editor] { position: relative; }
+[data-open-desk-editor][data-dirty]::after,
+.desk-edit-tabs [data-dirty]::before {
+  content: "";
+  display: inline-block;
+  width: .5rem;
+  height: .5rem;
+  border-radius: 50%;
+  margin-inline-end: .4rem;
+  background: var(--mdt-accent);
+}
+[data-open-desk-editor][data-dirty]::after {
+  position: absolute;
+  top: .25rem;
+  right: 0;
+}
+@media (max-width: 580px) {
+  .desk-file-editor .desk-dialog-head h2 { flex-basis: 100%; }
+  .desk-file-editor :is(.desk-dialog-head, .desk-edit-bar) { padding: .45rem; gap: .3rem; }
+  .desk-edit-bar :is(input, select) { flex-basis: 8rem; }
+  .desk-file-editor .ds-btn { white-space: normal; }
+}

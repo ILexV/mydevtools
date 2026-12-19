@@ -34,6 +34,7 @@ if (document.documentElement.classList.contains("is-embed") && window.parent ===
   const marker = document.querySelector<HTMLElement>("[data-desk-return]");
   const slug = document.querySelector<HTMLElement>("[data-visit-slug]")?.dataset.slug;
   if (deskOpen && marker?.dataset.label && slug) {
+    opener!.postMessage({ type: "mdt:frame-interactive" }, window.location.origin);
     const button = document.createElement("button");
     button.type = "button";
     button.className = "ds-btn ds-btn-small embed-return";

@@ -1,0 +1,23 @@
+{
+  "OfflineTitle": "Offline tools and updates",
+  "OfflineHint": "Download the desktop and modules in this language, including WebAssembly. Network operations still need a connection. The installed app restores your last project and window layout, not unsaved input.",
+  "OfflineSave": "Download all",
+  "OfflineRefresh": "Update download",
+  "OfflineSaving": "Downloading… Keep this tab open.",
+  "OfflineSaved": "Offline download complete.",
+  "OfflineClear": "Remove download",
+  "OfflineConfirm": "Remove this language’s offline download? Projects, files and automatically cached pages will stay.",
+  "OfflineCleared": "Offline download removed.",
+  "OfflineFailed": "Could not change the download. Check the connection and free space.",
+  "OfflineReady": "Available offline",
+  "OfflineMissing": "Not saved",
+  "OfflineAgent": "Requires agent",
+  "OfflineUnavailable": "Offline storage unavailable",
+  "OfflineNoPlan": "Connect to check for downloads",
+  "OfflineUpdate": "Update ready",
+  "OfflineActivate": "Apply without reloading",
+  "OfflineActivated": "Update applied. Reopen the app when you are done to load the new version.",
+  "OfflineMonitor": "Open on a display…",
+  "OfflineScreen": "Display",
+  "OfflineMonitorDenied": "Allow window management in your browser to choose a display."
+}

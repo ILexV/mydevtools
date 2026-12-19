@@ -1,0 +1,7 @@
+{
+  "TaskbarHide": "Ocultar a barra de tarefas automaticamente",
+  "TaskbarHideHint": "Mova o ponteiro até a borda inferior para exibir a barra. Arraste os ícones ou use Shift + esquerda / direita para reordená-los. O clique do meio fecha a janela.",
+  "TaskbarResult": "Novo resultado",
+  "TaskbarError": "Novo erro",
+  "TaskbarCloseExternal": "Fechar esta janela separada pode descartar dados não salvos."
+}

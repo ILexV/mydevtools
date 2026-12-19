@@ -1,0 +1,20 @@
+{
+  "DeskFilesPin": "Add to desktop",
+  "DeskFilesRemoved": "Removed from desktop",
+  "DeskFilesStorageError": "The browser could not access the local copies. Changes may not be saved.",
+  "DeskFilesKept": "Saved in this browser",
+  "DeskFilesTemporary": "Temporary · this tab only",
+  "DeskFilesKeys": "Double-click to open · Space to preview · F2 to rename · Delete to remove",
+  "DeskFilesRename": "Rename",
+  "DeskFilesExists": "This folder already contains an item with that name.",
+  "DeskFilesOpenWith": "Open with…",
+  "DeskFilesDownload": "Download",
+  "DeskFilesEdit": "Edit as text",
+  "DeskFilesAdd": "Add files",
+  "DeskFilesMove": "Move to…",
+  "DeskFilesPreview": "Preview",
+  "DeskFilesKeep": "Keep file and folder path in this browser",
+  "DeskFilesKeepFolder": "Keep folder and current contents in this browser",
+  "DeskFilesForget": "Remove local copies, keep in tab",
+  "DeskFilesCycle": "A folder cannot be moved into itself or a subfolder."
+}

@@ -30,7 +30,6 @@
 }
 
 .desk-window-pin { display: flex; align-items: center; gap: 0.5rem; }
-.desk-window-name { cursor: text; }
 .desk-window-tab-select { touch-action: none; cursor: grab; }
 .desk-window-tab.is-pinned { flex-basis: 10rem; }
 .desk-window-tab.is-pinned .desk-win-btn { color: var(--desk-tab-color, var(--mdt-accent)); }

@@ -1,0 +1,12 @@
+{
+  "AlertsTitle": "Centre de notifications",
+  "AlertsDnd": "Ne pas déranger",
+  "AlertsClear": "Tout effacer",
+  "AlertsEmpty": "Aucune notification pour le moment",
+  "AlertsFocus": "Afficher la fenêtre",
+  "AlertsError": "Erreur de l’outil",
+  "AlertsConnected": "Agent local connecté",
+  "AlertsDisconnected": "Agent local déconnecté",
+  "AlertsUpdate": "Une mise à jour du site est prête",
+  "AlertsReview": "Voir la mise à jour"
+}

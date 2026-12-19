@@ -64,6 +64,86 @@ test("two tools side by side keep input across minimize and show desktop", async
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
+test("taskbar previews switch copies and middle-click only closes the chosen window", async ({ page }) => {
+  await openDesk(page);
+  await launch(page, "Base64", "base64-encoder");
+  const first = await page.locator("iframe[data-tool-id]").getAttribute("data-tool-id");
+  const original = page.locator(`iframe[data-tool-id="${first}"]`);
+  const input = original.contentFrame().locator("textarea.enc-input");
+  await input.fill("keep this copy");
+  await page.locator(".desk-window.is-active .desk-window-title").click({ button: "right", position: { x: 120, y: 12 } });
+  await page.locator(".desk-menu-item", { hasText: "Open another window" }).click();
+  await expect(page.locator('iframe[data-tool-slug="base64-encoder"][data-attached]')).toHaveCount(2);
+  const task = page.locator('.desk-task[data-task-key="tool:base64-encoder"]');
+  const cards = page.locator(".desk-task-preview-item");
+  await expect(task.locator(".desk-task-count")).toHaveText("2");
+  await task.hover();
+  await expect(cards.locator(".desk-window-thumbnail")).toHaveCount(2);
+  const originalCard = page.locator(`.desk-task-preview-item[data-task-window="${first}"]`);
+  await originalCard.click({ button: "middle" });
+  await expect(page.locator("[data-discard-dialog]")).toBeVisible();
+  await page.locator("[data-discard-stay]").click();
+  await task.click();
+  await originalCard.locator(".desk-task-visual").click();
+  await expect(page.locator(".desk-window.is-active iframe")).toHaveAttribute("data-tool-id", first!);
+  await task.hover();
+  await cards.filter({ hasText: "Window open" }).getByRole("button", { name: "Close" }).click();
+  await expect(page.locator('iframe[data-tool-slug="base64-encoder"]')).toHaveCount(1);
+  await expect(input).toHaveValue("keep this copy");
+  await task.click({ button: "middle" });
+  await page.locator("[data-discard-close]").click();
+  await expect(task).toHaveCount(0);
+});
+
+test("a background frame failure stays marked through preview until its window is activated", async ({ page }) => {
+  const { promise: pending, resolve: release } = Promise.withResolvers<void>();
+  await page.route("**/en/uuid-generator/?embed=1", async (route) => {
+    await pending;
+    await route.fulfill({ status: 404, contentType: "text/html", body: "<!doctype html><title>Not found</title>" });
+  });
+  await openDesk(page);
+  await launch(page, "Base64", "base64-encoder");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.locator("[data-catalog-input]").fill("UUID");
+  await page.locator("[data-catalog-input]").press("Enter");
+  const task = page.locator('.desk-task[data-task-key="tool:uuid-generator"]');
+  try {
+    await expect(task).toHaveAttribute("aria-pressed", "true");
+    await activate(page, "base64-encoder");
+  } finally {
+    release();
+  }
+  await expect(task).toHaveAttribute("data-unread", "error");
+  await task.hover();
+  await expect(page.locator('.desk-task-preview-details [data-unread="error"]')).toBeVisible();
+  await task.click();
+  await expect(page.locator(".desk-window.is-active .desk-frame-error")).toBeVisible();
+  await expect(task).not.toHaveAttribute("data-unread", /./);
+});
+
+test("dragging task icons preserves the active window and the order survives auto-hide and reload", async ({ page }) => {
+  await openDesk(page);
+  await launch(page, "Base64", "base64-encoder");
+  await launch(page, "UUID", "uuid-generator");
+  const running = page.locator(".desk-tasks .desk-task.is-running");
+  await running.last().dragTo(running.first());
+  await expect(running.first()).toHaveAttribute("data-task-key", "tool:uuid-generator");
+  await expect(page.locator(".desk-window.is-active iframe")).toHaveAttribute("data-tool-slug", "uuid-generator");
+  await page.locator("[data-desk-settings]").click();
+  await page.locator("[data-taskbar-autohide]").check();
+  await page.locator("[data-settings-apply]").click();
+  await page.mouse.move(0, 0);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const bar = page.locator(".desk-taskbar");
+  const { width, height } = page.viewportSize()!;
+  await expect(running.first()).toHaveAttribute("data-task-key", "tool:uuid-generator");
+  await expect.poll(async () => (await bar.boundingBox())!.y).toBeGreaterThan(height - 10);
+  await page.mouse.move(width / 2, height - 2);
+  await expect.poll(async () => (await bar.boundingBox())!.y).toBeLessThan(height - 30);
+  await running.last().click();
+  await expect(page.locator(".desk-window.is-active iframe")).toHaveAttribute("data-tool-slug", "base64-encoder");
+});
+
 test("a shared divider resizes both neighbours without starting desktop selection", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 960 });
   await openDesk(page);
@@ -154,6 +234,56 @@ test("window geometry survives a reload; a minimized window loads only when rest
   await expect(page.frameLocator('iframe[data-tool-slug="base64-encoder"]').locator("main.tool")).toBeAttached();
 });
 
+test("desktop editor keeps unsaved changes across tabs, compare and a cancelled close", async ({ page }) => {
+  const errors: string[] = [];
+  await openDesk(page, errors);
+  const entry = page.locator("[data-open-desk-editor]");
+  await entry.click();
+  const editor = page.locator("[data-desk-editor]");
+  const content = editor.locator(".cm-content");
+  await content.focus();
+  await page.keyboard.insertText('{"id":9007199254740993}');
+  await expect(content.locator(".tok-number")).toHaveText("9007199254740993");
+  await editor.locator("[data-editor-files]").setInputFiles({
+    name: "changed.json", mimeType: "application/json", buffer: Buffer.from('{"id":2}'),
+  });
+  await expect(content).toHaveText('{"id":2}');
+  await editor.locator('[data-editor-select="DeskEditCompare"]').selectOption("0");
+  const diff = page.frameLocator('iframe[data-tool-slug="text-diff-viewer"]');
+  await expect(diff.locator('[data-diff-text="original"]')).toHaveValue('{"id":9007199254740993}');
+  await expect(diff.locator('[data-diff-text="modified"]')).toHaveValue('{"id":2}');
+  await entry.click();
+  await editor.getByRole("tab").first().click();
+  await editor.locator('[data-editor-action="CloseTab"]').first().click();
+  await page.locator("[data-discard-stay]").click();
+  await expect(content).toHaveText('{"id":9007199254740993}');
+  await editor.locator('[data-editor-select="DeskEditSend"]').selectOption("base64-encoder");
+  await expect(page.frameLocator('iframe[data-tool-slug="base64-encoder"]').locator("textarea.enc-input")).toHaveValue('{"id":9007199254740993}');
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("desktop editor rejects binary files and preserves UTF-8 BOM and CRLF on download", async ({ page }) => {
+  await openDesk(page);
+  await page.locator("[data-open-desk-editor]").click();
+  const editor = page.locator("[data-desk-editor]");
+  const picker = editor.locator("[data-editor-files]");
+  const file = { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("\uFEFFone\r\ntwo\r\n") };
+  await picker.setInputFiles(file);
+  await expect(editor.locator("[data-editor-name]")).toHaveValue(file.name);
+  await picker.setInputFiles({ ...file, name: "bad.txt", buffer: Buffer.from([0, 255]) });
+  await expect(editor.locator(".desk-edit-bar [role=status]")).toContainText("bad.txt");
+  await editor.locator(".cm-content").press("ControlOrMeta+End");
+  await page.keyboard.insertText("three");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    editor.locator('[data-editor-action="DeskEditDownload"]').click(),
+  ]);
+  expect(download.suggestedFilename()).toBe(file.name);
+  const chunks: Buffer[] = [];
+  for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+  expect(Buffer.concat(chunks)).toEqual(Buffer.from("\uFEFFone\r\ntwo\r\nthree"));
+});
+
 test("desktop hotkeys work while focus is inside a tool iframe", async ({ page }) => {
   await openDesk(page);
   await launch(page, "Base64", "base64-encoder");
@@ -210,6 +340,65 @@ test("broken saved layout still opens the desk", async ({ page }) => {
   await openDesk(page, errors);
   await expect(visibleWindows(page)).toHaveCount(0);
   expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("quiet mode keeps tool errors actionable without popping up or retaining input", async ({ page }) => {
+  await openDesk(page);
+  const bell = page.locator("[data-desk-alerts]");
+  const panel = page.locator("[data-alert-panel]");
+  const muted = panel.locator("[data-alert-dnd]");
+  await bell.click();
+  await muted.check();
+  await muted.press("Escape");
+  await expect(bell).toBeFocused();
+
+  await launch(page, "Base64", "base64-encoder");
+  const tool = page.frameLocator('iframe[data-tool-slug="base64-encoder"]');
+  const input = tool.locator("[data-b64-input]");
+  const invalid = "private!not!base64";
+  await input.fill(invalid);
+  await tool.locator("[data-b64-decode]").click();
+  await expect(tool.locator("[data-b64-error]")).toBeVisible();
+  await expect(bell.locator("[data-alert-count]")).toBeVisible();
+  await expect(page.locator("[data-desk-toast]")).toBeHidden();
+
+  await page.locator("[data-desk-show]").click();
+  await expect(visibleWindows(page)).toHaveCount(0);
+  await bell.click();
+  await expect(panel).not.toContainText(invalid);
+  await expect(bell.locator("[data-alert-count]")).toBeHidden();
+  await panel.locator('[data-alert-kind="error"] [data-alert-window]').click();
+  await expect(page.locator(".desk-window.is-active iframe")).toBeFocused();
+  await expect(input).toHaveValue(invalid);
+  await page.locator(".desk-window.is-active [data-close]").click();
+  await page.locator("[data-discard-close]").click();
+  await bell.click();
+  await expect(panel.locator("[data-alert-window]")).toBeHidden();
+
+  await page.reload();
+  await bell.click();
+  await expect(muted).toBeChecked();
+  await expect(panel.locator("[data-alert-empty]")).toBeVisible();
+});
+
+test("a finished shelf job links back to the queue without exposing its file name in notifications", async ({ page }) => {
+  await openDesk(page);
+  await page.locator("[data-desk-shelf]").click();
+  const name = "confidential-source.txt";
+  await page.locator("[data-shelf-picker]").setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from("sample") });
+  await page.locator("[data-shelf-all]").check();
+  await page.locator("[data-shelf-operation]").selectOption("encode");
+  await page.locator("[data-shelf-run]").click();
+  await expect(page.locator("[data-task-history]")).toContainText(name);
+  await page.locator("[data-desk-alerts]").click();
+  const panel = page.locator("[data-alert-panel]");
+  await expect(panel).not.toContainText(name);
+  await panel.locator('[data-alert-kind="done"] [data-alert-action="tasks"]').click();
+  await expect(page.locator("[data-task-history]")).toBeVisible();
+  await page.locator("[data-desk-alerts]").click();
+  await panel.locator("[data-alert-clear]").click();
+  await expect(panel.locator("[data-alert-empty]")).toBeVisible();
+  await expect(page.locator("[data-task-history]")).toContainText(name);
 });
 
 test("a tool page that fails to load offers a retry inside its window", async ({ page }) => {

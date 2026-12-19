@@ -1,0 +1,7 @@
+{
+  "TaskbarHide": "Taskleiste automatisch ausblenden",
+  "TaskbarHideHint": "Zum Einblenden den Mauszeiger an den unteren Rand bewegen. Symbole durch Ziehen oder mit Umschalt + Links / Rechts verschieben. Ein Mittelklick schließt das Fenster.",
+  "TaskbarResult": "Neues Ergebnis",
+  "TaskbarError": "Neuer Fehler",
+  "TaskbarCloseExternal": "Beim Schließen dieses separaten Fensters können ungespeicherte Eingaben verloren gehen."
+}

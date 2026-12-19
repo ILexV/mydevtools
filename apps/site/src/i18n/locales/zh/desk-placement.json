@@ -1,0 +1,7 @@
+{
+  "PlacementOnTop": "窗口置顶",
+  "PlacementUnpin": "取消窗口置顶",
+  "PlacementOpacity": "窗口不透明度",
+  "PlacementMinimizeOthers": "最小化其他窗口",
+  "PlacementReopen": "重新打开上次关闭的窗口"
+}

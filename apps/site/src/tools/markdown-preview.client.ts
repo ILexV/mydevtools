@@ -15,7 +15,7 @@
  * vendored Mermaid 11.12.2 script loaded only when a fence is present.
  * Export keeps the code block. The PDF tool draws the same fences on the sheet.
  */
-import { demoteHeadings, sanitizeHtml } from "@/tools/markdown-sanitize";
+import { demoteHeadings, omitRemoteImages, sanitizeHtml } from "@/tools/markdown-sanitize";
 import { drawMermaidFences } from "@/tools/mermaid-draw";
 import { readOpenText } from "@/scripts/read-open-text";
 import { forgetZoneFiles } from "@/scripts/page-files";
@@ -192,6 +192,7 @@ function init(): void {
     try {
       if (window.marked) {
         const fragment = sanitizeHtml(window.marked.parse(input.value, MARKED_OPTIONS));
+        if (document.documentElement.classList.contains("is-embed")) omitRemoteImages(fragment, document);
         const holder = document.createElement("div");
         holder.append(fragment.cloneNode(true));
         exportHtml = holder.innerHTML;

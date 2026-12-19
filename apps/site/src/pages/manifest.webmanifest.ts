@@ -34,7 +34,11 @@ export const GET: APIRoute = () => {
     description,
     // Language coverage is surfaced so browsers can hint at localization scope.
     lang: DEFAULT_LOCALE,
-    start_url: `${base}?source=pwa`,
+    // Preserve the implicit app id of installations made before desktop launch.
+    id: `${base}?source=pwa`,
+    start_url: `${base}launch/?source=pwa`,
+    // Never navigate a live workspace away when the OS opens another file.
+    launch_handler: { client_mode: "navigate-new" },
     scope: base,
     display: "standalone",
     orientation: "any",

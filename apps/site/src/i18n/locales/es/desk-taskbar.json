@@ -1,0 +1,7 @@
+{
+  "TaskbarHide": "Ocultar automáticamente la barra de tareas",
+  "TaskbarHideHint": "Mueve el puntero al borde inferior para mostrarla. Arrastra los iconos o usa Mayús + izquierda / derecha para reordenarlos. El clic central cierra una ventana.",
+  "TaskbarResult": "Nuevo resultado",
+  "TaskbarError": "Nuevo error",
+  "TaskbarCloseExternal": "Al cerrar esta ventana independiente, podrías perder los datos sin guardar."
+}

@@ -1,0 +1,17 @@
+{
+  "SurfaceNote": "메모 만들기",
+  "SurfaceProject": "프로젝트 만들기",
+  "SurfacePaste": "클립보드에서 붙여넣기",
+  "SurfaceReading": "클립보드를 읽는 중…",
+  "SurfaceManual": "브라우저에서 클립보드를 읽을 수 없습니다. 아래 입력란에 붙여넣고 도구를 선택하세요.",
+  "SurfaceEmpty": "클립보드에 지원되는 텍스트나 파일이 없습니다.",
+  "SurfaceAddFiles": "바탕 화면에 추가",
+  "SurfaceBack": "뒤로",
+  "SurfaceSort": "아이콘 정렬 기준",
+  "SurfaceName": "이름순",
+  "SurfaceCategory": "카테고리순",
+  "SurfaceFrequency": "자주 사용하는 순",
+  "SurfaceView": "아이콘 크기 및 위젯",
+  "SurfaceNoRoom": "모든 창을 배치할 공간이 부족합니다. 바탕 화면을 넓히거나 창을 탭으로 묶으세요.",
+  "SurfaceAppearance": "개인 설정 및 환경 설정"
+}

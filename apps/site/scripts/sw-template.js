@@ -155,13 +155,27 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
+// Explicit language packs are independent of both runtime caches and the
+// worker generation. A new deployment must not evict the last complete pack.
+async function matchPack(url) {
+  for (const name of await caches.keys()) {
+    if (!/^mdt-offline-[a-z]{2}$/.test(name)) continue;
+    const response = await caches.match(url, { cacheName: name, ignoreVary: true });
+    if (response) return response;
+  }
+}
+
 /** Network-first for HTML navigations, with offline-shell fallback. */
 async function handleNavigation(request, event) {
   const pagesCache = await caches.open(RUNTIME_PAGES);
 
   try {
     const networkResponse = await fetch(request);
-    if (networkResponse && networkResponse.ok) {
+    if (networkResponse.status >= 500) {
+      const saved = await matchPack(cleanUrl(request));
+      if (saved) return saved;
+    }
+    if (networkResponse.ok && !networkResponse.redirected) {
       // All public pages are static. The desktop's ?embed=1 and one-shot
       // handoff parameters do not need separate (or sensitive) cache keys.
       event.waitUntil(pagesCache.put(cleanUrl(request), networkResponse.clone()).catch(() => {}));
@@ -169,10 +183,13 @@ async function handleNavigation(request, event) {
     return networkResponse;
   } catch (err) {
     // Offline or network error → fall through the cache chain.
-    let cached = await pagesCache.match(cleanUrl(request));
+    // Prefer the complete pack: a newer online visit may only have cached
+    // its HTML, not the lazy modules that version of the page needs.
+    const url = cleanUrl(request);
+    let cached = (await matchPack(url)) || (await pagesCache.match(url));
     if (!cached) {
       const precache = await caches.open(PRECACHE);
-      cached = (await precache.match(request)) || (await precache.match(cleanUrl(request)));
+      cached = (await precache.match(url)) || (url.endsWith("/") && await precache.match(url + "index.html"));
     }
     if (cached) return cached;
 
@@ -195,12 +212,16 @@ async function handleAsset(request, event) {
   const options = /\/(?:_astro|lib)\//.test(new URL(request.url).pathname) ? { ignoreVary: true } : undefined;
   const cached =
     (await assetsCache.match(request, options)) || (await precache.match(request, options));
+  if (!cached && options) {
+    const saved = await matchPack(request);
+    if (saved) return saved;
+  }
 
   const fetchAndCache = async () => {
     try {
       const response = await fetch(request);
       // Only cache successful, same/cross-origin (basic/cors) responses.
-      if (response && response.ok && (response.type === "basic" || response.type === "cors")) {
+      if (response && response.ok && !response.redirected && (response.type === "basic" || response.type === "cors")) {
         await assetsCache.put(request, response.clone());
         if (!cached && offlineUpdates) offlineUpdates.postMessage(new URL(request.url).pathname);
       }

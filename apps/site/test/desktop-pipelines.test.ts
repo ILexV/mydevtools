@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { acceptsFile, deliveryPlan } from "../src/desktop/file-delivery.ts";
+import { acceptsTextDrop, draggedText, droppedFileText, responseMediaType, temporaryFile } from "../src/desktop/drop-data.ts";
 import { fileExtension, manifestAccept, pemArmorKind, toolsForFileList, toolsForFiles } from "../src/desktop/file-routes.ts";
 import { linkDelivery, parseFrameMessage, parseOpenWithMessage, resultHandoffKind } from "../src/desktop/frame-bridge.ts";
 import { addLink, captureFlow, dropWindows, incoming, linkProblem, outgoing, parseFlow, type WindowLink } from "../src/desktop/links.ts";
@@ -10,6 +11,44 @@ import { TOOLS } from "../src/registry/tools.ts";
 import { canReceive, LINK_MAX_PAYLOAD, linkPayloadTooLarge, resultTargets } from "../src/scripts/transfer-specs.ts";
 
 const slugs = new Set(TOOLS.map((tool) => tool.slug));
+
+test("dragged JSON response preserves exact tokens and yields a JSON file usable by the editor", async () => {
+  const raw = '  {"id":9007199254740993,"n":1.00}\n';
+  const data = draggedText(raw, JSON.stringify({ sourceSlug: "http-client", mediaType: responseMediaType("application/problem+json") }));
+  const file = temporaryFile(data!);
+  assert.equal(file.name, "http-client.json");
+  assert.equal(await file.text(), raw);
+  assert.equal(acceptsFile(".json,application/json", file), true);
+  assert.equal(toolsForFiles([file], slugs).includes("json-beautifier"), true);
+});
+
+test("foreign drag metadata cannot supply an executable filename, MIME or HTML in place of selected text", async () => {
+  const selected = "<img src='https://example.invalid/pixel'>";
+  for (const metadata of ["{", '{"sourceSlug":"../../other","mediaType":"text/html"}', '{"sourceSlug":"__proto__"}']) {
+    const file = temporaryFile(draggedText(selected, metadata)!);
+    assert.equal(file.name, "selection.txt");
+    assert.equal(file.type, "text/plain");
+    assert.equal(await file.text(), selected);
+  }
+  assert.equal(draggedText("", '{"sourceSlug":"json-beautifier"}'), null);
+  const result = draggedText("{}", '{"sourceSlug":"json-beautifier","mediaType":"text/html"}');
+  assert.equal(temporaryFile(result!).type, "application/json");
+});
+
+test("a text-only drop target rejects binary and invalid UTF-8 beyond the initial text probe", async () => {
+  const file = new File(["é", "\n", "名"], "plain.txt", { type: "text/plain" });
+  assert.equal(await droppedFileText(file), "é\n名");
+  assert.equal(await droppedFileText(new File(["a".repeat(600), new Uint8Array([0xff])], "bad.txt")), null);
+  assert.equal(await droppedFileText(new File(["a".repeat(600), "\0"], "binary.txt")), null);
+  assert.equal(await droppedFileText(new File(["%PDF-1.4"], "sample.pdf", { type: "application/pdf" })), null);
+});
+
+test("an explicit drop can fill a flow root without authorizing a live connection or a network action", () => {
+  assert.equal(acceptsTextDrop("hex-encoder"), true);
+  assert.equal(canReceive("base64-encoder", "hex-encoder"), false);
+  assert.equal(acceptsTextDrop("http-client"), false);
+  assert.equal(acceptsTextDrop("constructor"), false);
+});
 
 test("a live window link of exactly 8000000 characters is still sent and one more is left unsent", () => {
   assert.equal(LINK_MAX_PAYLOAD, 8_000_000);

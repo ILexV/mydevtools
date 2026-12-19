@@ -1,0 +1,92 @@
+/* An opaque setting must cover the wallpaper completely, including below the taskbar. */
+@media (forced-colors: none) {
+  :root[data-desk-theme] body.desk {
+    --desk-glass: color-mix(in srgb, var(--mdt-surface-raised) var(--desk-opacity), transparent);
+    --desk-glass-strong: color-mix(in srgb, var(--desk-glass) 55%, var(--mdt-surface-raised));
+  }
+  body.desk .desk-taskbar { background: var(--desk-glass); }
+  body.desk :is(.desk-top, .desk-taskbar, .desk-widgets, .desk-shelf, .desk-empty, .desk-hint,
+      .desk-starters, .desk-menu, .desk-pop, .desk-task-preview, .desk-lang-list) {
+    backdrop-filter: blur(var(--desk-blur)) saturate(150%);
+  }
+}
+
+.desk-look-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(6rem, 100%), 1fr));
+  gap: .75rem;
+  margin: .2rem 0 .55rem;
+}
+.desk-look-presets .desk-swatch { align-items: center; overflow-wrap: anywhere; }
+.desk-look-presets .desk-swatch-art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 2.6;
+  background: linear-gradient(125deg, var(--look-accent), color-mix(in srgb, var(--look-accent) 25%, #1a2341));
+}
+.desk-look-presets .desk-swatch-art::before {
+  content: "";
+  width: 73%;
+  height: 60%;
+  border-radius: .3rem;
+  background:
+    linear-gradient(var(--look-accent) 0 0) 13% 36% / 46% 10% no-repeat,
+    linear-gradient(var(--look-accent) 0 0) 10% 65% / 68% 10% no-repeat,
+    var(--look-panel);
+  box-shadow: var(--desk-shadow-back);
+}
+.desk-look-presets [aria-pressed="true"] .desk-swatch-art {
+  outline: 2px solid var(--mdt-accent);
+  outline-offset: 2px;
+}
+.desk-look-presets [aria-pressed="true"] { color: var(--mdt-text); font-weight: 650; }
+.desk-look .desk-set-row { flex-wrap: wrap; gap: .3rem .75rem; }
+.desk-look .ds-field-select { width: auto; max-width: 100%; font-size: .875rem; }
+.desk-look input[type="color"] {
+  width: 3rem;
+  height: 2rem;
+  padding: .1rem;
+  border: 1px solid var(--mdt-border);
+  border-radius: var(--mdt-radius-xs);
+  background: var(--mdt-surface-raised);
+  cursor: pointer;
+}
+.desk-look .desk-range { max-width: 100%; flex-wrap: nowrap; }
+.desk-look .desk-range input { min-width: 0; }
+.desk-look .desk-range output { min-width: 3rem; white-space: nowrap; }
+.desk-look-sample {
+  display: block;
+  overflow-wrap: anywhere;
+  padding: .25rem .5rem;
+  font-family: var(--mdt-font-mono);
+  text-align: center;
+  color: var(--mdt-text);
+  background: var(--mdt-surface-inset);
+  border-radius: var(--mdt-radius-xs);
+}
+
+/* Container units follow the scaled root; viewport media-query rems do not. */
+:root[data-desk-theme] .desk-top { container-type: inline-size; }
+@container (max-width: 68rem) {
+  .desk-top .desk-brand > span:last-child,
+  .desk-top .desk-exit > span,
+  .desk-top .desk-search kbd { display: none; }
+  .desk-top .desk-brand { margin-right: 0; }
+  .desk-top .desk-search { min-width: 0; }
+}
+@container (max-width: 45rem) {
+  .desk-top .desk-search-label { display: none; }
+  .desk-top .desk-project-bar + .desk-search { width: 2.5rem; justify-content: center; padding: 0; }
+  .desk-top .desk-project-bar { min-width: 4rem; }
+}
+@container (max-width: 28rem) {
+  .desk-top .desk-brand, .desk-top .desk-lang-btn span { display: none; }
+  .desk-top .desk-top-btn { min-width: 1.75rem; padding-inline: .25rem; }
+}
+
+@media (max-width: 760px) {
+  .desk-settings .desk-swatches { grid-template-columns: repeat(auto-fit, minmax(min(6rem, 100%), 1fr)); }
+  .desk-settings .desk-dialog-actions, .desk-settings .desk-seg { flex-wrap: wrap; }
+  .desk-settings .desk-seg, .desk-settings .desk-set-control { max-width: 100%; }
+}

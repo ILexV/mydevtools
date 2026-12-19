@@ -2,17 +2,21 @@
   position: fixed;
   z-index: 40;
   box-sizing: border-box;
-  width: min(22rem, calc(100vw - 1rem));
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .45rem;
+  width: min(calc(1rem + var(--task-columns) * 16rem), calc(100vw - 1rem));
   max-height: calc(100vh - 1rem);
   max-height: calc(100dvh - 1rem);
   overflow: auto;
-  padding: 0.85rem;
+  overscroll-behavior: contain;
+  padding: .4rem;
   border: 1px solid var(--desk-glass-line);
   border-radius: 0.9rem;
   background: var(--desk-glass-strong, var(--mdt-surface-raised));
   color: var(--mdt-text);
   box-shadow: var(--desk-shadow-pop);
-  backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(var(--desk-blur, 22px)) saturate(150%);
   overflow-wrap: anywhere;
 }
 
@@ -53,12 +57,37 @@
   min-height: 0;
 }
 
-.desk-task-visual { margin-block: 0.65rem; }
+.desk-task-preview-item {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: .55rem;
+  border: 1px solid var(--mdt-border-soft);
+  border-radius: .65rem;
+  background: var(--mdt-surface-raised);
+}
+
+.desk-task-preview-item[data-state="active"] {
+  border-color: var(--desk-tab-color, var(--mdt-accent));
+}
+
+.desk-task-preview-details [data-unread="done"] { color: var(--mdt-success); }
+.desk-task-preview-details [data-unread="error"] { color: var(--mdt-danger); }
+
+.desk-task-visual {
+  display: block;
+  aspect-ratio: 9 / 5;
+  width: 100%;
+  padding: 0;
+  margin-block-start: .5rem;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
 .desk-task-visual .desk-window-thumbnail { width: 100%; }
-.desk-task-copies { display: grid; gap: 0.3rem; }
-.desk-task-copies:not(:empty) { margin-top: 0.65rem; }
-.desk-task-copies .ds-btn { justify-content: start; white-space: normal; }
-.desk-task-copies .has-tab-color,
+.desk-task-visual:hover .desk-window-thumbnail { border-color: var(--mdt-accent); }
+.desk-task-preview-item.has-tab-color,
 .desk-task.has-tab-color { border-left: 3px solid var(--desk-tab-color); }
 
 dialog.desk-dialog[data-overview-dialog] {
@@ -160,9 +189,15 @@ dialog.desk-dialog[data-overview-dialog] {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.45rem;
-  margin-top: 0.8rem;
+  margin-top: auto;
+  padding-top: .6rem;
 }
 
+.desk-task-preview-action.ds-btn {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
 .desk-task-preview-action:focus-visible {
   outline: 2px solid var(--mdt-focus-ring);
   outline-offset: 2px;

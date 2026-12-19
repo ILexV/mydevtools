@@ -8,12 +8,19 @@
 import "@/scripts/favorites.ts";
 import { downloadText } from "@/scripts/codemirror-loader";
 import { createDesktopSidebar } from "./sidebar.ts";
+import type { DeskEditor } from "./editor.ts";
 import { createDesktopShelf } from "./shelf.ts";
+import { createDesktopDrops } from "./drops.ts";
+import { acceptsTextDrop, DROP_INPUT, droppedFileText, FILE_DRAG, temporaryFile } from "./drop-data.ts";
+import { createDesktopAlerts } from "./alerts.ts";
+import { createDeskFiles } from "./desk-files.ts";
 import { bindPalettePaste, paletteMatcher } from "@/scripts/palette-search";
 import { detectLauncherDate, launcherResult, launcherTimestamp } from "./launcher.ts";
 import { cascadeBounds, clampBounds, denormalizeBounds, dockBounds, dragBounds, fitContentHeight, resizeBounds, restoreUnderPointer, snapTarget } from "./bounds.ts";
 import { createDividers, placeBox } from "./shared-resize.ts";
-import { layoutSchemes, magneticBounds, readSchemes, sameSize, saveScheme, SCHEMES_KEY, type Scheme } from "./tiling.ts";
+import { autoTileScheme, layoutSchemes, magneticBounds, readSchemes, sameSize, saveScheme, SCHEMES_KEY, type Scheme } from "./tiling.ts";
+import { openSurfacePaste, readUsage, sortedShortcuts, USAGE_KEY, type SurfaceSort } from "./surface.ts";
+import "./surface.css";
 import { trackUserInput } from "./dirty.ts";
 import {
   ENTRY_KEY,
@@ -42,20 +49,24 @@ import { arrangeShortcuts, cellSize, moveShortcut, packedPositions, stripColumns
 import { cycleWindow, isEditableTarget, isMacPlatform, shellCommand, type ShellCommand } from "./shell-keys.ts";
 import { linkDelivery, parseFrameMessage, parseOpenWithMessage, transferDelivery, type FrameMessage, type OpenWithMessage, type TransferDelivery } from "./frame-bridge.ts";
 import { deliverFiles } from "./file-delivery.ts";
-import { openWithVisibleCount, toolsForFileList } from "./file-routes.ts";
+import { openWithVisibleCount, toolsForFileList, toolsForFiles } from "./file-routes.ts";
 import { takeLaunchFiles } from "./launch-store.ts";
+import { bindDeskOffline, type Monitor } from "./offline.ts";
 import { deskFileLaunch } from "./open-request.ts";
 import { takeHandoffFiles } from "@/scripts/file-handoff";
 import { addLink, dropWindows, incoming, linkProblem, outgoing, type WindowLink } from "./links.ts";
 import { createFlowEditor } from "./flows.ts";
 import { STRUCTURED_TARGETS, TARGETS, TEXT_TARGETS, canReceive, isTransferMediaType, resultTargets } from "@/scripts/transfer-specs";
 import { createTaskPreview, windowThumbnail } from "./task-preview.ts";
+import { createTaskbar } from "./taskbar.ts";
 import { colorWindow, editWindowChrome, startTabDrag } from "./window-controls.ts";
+import { addReopenShortcut, createWindowPlacement, windowOpacityControl, WINDOW_LAYOUTS } from "./window-placement.ts";
 import { moveTab, reopenWindows } from "./window-tabs.ts";
 import type { Bounds, DeskSize, DeskState, DeskWindow, Dock, ResizeEdge, ShortcutCell, WindowMetadata } from "./types.ts";
 import { emptyDesk, MAX_DESKTOPS } from "./types.ts";
 import { clearWallpaperBlob, loadWallpaperBlob, prepareWallpaper, saveWallpaperBlob } from "./wallpaper.ts";
 import { createProjects } from "./projects.ts";
+import { createAppearance } from "./appearance.ts";
 import { trackDeskEvent, windowCountBucket } from "@/scripts/analytics/desk-events.ts";
 import {
   BUILTIN_WORKSPACES,
@@ -96,6 +107,7 @@ interface Payload {
   tools: ToolInfo[];
   categories: CategoryInfo[];
   palette: Record<string, string>;
+  editorPhrases: Record<string, string>;
   strings: Record<string, string>;
   icons: Record<string, string>;
 }
@@ -108,10 +120,11 @@ interface TileInfo {
   icon?: string;
 }
 
-/** A context-menu row. `checked` draws a tick and uses menuitemradio. */
+/** Checked choices are radio items unless the command is an independent toggle. */
 type MenuEntry =
   | { kind: "label"; label: string }
-  | { kind: "item"; label: string; checked?: boolean; icon?: string; run: () => void }
+  | { kind: "control"; element: HTMLElement }
+  | { kind: "item"; label: string; checked?: boolean; toggle?: boolean; icon?: string; surface?: string; run: () => void }
   | { kind: "separator" };
 
 /** A frame still without its tool page after this long shows the retry panel. */
@@ -150,6 +163,7 @@ export function bootDesktop(): void {
   const tools = new Map(payload.tools.map((tool) => [tool.slug, tool]));
   const categories = new Map(payload.categories.map((category) => [category.id, category]));
   const slugs = new Set(tools.keys());
+  let usage = readUsage(readKey(USAGE_KEY), slugs);
   const categoryIds = new Set(categories.keys());
   const text = (key: string) => payload.strings[key] || key;
   const glyph = (name: string, size = 16) => svgWrap(payload.icons[name] || "", size);
@@ -212,6 +226,8 @@ export function bootDesktop(): void {
   const toolActivity = new Map<string, { value: number | null; label: string }>();
   let recentlyClosed: DeskWindow[] = [];
   const closedHistory: DeskWindow[] = [];
+  // A frame closed as a unit must reopen together, unlike tabs closed separately from the same group.
+  const closedTogether = new WeakMap<DeskWindow, object>();
   let switchedTab: { id: string; time: number } | undefined;
   let links: WindowLink[] = restoredLayout?.links ?? [];
   /** Frames whose tool has announced a linkable result in the current document. */
@@ -267,9 +283,10 @@ export function bootDesktop(): void {
   const popouts = new Map<string, Popout>();
   let popoutTimer = 0;
   const sentWindowBuckets = new Set<string>();
-  let toastTimer = 0;
   let closeNoticeTimer = 0;
   const snap = must<HTMLElement>("[data-desk-snap]");
+  const placement = createWindowPlacement(snap, { text, size: deskSize, more: openLayoutMenu, choose: applyWindowLayout });
+  addReopenShortcut(text("PlacementReopen"), mac);
   const bg = must<HTMLElement>("[data-desk-bg]");
   const menu = must<HTMLElement>("[data-desk-menu]");
   const pop = must<HTMLElement>("[data-desk-pop]");
@@ -288,6 +305,7 @@ export function bootDesktop(): void {
     catalogDialog.querySelector("[data-catalog-results]")?.replaceChildren();
   });
   const settingsDialog = must<HTMLDialogElement>("[data-settings-dialog]");
+  const appearance = createAppearance(settingsDialog, text, readKey);
   const overviewDialog = must<HTMLDialogElement>("[data-overview-dialog]");
   const overviewSearch = must<HTMLInputElement>("[data-overview-input]");
   const discardDialog = must<HTMLDialogElement>("[data-discard-dialog]");
@@ -312,16 +330,106 @@ export function bootDesktop(): void {
       if (before === state) render();
     },
   });
+  const deskFiles = createDeskFiles({
+    stage, iconHost, text, glyph, svgWrap, cellAt, renderIcons, showMenu, showDeskDialog, showToast, showOpenWith, openDeskEditor,
+    drag: (event, files) => shelf.beginDrag(event, files),
+    takeDrag: (data) => shelf.takeDrag(data),
+    download: (file) => shelf.save(file),
+    deselectShortcuts() {
+      selectedShortcut = null;
+      if (!selectedShortcuts.size) return;
+      selectedShortcuts.clear();
+      reflectShortcutSelection();
+    },
+  });
+  function addDeskFiles(files: File[], target?: EventTarget | null, point?: Pick<DragEvent, "clientX" | "clientY">): void {
+    deskFiles.add(files, target, point);
+  }
+  function newDeskFolder(): void {
+    deskFiles.createFolder(null);
+  }
+  function sortDeskFiles(by: "name" | "category" | "frequency"): void {
+    deskFiles.sort(by);
+  }
+  function saveDeskFile(original: File | undefined, next: File): void {
+    deskFiles.save(original, next);
+  }
+
+  const alerts = createDesktopAlerts({
+    text, svgWrap, readKey, writeKey,
+    title: (id) => frameFor(id)?.title,
+    activate(id) {
+      dispatch({ type: "activate", id });
+      focusWindow(id);
+    },
+  });
   const shelf = createDesktopShelf({
-    toolActivity, showOpenWith, handFiles, frameFor, acceptedMediaType, deliverTo, text, showToast,
+    toolActivity, showOpenWith, frameFor, text, alerts, addDeskFiles, glyph,
     toolLabel: (slug) => tools.get(slug)?.title ?? slug,
     activate: (id) => dispatch({ type: "activate", id }),
   });
+  let fileEditor: Promise<DeskEditor | null> | undefined;
+  const editorButton = document.createElement("button");
+  editorButton.type = "button";
+  editorButton.className = "desk-top-btn";
+  editorButton.dataset.openDeskEditor = "";
+  editorButton.title = text("DeskEditTitle");
+  editorButton.setAttribute("aria-label", editorButton.title);
+  editorButton.setAttribute("aria-haspopup", "dialog");
+  editorButton.innerHTML = svgWrap('<path d="M12 3H4v14h12V9M8 12l1-3 7-7 2 2-7 7-3 1Z"/>', 18);
+  editorButton.addEventListener("click", resumeDeskEditor);
+  must(".desk-top-spacer").after(editorButton);
+
+  function resumeDeskEditor(): void {
+    if (fileEditor) void fileEditor.then((editor) => editor?.resume());
+    else openDeskEditor();
+  }
+
+  function openDeskEditor(file?: File): void {
+    fileEditor ??= import("./editor.ts").then(({ createDeskEditor }) => createDeskEditor({
+      text, phrases: payload.editorPhrases, slugs, button: editorButton,
+      title: (slug) => toolInfo(slug).label,
+      show: showDeskDialog,
+      save: saveDeskFile,
+      download: shelf.save,
+      takeDrag: (data) => shelf.takeDrag(data),
+      discard: (name) => askDiscard(false, {
+        title: text("DeskEditDiscard"),
+        body: fill("DeskEditDiscardBody", { name }),
+        confirm: text("DiscardClose"),
+      }),
+      send(slug, value, mediaType) {
+        const id = openTool(slug, true);
+        const frame = id ? frameFor(id) : null;
+        if (!frame) return false;
+        if (typeof value === "string") {
+          deliverTo(frame, { type: "mdt:transfer-deliver", requestId: crypto.randomUUID(), targetSlug: slug, mediaType, payload: value });
+        } else handFiles(frame, value);
+        trackDeskEvent({ event: "desk_transfer", detail: "once" });
+        return true;
+      },
+    })).catch(() => {
+      fileEditor = undefined;
+      showToast(text("DeskEditLoadError"));
+      return null;
+    });
+    void fileEditor.then((editor) => editor?.open(file));
+  }
+
   const desktopPicker = must<HTMLButtonElement>("[data-desktops]");
   const taskPreview = createTaskPreview(taskHost, {
-    strings: payload.strings,
-    thumbnail: (id) => windowThumbnail(frameFor(id)),
+    text,
+    busy: (id) => toolActivity.has(id),
+    exists: (id) => windowNodes.has(id) || popouts.has(id),
+    active: () => state.concealed ? null : state.activeId,
+    minimize: (id) => dispatch({ type: "minimize", id }),
+    thumbnail(id) {
+      const popout = popouts.get(id);
+      return windowThumbnail(popout?.frame ?? frameFor(id), popout?.win);
+    },
     describe(id) {
+      const popout = popouts.get(id);
+      if (popout) return { title: toolInfo(popout.slug).label, state: "external", dirty: false };
       const record = state.windows.find((item) => item.id === id);
       if (!record) return null;
       const info = record.kind === "tool" ? toolInfo(record.slug) : folderInfo(record.slug);
@@ -329,10 +437,27 @@ export function bootDesktop(): void {
         title: windowTitle(record, info.label),
         state: record.mode === "minimized" ? "minimized" : state.activeId === id && !state.concealed ? "active" : "open",
         dirty: dirtyIds([id]).length > 0,
+        meta: record,
       };
     },
-    activate: (id) => dispatch({ type: "activate", id }),
-    close: (id) => closeWindows([id]),
+    activate(id) {
+      const popout = popouts.get(id);
+      if (popout) popout.win.focus();
+      else {
+        dispatch({ type: "activate", id });
+        focusWindow(id);
+      }
+    },
+    async close(id) {
+      if (!popouts.has(id)) return closeWindows([id]);
+      // Separate windows do not share the shell's dirty-input tracker.
+      if (await askDiscard(false, {
+        title: text("DiscardTitle"), body: text("TaskbarCloseExternal"), confirm: text("DiscardClose"),
+      })) closePopout(id);
+    },
+  });
+  const taskbar = createTaskbar(taskHost, {
+    settings: settingsDialog, text, readKey, writeKey, hidePreview: taskPreview.hide,
   });
 
   document.querySelectorAll("[data-layout-undo]").forEach((button) => button.addEventListener("click", undoShortcutLayout));
@@ -424,6 +549,17 @@ export function bootDesktop(): void {
     hidePop(false);
   });
   pop.addEventListener("keydown", onPopKey);
+  menu.addEventListener("keydown", (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-surface-action]");
+    if (!button) return;
+    if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+    const target = event.key === "ArrowRight" && button.hasAttribute("aria-haspopup") ? button
+      : event.key === "ArrowLeft" ? menu.querySelector<HTMLButtonElement>('[data-surface-action="back"]') : null;
+    if (!target) return;
+    event.preventDefault();
+    event.stopPropagation();
+    target.click();
+  });
   stage.addEventListener("contextmenu", (event) => {
     if ((event.target as HTMLElement).closest(".desk-window, .desk-icon, .desk-widget")) return;
     event.preventDefault();
@@ -438,6 +574,8 @@ export function bootDesktop(): void {
   window.addEventListener("storage", (event) => {
     if (event.key === "mdt.favorites.v1" || event.key === "mdt.recent.v1") render();
     else if (event.key === PREFS_KEY) void adoptPrefs(event.newValue);
+    else if (event.key === USAGE_KEY || event.key === null) usage = readUsage(event.newValue, slugs);
+    else if (event.key === "theme" && prefs.projectTheme.mode === "site") applyAppearance();
     else if (event.key === WINDOW_BOUNDS_KEY) {
       written.bounds = event.newValue;
       rememberedBounds = { ...rememberedBounds, ...parseWindowBounds(event.newValue, slugs) };
@@ -452,15 +590,21 @@ export function bootDesktop(): void {
   if (mac) {
     document.querySelectorAll<HTMLElement>("kbd[data-mac-keys]").forEach((kbd) => { kbd.textContent = kbd.dataset.macKeys ?? kbd.textContent; });
   }
+  writeKey("mdt.desktop.locale.v1", document.documentElement.lang.split("-")[0]);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && ready && saveTimer) flushSave();
+  });
   wireSettings();
+  bindDeskOffline(settingsDialog, payload.tools, text, openSettings);
   wireOverview();
   wireTile();
   const projects = wireDesktopPicker();
   prefs = projects.adopt(initialPrefs ? initialRaw : null, prefs);
+  applyAppearance();
   wireWorkspaces();
   wireFolders();
   wireStarters();
-  wireDrops();
+  const drops = wireDrops();
   startClock();
   trackDeskEvent({ event: "desk_opened", detail: "" });
 
@@ -555,6 +699,11 @@ export function bootDesktop(): void {
     }
     if (message.type === "mdt:transfer-ready") {
       readyFrames.add(frame);
+      const files = pendingFiles.get(frame);
+      if (files) {
+        pendingFiles.delete(frame);
+        handFiles(frame, files);
+      }
       const queued = pendingTransfers.get(frame) ?? [];
       pendingTransfers.delete(frame);
       for (const delivery of queued) frame.contentWindow?.postMessage(delivery, location.origin);
@@ -563,7 +712,8 @@ export function bootDesktop(): void {
     if (message.type === "mdt:tool-activity") {
       if (message.active) toolActivity.set(sourceId, { value: message.value, label: message.label });
       else toolActivity.delete(sourceId);
-      renderTasks();
+      shelf.sync();
+      taskPreview.sync(sourceId);
       frame.closest<HTMLElement>(".desk-window")?.classList.toggle("is-busy", toolActivity.has(sourceId));
       return;
     }
@@ -601,6 +751,7 @@ export function bootDesktop(): void {
         return;
       }
       const message = parseFrameMessage(event.data, popout.slug, (slug) => tools.has(slug));
+      if (message?.type === "mdt:frame-interactive") appearance.attachPopout(popout);
       if (message?.type === "mdt:transfer-request") sendTransfer(message);
       if (message?.type === "mdt:popout-return") {
         closePopout(id);
@@ -742,7 +893,7 @@ export function bootDesktop(): void {
   }
 
   function renderIcons(): void {
-    if (prefs.shortcuts.length === 0) {
+    if (prefs.shortcuts.length === 0 && !deskFiles.grid.ids.length) {
       iconHost.style.width = "auto";
       iconHost.style.height = "auto";
       iconHost.replaceChildren();
@@ -755,10 +906,7 @@ export function bootDesktop(): void {
       return;
     }
     const size = iconCell();
-    const desk = deskSize();
-    const columns = stripColumns(prefs.shortcuts.length, iconAreaWidth(desk.width), desk.height, size, prefs.positions, prefs.shortcuts);
-    const rowsFit = Math.max(1, Math.floor((desk.height || size.h) / size.h));
-    const layout = arrangeShortcuts(prefs.shortcuts, prefs.positions, columns, rowsFit, prefs.positions);
+    const layout = currentLayout();
     iconHost.style.width = `${layout.columns * size.w}px`;
     iconHost.style.height = `${layout.rows * size.h}px`;
     iconHost.replaceChildren();
@@ -767,6 +915,7 @@ export function bootDesktop(): void {
       if (!cell) continue;
       iconHost.append(renderIcon(id, cell, size));
     }
+    deskFiles.appendIcons(layout, size);
   }
 
   function renderIcon(id: string, cell: ShortcutCell, size: { w: number; h: number }): HTMLButtonElement {
@@ -929,7 +1078,7 @@ export function bootDesktop(): void {
       }, "data-fav"),
       winButton("Help", glyph("help"), () => {
         const current = state.windows.find((record) => record.id === node.dataset.activeId);
-        if (current?.kind === "tool") showHelp(current.slug);
+        if (current?.kind === "tool") showHelp(current);
       }),
     );
     const more = winButton("WindowMenu", glyph("more"), () => {
@@ -940,6 +1089,7 @@ export function bootDesktop(): void {
     const max = winButton("Maximize", glyph("maximize"), () => {
       if (node.dataset.activeId) toggleMax(node.dataset.activeId);
     }, "data-max");
+    placement.bind(max, id);
     const layouts = winButton("LayoutPicker", glyph("chevron", 13), () => {
       const box = layouts.getBoundingClientRect();
       if (node.dataset.activeId) openLayoutMenu(node.dataset.activeId, box.right - 220, box.bottom + 4);
@@ -948,6 +1098,9 @@ export function bootDesktop(): void {
     const gap = document.createElement("span");
     gap.className = "desk-window-gap";
     actions.append(
+      winButton("PlacementUnpin", svgWrap('<path d="M6 3h8m-7 0v6l-3 3v1h12v-1l-3-3V3M10 13v5"/>', 15), () => {
+        dispatch({ type: "window-style", id, style: { alwaysOnTop: false } });
+      }, "data-window-top"),
       more,
       gap,
       winButton("Minimize", glyph("minimize"), () => {
@@ -1024,6 +1177,8 @@ export function bootDesktop(): void {
     node.classList.toggle("is-active", active && selected);
     node.classList.toggle("is-max", record.mode === "maximized");
     node.classList.toggle("is-grouped", members.length > 1);
+    node.querySelector<HTMLButtonElement>("[data-window-top]")!.hidden = !record.alwaysOnTop;
+    node.style.setProperty("--desk-window-opacity", record.opacity === undefined ? "" : String(record.opacity / 100));
     node.classList.toggle("is-busy", members.some((member) => toolActivity.has(member.id)));
     const hidden = state.concealed || record.mode === "minimized" || !selected;
     if (node.hidden !== hidden) {
@@ -1069,7 +1224,8 @@ export function bootDesktop(): void {
       const keyName = button.dataset.labelKey === "Maximize" && restore ? "Restore" : button.dataset.labelKey;
       if (!keyName) continue;
       button.setAttribute("aria-label", text(keyName));
-      button.title = text(keyName);
+      // The native tooltip would cover the layout flyout.
+      if (!button.hasAttribute("data-max")) button.title = text(keyName);
     }
     const linkBtn = node.querySelector<HTMLButtonElement>("[data-link]");
     if (linkBtn) {
@@ -1222,6 +1378,12 @@ export function bootDesktop(): void {
     // Hidden windows (minimized, background tabs after F5) load on first show.
     if (tool) frame.dataset.src = `${tool.href}?embed=1`;
     let loadTimer = 0;
+    function loadFailed() {
+      if (!error.hidden || !frame.isConnected) return;
+      error.hidden = false;
+      alerts.notify(`${frame.title} · ${text("LoadError")}`, "error", { id: record.id });
+      if (incoming(links, record.id) || pendingRuns.has(frame)) flows.status(record.id, "error", text("LoadError"));
+    }
     frame.addEventListener("load", () => {
       if (!frame.getAttribute("src")) return;
       window.clearTimeout(loadTimer);
@@ -1229,12 +1391,8 @@ export function bootDesktop(): void {
       toolActivity.delete(record.id);
       // An iframe never fires `error` for a 404 or the offline fallback: they load a page without the tool.
       const doc = frame.contentDocument;
-      const loaded = !!doc?.querySelector("main.tool");
-      error.hidden = loaded;
-      if (!doc || !loaded) {
-        if (incoming(links, record.id) || pendingRuns.has(frame)) flows.status(record.id, "error", text("LoadError"));
-        return;
-      }
+      if (!doc?.querySelector("main.tool")) return loadFailed();
+      error.hidden = true;
       // Normally attached at `mdt:frame-interactive`; this covers a page without that script.
       attachFrame(frame, record.id);
       void fitInitialWindow(record.id, frame);
@@ -1247,10 +1405,7 @@ export function bootDesktop(): void {
     frame.addEventListener("mdt:wake", () => {
       window.clearTimeout(loadTimer);
       linkSources.delete(frame);
-      loadTimer = window.setTimeout(() => {
-        error.hidden = false;
-        if (incoming(links, record.id) || pendingRuns.has(frame)) flows.status(record.id, "error", text("LoadError"));
-      }, FRAME_LOAD_TIMEOUT_MS);
+      loadTimer = window.setTimeout(loadFailed, FRAME_LOAD_TIMEOUT_MS);
     });
     const error = document.createElement("div");
     error.className = "desk-frame-error";
@@ -1279,21 +1434,18 @@ export function bootDesktop(): void {
     const doc = frame.contentDocument;
     if (!doc || attachedDocs.has(doc) || !doc.querySelector("main.tool")) return;
     attachedDocs.add(doc);
+    appearance.attach(doc);
     doc.documentElement.classList.toggle("desk-paused", !!frame.closest("[hidden]"));
     shelf.attach(frame, doc, id);
     frame.dataset.attached = "";
     frameInput.set(frame, trackUserInput(doc));
     doc.defaultView?.addEventListener("keydown", (event) => onFrameKey(event, id), true);
-    // A file dropped outside the tool's own drop zone would navigate the frame away; give it to the tool instead.
-    doc.addEventListener("dragover", (event) => {
-      if (!event.defaultPrevented && event.dataTransfer?.types.includes("Files")) event.preventDefault();
+    doc.addEventListener("mdt:toggle-maximize", () => {
+      if (state.activeId !== id) return;
+      const maximized = state.windows.some((item) => item.id === id && item.mode === "maximized");
+      dispatch({ type: maximized ? "restore" : "maximize", id });
     });
-    doc.addEventListener("drop", (event) => {
-      const files = [...(event.dataTransfer?.files ?? [])];
-      if (event.defaultPrevented || files.length === 0) return;
-      event.preventDefault();
-      if (!deliverFiles(doc, files)) showToast(text("FileNotAccepted"));
-    });
+    drops.attach(frame, doc, id);
     const slug = frame.dataset.toolSlug ?? "";
     doc.addEventListener("mdt:copied", (event) => {
       const detail = (event as CustomEvent<{ text?: unknown }>).detail;
@@ -1344,6 +1496,7 @@ export function bootDesktop(): void {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "desk-folder-tool";
+      button.dataset.dropTool = tool.slug;
       button.style.setProperty("--mdt-cat", `var(--mdt-cat-${tool.category})`);
       const mark = makeTile(toolInfo(tool.slug), "desk-icon-tile");
       const label = document.createElement("span");
@@ -1363,50 +1516,59 @@ export function bootDesktop(): void {
 
   function renderTasks(): void {
     shelf.sync();
-    taskPreview.hide();
-    taskHost.replaceChildren();
-    for (const id of prefs.pinned) {
-      if (pinnedHasWindow(id)) continue;
-      const button = taskButton(shortcutInfo(id), shortcutInfo(id).label, false, () => {
-        if (popFor === id) hidePop(false);
-        else openShortcut(id, false, button);
-      });
-      button.classList.add("is-pinned");
-      button.dataset.popAnchor = id;
-      taskHost.append(button);
-    }
-    const bySlug = new Map<string, DeskWindow[]>();
+    taskbar.cancelDrag();
+    taskPreview.reset();
+    const groups = new Map<string, { ids: string[]; front?: DeskWindow; external?: boolean; visible?: boolean }>();
+    for (const key of prefs.pinned) groups.set(key, { ids: [] });
     for (const record of state.windows) {
       if (record.kind !== "tool") continue;
-      const records = bySlug.get(record.slug) ?? [];
-      records.push(record);
-      bySlug.set(record.slug, records);
+      const key = toolShortcut(record.slug);
+      if (!groups.has(key)) groups.set(key, { ids: [] });
+      const group = groups.get(key)!;
+      group.ids.push(record.id);
+      if (record.mode !== "minimized") group.visible = true;
+      const front = group.front;
+      if (!front || record.id === state.activeId || (front.id !== state.activeId && record.z > front.z)) group.front = record;
     }
-    for (const [slug, records] of bySlug) {
-      records.sort((a, b) => b.z - a.z);
-      const front = records.find((record) => record.id === state.activeId) ?? records[0]!;
-      const pressed = records.some((record) => record.id === state.activeId) && !state.concealed && front.mode !== "minimized";
-      const info = toolInfo(slug);
-      const button = taskButton(info, front.customTitle ?? info.label, pressed, () => {
-        if (pressed) dispatch({ type: "minimize", id: front.id });
-        else dispatch({ type: "activate", id: front.id });
-      }, records.length);
-      button.classList.add("is-running");
-      if (records.every((record) => record.mode === "minimized")) button.classList.add("is-min");
-      if (records.some((record) => toolActivity.has(record.id))) button.classList.add("is-busy");
-      colorWindow(button, front);
-      taskPreview.bind(button, front.id, records);
-      taskHost.append(button);
+    for (const [id, popout] of popouts) {
+      const key = toolShortcut(popout.slug);
+      if (!groups.has(key)) groups.set(key, { ids: [] });
+      const group = groups.get(key)!;
+      group.ids.push(id);
+      group.external = true;
     }
-    for (const popout of popouts.values()) {
-      const info = toolInfo(popout.slug);
-      const button = taskButton(info, `${info.label} — ${text("PopoutTask")}`, false, () => popout.win.focus());
-      button.classList.add("is-running", "is-external");
-      taskHost.append(button);
+
+    const tasks = document.createDocumentFragment();
+    const keys = [...groups.keys()].sort((a, b) => taskbar.rank(a) - taskbar.rank(b));
+    for (const key of keys) {
+      const { ids, front, external, visible } = groups.get(key)!;
+      const info = shortcutInfo(key);
+      const pressed = !!front && front.id === state.activeId && !state.concealed && front.mode !== "minimized";
+      const label = ids.length === 1 && external ? `${info.label} — ${text("PopoutTask")}` : front?.customTitle ?? info.label;
+      const button = taskButton(info, label, pressed, ids.length);
+      button.dataset.taskKey = key;
+      button.setAttribute("aria-keyshortcuts", "Shift+ArrowLeft Shift+ArrowRight");
+      if (key.startsWith("tool:")) button.dataset.dropTool = key.slice(5);
+      if (!ids.length) {
+        button.classList.add("is-pinned");
+        button.dataset.popAnchor = key;
+        button.addEventListener("click", () => {
+          if (popFor === key) hidePop(false);
+          else openShortcut(key, false, button);
+        });
+      } else {
+        button.classList.add("is-running");
+        if (external) button.classList.add("is-external");
+        if (front) colorWindow(button, front);
+        if (!external && !visible) button.classList.add("is-min");
+        taskPreview.bind(button, ids, front?.id ?? ids[0]!, pressed);
+      }
+      tasks.append(button);
     }
+    taskHost.replaceChildren(tasks);
   }
 
-  function taskButton(info: TileInfo, label: string, pressed: boolean, onClick: () => void, count = 0): HTMLButtonElement {
+  function taskButton(info: TileInfo, label: string, pressed: boolean, count: number): HTMLButtonElement {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "desk-task";
@@ -1424,13 +1586,14 @@ export function bootDesktop(): void {
     }
     button.append(tile, name);
     button.setAttribute("aria-pressed", String(pressed));
-    button.addEventListener("click", onClick);
     return button;
   }
 
   function openTool(slug: string, fresh: boolean): string | null {
     if (!tools.has(slug)) return null;
     window.MDT?.recent.record(slug);
+    usage[slug] = (usage[slug] ?? 0) + 1;
+    writeKey(USAGE_KEY, JSON.stringify(usage));
     const copies = state.windows.filter((record) => record.kind === "tool" && record.slug === slug);
     const instance = fresh ? Math.max(0, ...copies.map((record) => record.instance)) + 1 : copies[0]?.instance ?? 1;
     const before = state;
@@ -1502,6 +1665,7 @@ export function bootDesktop(): void {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "desk-pop-tool";
+      button.dataset.dropTool = tool.slug;
       button.title = tool.description;
       const mark = makeTile(toolInfo(tool.slug), "desk-pop-tool-tile");
       if (shortcutIsOpen(toolShortcut(tool.slug))) {
@@ -1644,6 +1808,10 @@ export function bootDesktop(): void {
   function showClosedNotice(closed: DeskWindow[]): void {
     // Window records are immutable. No iframe, preview, link or tool data enters history.
     recentlyClosed = closed;
+    if (closed.length > 1) {
+      const batch = {};
+      for (const record of closed) if (record.groupId) closedTogether.set(record, batch);
+    }
     closedHistory.unshift(...closed);
     if (closedHistory.length > 20) closedHistory.length = 20;
     const notice = document.querySelector<HTMLElement>("[data-close-notice]");
@@ -1733,6 +1901,8 @@ export function bootDesktop(): void {
     const titleBox = header.getBoundingClientRect();
     const grab = titleBox.width > 0 ? (startX - titleBox.left) / titleBox.width : 0.5;
     const neighbors = state.windows.filter((item) => item.id !== id && item.mode === "normal" && (!item.groupId || item.tabActive));
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal };
     let dragging = false;
     let current = record.bounds;
     let tabTarget: HTMLElement | null = null;
@@ -1746,6 +1916,7 @@ export function bootDesktop(): void {
       if (!dragging) {
         dragging = true;
         node.classList.remove("is-max");
+        node.classList.add("is-window-dragging");
         windowHost.classList.add("is-moving");
       }
       // Always derive the next position from the pointer, never from a magnetized preview.
@@ -1765,21 +1936,28 @@ export function bootDesktop(): void {
       }
       current = project || snapSide || target || ev.altKey ? free : magneticBounds(free, neighbors, desk);
       node.classList.toggle("is-magnetic", current.x !== free.x || current.y !== free.y);
+      if (project) snap.hidden = true;
+      else if (snapSide) placement.zone(snapSide, desk);
+      else if (tabTarget) {
+        const rect = tabTarget.getBoundingClientRect();
+        placement.preview({ x: rect.left - box.left, y: rect.top - box.top, width: rect.width, height: rect.height },
+          "group", fill("GroupWith", { name: tabTarget.querySelector(".desk-window-name")!.textContent ?? "" }));
+      } else {
+        placement.preview(current, "free", `X ${Math.round(current.x)} · Y ${Math.round(current.y)}`);
+      }
       placeBox(node, current);
-      showSnap(snapSide, desk);
     };
     const onUp = (ev: PointerEvent) => {
       if (ev.pointerId !== event.pointerId) return;
-      header.removeEventListener("pointermove", onMove);
-      header.removeEventListener("pointerup", onUp);
-      header.removeEventListener("pointercancel", onUp);
+      listeners.abort();
+      if (capture.hasPointerCapture(event.pointerId)) capture.releasePointerCapture(event.pointerId);
       tabTarget?.classList.remove("is-tab-target");
-      node.classList.remove("is-magnetic");
+      node.classList.remove("is-magnetic", "is-window-dragging");
       windowHost.classList.remove("is-moving");
       snap.hidden = true;
       if (projects.drop(ev, id, dragging)) return;
       if (!dragging) return;
-      if (ev.type === "pointercancel") {
+      if (ev.type !== "pointerup") {
         renderWindowLayer();
         return;
       }
@@ -1795,9 +1973,14 @@ export function bootDesktop(): void {
       } else if (target) dockWithSuggestion(id, target);
       else dispatch({ type: "move", id, bounds: current });
     };
-    header.addEventListener("pointermove", onMove);
-    header.addEventListener("pointerup", onUp);
-    header.addEventListener("pointercancel", onUp);
+    header.addEventListener("pointermove", onMove, options);
+    header.addEventListener("pointerup", onUp, options);
+    header.addEventListener("pointercancel", onUp, options);
+    header.addEventListener("lostpointercapture", onUp, options);
+    window.addEventListener("blur", () => onUp(event), options);
+    window.addEventListener("keydown", (key) => {
+      if (key.key === "Escape") onUp(event);
+    }, options);
   }
 
   function startResize(event: PointerEvent, id: string, edge: ResizeEdge): void {
@@ -1832,14 +2015,6 @@ export function bootDesktop(): void {
     handle.addEventListener("pointermove", onMove);
     handle.addEventListener("pointerup", onUp);
     handle.addEventListener("pointercancel", onUp);
-  }
-
-  function showSnap(target: Dock | "max" | null, desk: DeskSize): void {
-    snap.hidden = !target;
-    if (!target) return;
-    placeBox(snap, target === "max"
-      ? { x: 8, y: 8, width: Math.max(0, desk.width - 16), height: Math.max(0, desk.height - 16) }
-      : dockBounds(desk, target));
   }
 
   function reflectShortcutSelection(): void {
@@ -2070,13 +2245,17 @@ export function bootDesktop(): void {
 
   function onKey(event: KeyboardEvent): void {
     if (projects.key(event)) return;
+    if (menu.hidden && deskFiles.key(event)) return;
     if (!menu.hidden) {
-      const items = [...menu.querySelectorAll<HTMLButtonElement>(".desk-menu-item")];
+      const items = [...menu.querySelectorAll<HTMLElement>(".desk-menu-item, [data-window-opacity]")];
       if (event.key === "Escape") {
         event.preventDefault();
         hideMenu();
         return;
       }
+      // Left/right and Home/End adjust the slider. Up/down continue through the menu.
+      if (event.target instanceof HTMLInputElement && event.target.type === "range" &&
+          event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
       if (items.length > 0 && ["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
         event.preventDefault();
         const current = items.indexOf(document.activeElement as HTMLButtonElement);
@@ -2134,6 +2313,7 @@ export function bootDesktop(): void {
    * `sourceId` is the window whose iframe had focus; otherwise the active window.
    */
   function runShellCommand(command: ShellCommand, sourceId: string | null): void {
+    placement.close();
     const modal = [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")].some((dialog) => dialog !== catalogDialog);
     if (modal) return;
     if (command === "launcher") {
@@ -2144,6 +2324,17 @@ export function bootDesktop(): void {
     if (catalogDialog.open) return;
     hideMenu();
     hidePop(false);
+    if (command === "reopen-window") {
+      const last = closedHistory[0];
+      if (last) {
+        const batch = closedTogether.get(last);
+        undoClosedWindows(batch
+          ? closedHistory.filter((record) => record.groupId === last.groupId && closedTogether.get(record) === batch)
+          : [last]);
+        focusWindow(state.activeId);
+      }
+      return;
+    }
     const id = sourceId ?? (state.concealed ? null : state.activeId);
     if (command === "next-window" || command === "previous-window") {
       const next = cycleWindow(windowOrder(), state.concealed ? null : state.activeId, command === "next-window" ? 1 : -1);
@@ -2179,7 +2370,7 @@ export function bootDesktop(): void {
   /** Window ids in taskbar order, one per frame (the selected tab of a group). */
   function windowOrder(): string[] {
     const seen = new Set<string>();
-    const order: string[] = [];
+    const order: DeskWindow[] = [];
     for (const record of state.windows) {
       if (record.kind !== "tool") continue;
       const key = record.groupId ?? record.id;
@@ -2187,9 +2378,9 @@ export function bootDesktop(): void {
       seen.add(key);
       const members = state.windows.filter((item) => (item.groupId ?? item.id) === key);
       const pick = members.find((item) => item.id === state.activeId) ?? members.find((item) => item.tabActive) ?? record;
-      order.push(pick.id);
+      order.push(pick);
     }
-    return order;
+    return order.sort((a, b) => taskbar.rank(toolShortcut(a.slug)) - taskbar.rank(toolShortcut(b.slug))).map((item) => item.id);
   }
 
   /** Keyboard focus follows the window a hotkey acted on, or leaves hidden frames for the desk. */
@@ -2458,6 +2649,7 @@ export function bootDesktop(): void {
     }
     add(text(prefs.focusMode ? "ExitFocusMode" : "EnterFocusMode"), text("FocusModeHint"), () => setFocusMode(!prefs.focusMode));
     add(text("Overview"), text("OverviewHint"), openOverview);
+    add(text("DeskEditTitle"), text("DeskEditFind"), resumeDeskEditor, "editor");
     const activeId = state.activeId;
     if (commands && state.windows.length) {
       if (activeId) {
@@ -2938,6 +3130,7 @@ export function bootDesktop(): void {
       if (draftUrl) URL.revokeObjectURL(draftUrl);
       draftUrl = null;
       applyWallpaper(prefs, imageUrl);
+      appearance.restore();
     });
     settingsDialog.querySelector("[data-align]")?.addEventListener("click", () => {
       const laid = currentLayout();
@@ -2956,10 +3149,13 @@ export function bootDesktop(): void {
     draftBlob = null;
     draftRemoveImage = false;
     reflectSettings();
+    appearance.open(prefs);
     showDeskDialog(settingsDialog);
+    settingsDialog.querySelector(".desk-dialog-body")!.scrollTop = 0;
   }
 
   function reflectSettings(): void {
+    taskbar.reflectSettings();
     settingsDialog.querySelectorAll<HTMLButtonElement>("[data-preset]").forEach((button) => {
       button.setAttribute("aria-checked", String(button.dataset.preset === prefs.preset));
     });
@@ -3016,7 +3212,7 @@ export function bootDesktop(): void {
   }
 
   async function applySettings(): Promise<void> {
-    const form = readSettingsForm();
+    const form = { ...readSettingsForm(), ...appearance.read() };
     let hasImage = prefs.hasImage;
     try {
       if (draftRemoveImage) {
@@ -3051,6 +3247,8 @@ export function bootDesktop(): void {
     draftBlob = null;
     draftRemoveImage = false;
     prefs = { ...prefs, ...form, hasImage };
+    if (taskbar.applySettings()) dispatch({ type: "clamp", desk: deskSize() });
+    applyAppearance();
     try {
       localStorage.setItem(ENTRY_KEY, settingsDialog.querySelector<HTMLInputElement>("[data-remember]")?.checked ? "1" : "0");
     } catch {
@@ -3063,6 +3261,7 @@ export function bootDesktop(): void {
   }
 
   function refreshProjectWallpaper(): void {
+    applyAppearance();
     if (imageUrl) URL.revokeObjectURL(imageUrl);
     imageUrl = null;
     applyWallpaper(prefs, null);
@@ -3155,56 +3354,101 @@ export function bootDesktop(): void {
     showMenu(items, x, y);
   }
 
-  function openSurfaceMenu(x: number, y: number): void {
-    const chooseSize = (iconSize: DeskPrefs["iconSize"]) => {
-      prefs = { ...prefs, iconSize };
+  function sortSurface(by: SurfaceSort): void {
+    const shortcuts = sortedShortcuts(by, prefs, usage, {
+      tools, categories, info: shortcutInfo, folderLabel: text("Folder"), lang: document.documentElement.lang,
+    });
+    // Drop saved gaps so the ordered list packs from the top left even after a resize.
+    commitShortcutLayout({ shortcuts, positions: {} });
+    sortDeskFiles(by);
+  }
+
+  function tileSurface(): void {
+    const count = projects.frameCount(state.windows);
+    if (count < 2) return showToast(fill("SplitNeed", { count: 2 }));
+    const scheme = autoTileScheme(deskSize(), count);
+    if (!scheme) return showToast(text("SurfaceNoRoom"));
+    // A fully minimized project still has open frames but no active id.
+    const id = state.activeId ?? state.windows.find((item) => !item.groupId || item.tabActive)!.id;
+    arrange(id, scheme);
+  }
+
+  function pasteSurface(): void {
+    void openSurfacePaste({
+      text, palette: payload.palette, slugs, title: (slug) => toolInfo(slug).label,
+      show: showDeskDialog, openFiles: openFilesIn, addFiles: addDeskFiles,
+      send(targetSlug, mediaType, value) {
+        const id = openTool(targetSlug, true);
+        const frame = id && frameFor(id);
+        if (frame) deliverTo(frame, { type: "mdt:transfer-deliver", requestId: crypto.randomUUID(), targetSlug, mediaType, payload: value });
+      },
+    });
+  }
+
+  function openSurfaceMenu(x: number, y: number, panel?: "sort" | "view"): void {
+    const items: MenuEntry[] = [];
+    const add = (surface: string, key: string, icon: string, run: () => void, checked?: boolean) => {
+      items.push({ kind: "item", surface, label: text(key), icon, run, checked });
+    };
+    const update = (patch: Pick<DeskPrefs, "iconSize"> | Pick<DeskPrefs, "density"> | Pick<DeskPrefs, "locked">) => {
+      prefs = { ...prefs, ...patch };
       scheduleSave();
       render();
     };
-    const chooseDensity = (density: DeskPrefs["density"]) => {
-      prefs = { ...prefs, density };
-      scheduleSave();
-      render();
-    };
-    showMenu(
-      [
-        { kind: "label", label: text("IconSize") },
-        { kind: "item", label: text("IconRegular"), checked: prefs.iconSize === "regular", run: () => chooseSize("regular") },
-        { kind: "item", label: text("IconLarge"), checked: prefs.iconSize === "large", run: () => chooseSize("large") },
-        { kind: "label", label: text("Density") },
-        { kind: "item", label: text("DensityComfortable"), checked: prefs.density === "comfortable", run: () => chooseDensity("comfortable") },
-        { kind: "item", label: text("DensityCompact"), checked: prefs.density === "compact", run: () => chooseDensity("compact") },
-        { kind: "label", label: text("Widgets") },
-        { kind: "item", label: text("Favorites"), checked: prefs.widgets.includes("favorites"), run: () => toggleWidget("favorites") },
-        { kind: "item", label: text("Recent"), checked: prefs.widgets.includes("recent"), run: () => toggleWidget("recent") },
-        { kind: "item", label: text("Clipboard"), checked: prefs.widgets.includes("clipboard"), run: () => toggleWidget("clipboard") },
-        { kind: "separator" },
-        { kind: "item", label: text("AlignIcons"), icon: "apps", run: () => settingsDialog.querySelector<HTMLButtonElement>("[data-align]")?.click() },
-        {
-          kind: "item",
-          label: text("LockIcons"),
-          icon: "lock",
-          checked: prefs.locked,
-          run: () => {
-            prefs = { ...prefs, locked: !prefs.locked };
-            scheduleSave();
-            render();
-          },
-        },
-        { kind: "item", label: text("ShowDesktop"), icon: "desktop", run: () => dispatch({ type: state.concealed ? "reveal" : "conceal" }) },
-        { kind: "item", label: text(prefs.focusMode ? "ExitFocusMode" : "EnterFocusMode"), icon: "zap", checked: prefs.focusMode, run: () => setFocusMode(!prefs.focusMode) },
-        { kind: "separator" },
-        { kind: "item", label: text("ScenariosTitle"), icon: "windows", run: () => document.querySelector<HTMLButtonElement>("[data-desk-workspaces]")?.click() },
-        { kind: "item", label: text("Settings"), icon: "settings", run: () => openSettings() },
-      ],
-      x,
-      y,
-    );
+    if (panel) {
+      add("back", "SurfaceBack", "chevron", () => {
+        openSurfaceMenu(x, y);
+        menu.querySelector<HTMLButtonElement>(`[data-surface-action="${panel}"]`)?.focus();
+      });
+      items.push({ kind: "separator" });
+    }
+    if (panel === "sort") {
+      items.push({ kind: "label", label: text("SurfaceSort") });
+      add("name", "SurfaceName", "", () => sortSurface("name"));
+      add("category", "SurfaceCategory", "", () => sortSurface("category"));
+      add("frequency", "SurfaceFrequency", "history", () => sortSurface("frequency"));
+      items.push({ kind: "separator" });
+      add("align", "AlignIcons", "apps", () => settingsDialog.querySelector<HTMLButtonElement>("[data-align]")?.click());
+      add("lock", "LockIcons", "lock", () => update({ locked: !prefs.locked }), prefs.locked);
+    } else if (panel === "view") {
+      items.push({ kind: "label", label: text("IconSize") });
+      add("regular", "IconRegular", "", () => update({ iconSize: "regular" }), prefs.iconSize === "regular");
+      add("large", "IconLarge", "", () => update({ iconSize: "large" }), prefs.iconSize === "large");
+      items.push({ kind: "label", label: text("Density") });
+      add("comfortable", "DensityComfortable", "", () => update({ density: "comfortable" }), prefs.density === "comfortable");
+      add("compact", "DensityCompact", "", () => update({ density: "compact" }), prefs.density === "compact");
+      items.push({ kind: "label", label: text("Widgets") });
+      for (const id of WIDGET_IDS) {
+        const { label, icon } = WIDGET_META[id];
+        add(id, label, icon, () => toggleWidget(id), prefs.widgets.includes(id));
+      }
+    } else {
+      add("folder", "CreateFolder", "folder", () => newDeskFolder());
+      add("note", "SurfaceNote", "plus", () => openDeskEditor());
+      if ((state.virtual?.others.length ?? 0) + 1 < MAX_DESKTOPS) {
+        add("project", "SurfaceProject", "desktop", () => projects.edit("new-desktop"));
+      }
+      add("paste", "SurfacePaste", "clipboard", pasteSurface);
+      items.push({ kind: "separator" });
+      add("sort", "SurfaceSort", "apps", () => openSurfaceMenu(x, y, "sort"));
+      add("view", "SurfaceView", "maximize", () => openSurfaceMenu(x, y, "view"));
+      add("tile", "SplitArrange", "tile", tileSurface);
+      add("desktop", "ShowDesktop", "desktop", () => dispatch({ type: state.concealed ? "reveal" : "conceal" }));
+      add("focus", prefs.focusMode ? "ExitFocusMode" : "EnterFocusMode", "zap", () => setFocusMode(!prefs.focusMode), prefs.focusMode);
+      items.push({ kind: "separator" });
+      add("scenarios", "ScenariosTitle", "windows", () => document.querySelector<HTMLButtonElement>("[data-desk-workspaces]")?.click());
+      add("personalize", "SurfaceAppearance", "settings", openSettings);
+    }
+    showMenu(items, x, y);
   }
 
   function showMenu(items: MenuEntry[], x: number, y: number): void {
     menu.replaceChildren();
     for (const item of items) {
+      if (item.kind === "control") {
+        menu.append(item.element);
+        continue;
+      }
       if (item.kind === "separator") {
         const line = document.createElement("hr");
         line.className = "desk-menu-sep";
@@ -3222,7 +3466,9 @@ export function bootDesktop(): void {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "desk-menu-item";
-      button.role = item.checked === undefined ? "menuitem" : "menuitemradio";
+      if (item.surface) button.dataset.surfaceAction = item.surface;
+      if (item.surface === "sort" || item.surface === "view") button.setAttribute("aria-haspopup", "menu");
+      button.role = item.checked === undefined ? "menuitem" : item.toggle ? "menuitemcheckbox" : "menuitemradio";
       if (item.checked !== undefined) button.setAttribute("aria-checked", String(item.checked));
       const lead = document.createElement("span");
       lead.className = "desk-menu-icon";
@@ -3256,26 +3502,19 @@ export function bootDesktop(): void {
     menu.hidden = true;
   }
 
+  function applyWindowLayout(id: string, dock?: Dock): void {
+    if (dock) dockWithSuggestion(id, dock);
+    else dispatch({ type: "maximize", id });
+  }
+
   function openLayoutMenu(id: string, x: number, y: number): void {
-    const layouts: { dock?: Dock; key: string }[] = [
-      { key: "LayoutMaximize" },
-      { dock: "left", key: "LayoutLeft" },
-      { dock: "right", key: "LayoutRight" },
-      { dock: "top-left", key: "LayoutTopLeft" },
-      { dock: "top-right", key: "LayoutTopRight" },
-      { dock: "bottom-left", key: "LayoutBottomLeft" },
-      { dock: "bottom-right", key: "LayoutBottomRight" },
-    ];
     const current = state.windows.find((record) => record.id === id);
     const desk = deskSize();
-    const items: MenuEntry[] = layouts.map(({ dock, key }) => ({
+    const items: MenuEntry[] = WINDOW_LAYOUTS.map(({ dock, key }) => ({
       kind: "item",
       label: text(key),
       checked: dock ? current?.dock === dock : current?.mode === "maximized",
-      run: () => {
-        if (dock) dockWithSuggestion(id, dock);
-        else dispatch({ type: "maximize", id });
-      },
+      run: () => applyWindowLayout(id, dock),
     }));
     const schemes = schemesFor(desk);
     if (schemes.length) {
@@ -3301,7 +3540,7 @@ export function bootDesktop(): void {
     showMenu(items, x, y);
     const buttons = menu.querySelectorAll<HTMLButtonElement>(".desk-menu-item");
     schemes.forEach((scheme, index) => {
-      const button = buttons[layouts.length + index]!;
+      const button = buttons[WINDOW_LAYOUTS.length + index]!;
       button.dataset.scheme = scheme.key;
       button.querySelector(".desk-menu-icon")!.append(schemePreview(scheme, desk));
     });
@@ -3312,8 +3551,33 @@ export function bootDesktop(): void {
   function openWindowMenu(id: string, x: number, y: number): void {
     const record = state.windows.find((item) => item.id === id);
     if (!record) return;
-    const items: MenuEntry[] = [];
+    const frame = windowNodes.get(windowNodes.get(id)!.dataset.activeId!)!;
+    const items: MenuEntry[] = [
+      {
+        kind: "item", label: text("PlacementOnTop"), checked: !!record.alwaysOnTop, toggle: true, icon: "windows",
+        run: () => dispatch({ type: "window-style", id, style: { alwaysOnTop: !record.alwaysOnTop } }),
+      },
+      {
+        kind: "control",
+        element: windowOpacityControl(text("PlacementOpacity"), frame, record.opacity ?? 100,
+          (opacity) => dispatch({ type: "window-style", id, style: { opacity } })),
+      },
+    ];
+    if (state.windows.some((item) => (item.groupId ?? item.id) !== (record.groupId ?? id) && item.mode !== "minimized")) {
+      items.push({
+        kind: "item", label: text("PlacementMinimizeOthers"), icon: "minimize",
+        run: () => dispatch({ type: "minimize-others", id }),
+      });
+    }
+    items.push({ kind: "separator" });
     if (record.kind === "tool") {
+      if (!frame.querySelector<HTMLElement>("[data-fav]")!.offsetWidth) {
+        const favorite = window.MDT?.favorites.isFavorite(record.slug);
+        items.push({
+          kind: "item", label: text(favorite ? "Unfavorite" : "Favorite"), icon: "star",
+          run: () => { window.MDT?.favorites.toggle(record.slug); render(); },
+        });
+      }
       items.push(
         { kind: "item", label: text("WinEdit"), icon: "settings", run: () => editWindow(id) },
         {
@@ -3333,6 +3597,9 @@ export function bootDesktop(): void {
         { kind: "item", label: text("OpenAnother"), icon: "windows", run: () => openTool(record.slug, true) },
         { kind: "item", label: text("PopoutWindow"), icon: "external", run: () => void popoutWindow(record.id, false) },
       );
+      if ("getScreenDetails" in window) {
+        items.push({ kind: "item", label: text("OfflineMonitor"), icon: "desktop", run: () => void chooseMonitor(record.id, x, y) });
+      }
       if ("documentPictureInPicture" in window) {
         items.push({ kind: "item", label: text("PopoutPip"), icon: "external", run: () => void popoutWindow(record.id, true) });
       }
@@ -3382,7 +3649,7 @@ export function bootDesktop(): void {
       { kind: "item", label: text("LayoutPicker"), icon: "tile", run: () => openLayoutMenu(record.id, x, y) },
       { kind: "item", label: text("TileWith"), icon: "tile", run: () => openTile(record.id) },
     );
-    if (record.kind === "tool") items.push({ kind: "item", label: text("Help"), icon: "help", run: () => showHelp(record.slug) });
+    if (record.kind === "tool") items.push({ kind: "item", label: text("Help"), icon: "help", run: () => showHelp(record) });
     if (record.groupId) {
       const ids = state.windows.filter((item) => item.groupId === record.groupId).map((item) => item.id);
       items.push({ kind: "item", label: text("CloseGroup"), icon: "close", run: () => void closeWindows(ids) });
@@ -3408,24 +3675,40 @@ export function bootDesktop(): void {
     return tile;
   }
 
-  function showHelp(slug: string): void {
+  function showHelp({ slug, id }: DeskWindow): void {
     const tool = tools.get(slug);
     const title = helpDialog.querySelector("[data-help-title]");
     const body = helpDialog.querySelector("[data-help-body]");
     if (title) title.textContent = tool?.title || slug;
     if (body) body.textContent = tool?.description || "";
+    const details = must<HTMLElement>("[data-help-context]");
+    details.replaceChildren();
+    const doc = frameFor(id)?.contentDocument;
+    const limits = doc?.querySelector(".browser-limits");
+    const shortcuts = doc?.querySelector("[data-workspace] dialog dl");
+    if (limits) details.append(limits.cloneNode(true));
+    if (shortcuts) details.append(shortcuts.cloneNode(true));
     showDeskDialog(helpDialog);
   }
 
-  function toggleTheme(): void {
-    const root = document.documentElement;
-    const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
-    root.setAttribute("data-theme", next);
-    try {
-      localStorage.setItem("theme", next);
-    } catch {
-      /* theme stays for this document */
+  function applyAppearance(): void {
+    const scaleChanged = appearance.apply(prefs);
+    // A parked project keeps its own colours until it is activated again.
+    for (const record of state.windows) {
+      const doc = frameFor(record.id)?.contentDocument;
+      if (doc && attachedDocs.has(doc)) appearance.attach(doc);
     }
+    for (const popout of popouts.values()) appearance.attachPopout(popout);
+    if (ready && scaleChanged) {
+      state = desktopReducer(state, { type: "clamp", desk: deskSize() });
+    }
+  }
+
+  function toggleTheme(): void {
+    const mode = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    prefs = { ...prefs, projectTheme: { ...prefs.projectTheme, mode } };
+    applyAppearance();
+    scheduleSave();
   }
 
   function shortcutInfo(id: string): { label: string; mark: string; category: string; icon?: string } {
@@ -3469,19 +3752,23 @@ export function bootDesktop(): void {
     return false;
   }
 
-  function pinnedHasWindow(id: string): boolean {
-    return id.startsWith("tool:") && shortcutIsOpen(id);
-  }
-
   function iconCell(): { w: number; h: number } {
-    return cellSize(prefs.iconSize, prefs.density);
+    const size = cellSize(prefs.iconSize, prefs.density);
+    const scale = prefs.appearance.scale / 100;
+    return { w: Math.round(size.w * scale), h: Math.round(size.h * scale) };
   }
 
   function currentLayout(shortcuts = prefs.shortcuts, positions = prefs.positions) {
     const size = iconCell();
     const desk = deskSize();
-    const columns = stripColumns(shortcuts.length, iconAreaWidth(desk.width), desk.height, size, positions, shortcuts);
-    const rows = Math.max(1, Math.floor((desk.height || size.h) / size.h));
+    const files = deskFiles.grid;
+    const count = shortcuts.length + files.ids.length;
+    const width = iconAreaWidth(desk.width);
+    const columns = Math.max(
+      stripColumns(count, width, desk.height, size, positions, shortcuts),
+      files.ids.length ? stripColumns(count, width, desk.height, size, files.positions, files.ids) : 1,
+    );
+    const rows = Math.max(1, Math.floor((desk.height || size.h) / size.h), Math.ceil(count / columns));
     return arrangeShortcuts(shortcuts, positions, columns, rows, positions);
   }
 
@@ -3500,7 +3787,7 @@ export function bootDesktop(): void {
   }
 
   function iconAreaWidth(stageWidth: number): number {
-    return Math.max(0, stageWidth - 24);
+    return Math.max(0, stageWidth - 24 * prefs.appearance.scale / 100);
   }
 
   function deskSize(): DeskSize {
@@ -4299,76 +4586,51 @@ export function bootDesktop(): void {
   }
 
   function showToast(message: string): void {
-    const toast = document.querySelector<HTMLElement>("[data-desk-toast]");
-    if (!toast) return;
-    toast.textContent = message;
-    toast.hidden = false;
-    window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => { toast.hidden = true; }, 4000);
+    alerts.notify(message);
   }
 
   // ---------- files and dragged results ----------
 
-  /** Files or a dragged result over the desk: drop on a window to hand it over, on the wallpaper to choose a tool. */
-  function wireDrops(): void {
-    const accepts = (event: DragEvent) => {
-      const types = event.dataTransfer?.types ?? [];
-      return types.includes("Files") || types.includes("text/plain");
-    };
-    stage.addEventListener("dragover", (event) => {
-      if (!accepts(event)) return;
-      event.preventDefault();
-      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-      document.body.classList.add("is-drop-over");
-    });
-    stage.addEventListener("dragleave", (event) => {
-      if (!event.relatedTarget || !stage.contains(event.relatedTarget as Node)) document.body.classList.remove("is-drop-over");
-    });
-    stage.addEventListener("drop", (event) => {
-      document.body.classList.remove("is-drop-over");
-      const data = event.dataTransfer;
-      if (!data || !accepts(event)) return;
-      event.preventDefault();
-      const windowNode = (event.target as HTMLElement).closest<HTMLElement>(".desk-window");
-      const targetId = windowNode?.dataset.activeId;
-      const target = targetId ? state.windows.find((record) => record.id === targetId && record.kind === "tool") : undefined;
-      const files = [...data.files];
-      if (files.length > 0) {
-        trackDeskEvent({ event: "desk_file_drop", detail: "" });
-        if (target) {
-          dispatch({ type: "activate", id: target.id });
-          const frame = frameFor(target.id);
-          if (frame) handFiles(frame, files);
-        } else {
-          showOpenWith(files, event.clientX, event.clientY);
+  function wireDrops() {
+    return createDesktopDrops({
+      text, takeDrag: shelf.takeDrag, beginDrag: shelf.beginDrag,
+      receive(event, target, input) {
+        const record = target.id ? state.windows.find((item) => item.id === target.id && item.kind === "tool") : undefined;
+        const slug = record?.slug ?? target.slug;
+        if (!slug) {
+          const files = Array.isArray(input) ? input : [temporaryFile(input)];
+          const wallpaper = !(event.target as Element).closest("[data-desk-files-folder], [data-desk-files-target]");
+          addDeskFiles(files, event.target, event);
+          // OS file drops keep their immediate Open with menu as well.
+          if (wallpaper && Array.isArray(input) && !event.dataTransfer?.types.includes(FILE_DRAG)) {
+            showOpenWith(files, event.clientX, event.clientY);
+          }
+          return;
         }
-        return;
-      }
-      const payload = data.getData("text/plain");
-      if (!payload) return;
-      let mediaType = "text/plain";
-      try {
-        const meta = JSON.parse(data.getData("application/x-mdt-transfer") || "{}") as { mediaType?: unknown };
-        if (typeof meta.mediaType === "string" && isTransferMediaType(meta.mediaType)) mediaType = meta.mediaType;
-      } catch {
-        /* plain text from elsewhere */
-      }
-      const accepted = target ? acceptedMediaType(target.slug, mediaType) : null;
-      if (target && accepted) {
-        dispatch({ type: "activate", id: target.id });
-        const frame = frameFor(target.id);
-        if (frame) deliverTo(frame, { type: "mdt:transfer-deliver", requestId: crypto.randomUUID(), targetSlug: target.slug, mediaType: accepted, payload });
-        return;
-      }
-      showTextTargets(payload, mediaType, event.clientX, event.clientY);
+        if (!tools.has(slug)) return;
+        if (!Array.isArray(input) && !acceptsTextDrop(slug)) {
+          const file = temporaryFile(input);
+          if (!toolsForFiles([file], slugs).includes(slug)) {
+            const box = record && (event.target as Node).ownerDocument !== document ? frameFor(record.id)?.getBoundingClientRect() : null;
+            showTextTargets(input.payload, input.mediaType, event.clientX + (box?.left ?? 0), event.clientY + (box?.top ?? 0));
+            return;
+          }
+          input = [file];
+        }
+        if (record) dispatch({ type: "activate", id: record.id });
+        else hidePop(false);
+        const frame = record ? frameFor(record.id) : openTransferFrame(slug);
+        if (!frame) return;
+        if (!Array.isArray(input) && slug === "hash-calculator" && frame.contentDocument?.querySelector("[data-hash-remove]")) {
+          input = [temporaryFile(input)];
+        }
+        if (Array.isArray(input)) {
+          handFiles(frame, input);
+        } else {
+          deliverTo(frame, { type: "mdt:transfer-deliver", requestId: crypto.randomUUID(), targetSlug: slug, mediaType: DROP_INPUT, payload: input.payload });
+        }
+      },
     });
-  }
-
-  /** The dragged type when the tool takes it, otherwise any type the tool's input accepts. */
-  function acceptedMediaType(slug: string, preferred: string): string | null {
-    if (!TARGETS[slug]) return null;
-    if (isTransferMediaType(preferred) && STRUCTURED_TARGETS[preferred].includes(slug)) return preferred;
-    return Object.keys(STRUCTURED_TARGETS).find((type) => isTransferMediaType(type) && STRUCTURED_TARGETS[type].includes(slug)) ?? null;
   }
 
   let openWithGeneration = 0;
@@ -4396,8 +4658,7 @@ export function bootDesktop(): void {
         kind: "item",
         label: toolInfo(slug).label,
         run: () => {
-          const id = openTool(slug, false);
-          const frame = id ? frameFor(id) : null;
+          const frame = openTransferFrame(slug);
           if (frame) deliverTo(frame, { type: "mdt:transfer-deliver", requestId: crypto.randomUUID(), targetSlug: slug, mediaType, payload });
           trackDeskEvent({ event: "desk_transfer", detail: "once" });
         },
@@ -4406,26 +4667,55 @@ export function bootDesktop(): void {
     showMenu(items, x, y);
   }
 
-  /** Opens the tool (a fresh copy when the open one holds unsaved input) and hands it the files. */
-  function openFilesIn(slug: string, files: File[]): void {
+  /** Dropping on a shortcut must not replace work in an existing instance. */
+  function openTransferFrame(slug: string): HTMLIFrameElement | null {
     const open = state.windows.filter((record) => record.kind === "tool" && record.slug === slug);
-    const busy = open.length > 0 && dirtyIds(open.map((record) => record.id)).length === open.length;
-    const id = openTool(slug, busy);
-    const frame = id ? frameFor(id) : null;
+    const clean = open.find((record) => !dirtyIds([record.id]).length);
+    if (clean) {
+      dispatch({ type: "activate", id: clean.id });
+      return frameFor(clean.id);
+    }
+    const id = openTool(slug, open.length > 0);
+    return id ? frameFor(id) : null;
+  }
+
+  function openFilesIn(slug: string, files: File[]): void {
+    const frame = openTransferFrame(slug);
     if (frame) handFiles(frame, files);
   }
 
   /** Delivers now when the tool page is ready, otherwise when its frame finishes loading. */
   function handFiles(frame: HTMLIFrameElement, files: File[]): void {
     const doc = frame.contentDocument;
-    const loaded = frame.getAttribute("src") && doc?.readyState === "complete" && doc.querySelector("main.tool");
+    // CodeMirror file listeners bind after its lazy import, often later than iframe load.
+    const loaded = frame.getAttribute("src") && doc?.readyState === "complete" && doc.querySelector("main.tool")
+      && (TARGETS[frame.dataset.toolSlug!]?.write !== "codemirror" || readyFrames.has(frame));
     if (!loaded || !doc) {
       pendingFiles.set(frame, files);
       return;
     }
     // One task later the controller's listeners are bound even on a page that just loaded.
-    window.setTimeout(() => {
-      if (!deliverFiles(doc, files)) showToast(text("FileNotAccepted"));
+    window.setTimeout(async () => {
+      if (frame.contentDocument !== doc) return;
+      doc.dispatchEvent(new Event("mdt:transferred-input"));
+      if (deliverFiles(doc, files)) return;
+      const targetSlug = frame.dataset.toolSlug!;
+      if (files.length === 1 && acceptsTextDrop(targetSlug)) {
+        // Ignore an earlier read if the user has typed or dropped new input.
+        let replaced = false;
+        const invalidate = () => { replaced = true; };
+        doc.addEventListener("input", invalidate, true);
+        doc.addEventListener("mdt:transferred-input", invalidate);
+        const payload = await droppedFileText(files[0]!);
+        doc.removeEventListener("input", invalidate, true);
+        doc.removeEventListener("mdt:transferred-input", invalidate);
+        if (replaced || frame.contentDocument !== doc) return;
+        if (payload) {
+          deliverTo(frame, { type: "mdt:transfer-deliver", requestId: crypto.randomUUID(), targetSlug, mediaType: DROP_INPUT, payload });
+          return;
+        }
+      }
+      alerts.notify(`${frame.title} · ${text("FileNotAccepted")}`, "error", { id: frame.dataset.toolId! });
     }, 0);
   }
 
@@ -4555,7 +4845,10 @@ export function bootDesktop(): void {
     const source = state.windows.find((record) => record.id === sourceId);
     const target = state.windows.find((record) => record.id === targetId);
     if (source && target) {
-      showToast(fill("LinkCreated", { from: windowTitle(source, toolInfo(source.slug).label), to: windowTitle(target, toolInfo(target.slug).label) }));
+      const from = toolInfo(source.slug).label;
+      const to = toolInfo(target.slug).label;
+      alerts.notify(fill("LinkCreated", { from, to }), "info", { id: target.id },
+        fill("LinkCreated", { from: windowTitle(source, from), to: windowTitle(target, to) }));
     }
   }
 
@@ -4612,8 +4905,26 @@ export function bootDesktop(): void {
 
   // ---------- moving a window out of the desk ----------
 
+  async function chooseMonitor(id: string, x: number, y: number): Promise<void> {
+    // Request permission only on explicit invocation. Choosing a screen is
+    // another user gesture, so the popup isn't blocked after the prompt.
+    try {
+      const api = window as unknown as { getScreenDetails(): Promise<{ screens: Monitor[]; currentScreen: Monitor }> };
+      const { screens, currentScreen } = await api.getScreenDetails();
+      showMenu(screens.map((screen, index) => ({
+        kind: "item",
+        icon: "desktop",
+        label: `${screen.label || `${text("OfflineScreen")} ${index + 1}`} · ${screen.availWidth}×${screen.availHeight}`,
+        checked: screen === currentScreen,
+        run: () => void popoutWindow(id, false, screen),
+      })), x, y);
+    } catch {
+      showToast(text("OfflineMonitorDenied"));
+    }
+  }
+
   /** Moves a tool into its own browser window (or an always-on-top PiP window). Typed input does not travel. */
-  async function popoutWindow(id: string, pip: boolean): Promise<void> {
+  async function popoutWindow(id: string, pip: boolean, monitor?: Monitor): Promise<void> {
     const record = state.windows.find((item) => item.id === id);
     const tool = record ? tools.get(record.slug) : undefined;
     if (!record || !tool) return;
@@ -4623,8 +4934,8 @@ export function bootDesktop(): void {
     }
     const node = frameFor(id)?.closest<HTMLElement>(".desk-window");
     const box = node?.getBoundingClientRect() ?? { left: 80, top: 80, width: 720, height: 560 };
-    const width = Math.round(Math.max(360, box.width));
-    const height = Math.round(Math.max(320, box.height));
+    const width = Math.round(Math.min(monitor?.availWidth ?? Infinity, Math.max(360, box.width)));
+    const height = Math.round(Math.min(monitor?.availHeight ?? Infinity, Math.max(320, box.height)));
     const popoutId = `popout-${crypto.randomUUID()}`;
     let entry: Popout | null = null;
     if (pip) {
@@ -4648,8 +4959,8 @@ export function bootDesktop(): void {
         entry = null;
       }
     } else {
-      const left = Math.round(window.screenX + box.left);
-      const top = Math.round(window.screenY + box.top);
+      const left = Math.round(monitor ? monitor.availLeft + (monitor.availWidth - width) / 2 : window.screenX + box.left);
+      const top = Math.round(monitor ? monitor.availTop + (monitor.availHeight - height) / 2 : window.screenY + box.top);
       const win = window.open(`${tool.href}?embed=1&popout=1`, popoutId, `popup=yes,width=${width},height=${height},left=${left},top=${top}`);
       if (win) entry = { slug: record.slug, win };
     }
@@ -4705,6 +5016,7 @@ export function bootDesktop(): void {
     if (!next) return;
     written.prefs = raw;
     prefs = projects.adopt(raw, next);
+    applyAppearance();
     // Undo snapshots predate the other tab's change and would silently revert it.
     shortcutHistory.length = 0;
     if (imageUrl) URL.revokeObjectURL(imageUrl);

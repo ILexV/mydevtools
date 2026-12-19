@@ -1,0 +1,23 @@
+{
+  "OfflineTitle": "Herramientas sin conexión y actualizaciones",
+  "OfflineHint": "Descarga el escritorio y los módulos en este idioma, incluido WebAssembly. Las operaciones de red requieren conexión. La aplicación instalada restaura el último proyecto y las ventanas, no los datos sin guardar.",
+  "OfflineSave": "Descargar todo",
+  "OfflineRefresh": "Actualizar descarga",
+  "OfflineSaving": "Descargando… Mantén abierta esta pestaña.",
+  "OfflineSaved": "Descarga sin conexión completada.",
+  "OfflineClear": "Eliminar descarga",
+  "OfflineConfirm": "¿Eliminar el paquete sin conexión de este idioma? Se conservarán los proyectos, archivos y páginas guardadas automáticamente.",
+  "OfflineCleared": "Descarga eliminada.",
+  "OfflineFailed": "No se pudo modificar la descarga. Comprueba la conexión y el espacio libre.",
+  "OfflineReady": "Sin conexión",
+  "OfflineMissing": "Sin guardar",
+  "OfflineAgent": "Requiere agente",
+  "OfflineUnavailable": "Almacenamiento sin conexión no disponible",
+  "OfflineNoPlan": "Conéctate para buscar descargas",
+  "OfflineUpdate": "Actualización lista",
+  "OfflineActivate": "Aplicar sin recargar",
+  "OfflineActivated": "Actualización aplicada. Cuando termines, vuelve a abrir la aplicación para cargar la nueva versión.",
+  "OfflineMonitor": "Abrir en una pantalla…",
+  "OfflineScreen": "Pantalla",
+  "OfflineMonitorDenied": "Permite que el navegador gestione las ventanas para elegir una pantalla."
+}

@@ -1,0 +1,46 @@
+[data-desk-alerts][aria-expanded="true"] { color: var(--mdt-accent); background: var(--desk-press); }
+[data-desk-alerts]:not(.is-muted) .desk-bell-slash { display: none; }
+[data-desk-alerts].is-muted .desk-count { background: var(--mdt-text-muted); color: var(--mdt-surface); }
+.desk-alerts {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: calc(100% + .5rem);
+  width: min(24rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 6rem);
+  display: flex;
+  flex-direction: column;
+  gap: .65rem;
+  padding: .9rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--desk-glass-line);
+  border-radius: 1rem;
+  background: var(--desk-glass-strong);
+  box-shadow: var(--desk-shadow-pop);
+  color: var(--mdt-text);
+  font-size: .85rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.desk-alerts :is(header, label, .desk-alert-actions) { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.desk-alerts :is(header, .desk-alert-actions) { justify-content: space-between; }
+.desk-alerts h2 { margin: 0; font-size: 1rem; }
+.desk-alerts label { cursor: pointer; }
+.desk-alerts input { margin: 0; accent-color: var(--mdt-accent); }
+.desk-alerts p { margin: 1rem auto; }
+.desk-alerts ol { list-style: none; padding: 0; margin: 0; overflow: auto; overscroll-behavior: contain; }
+.desk-alerts li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: .3rem .75rem;
+  margin-block: .25rem;
+  padding: .55rem;
+  background: var(--desk-hover);
+  border-inline-start: .2rem solid var(--mdt-accent);
+  border-radius: .5rem;
+}
+.desk-alerts [data-alert-kind="error"] { border-color: var(--mdt-danger); }
+.desk-alerts [data-alert-kind="done"] { border-color: var(--mdt-success); }
+.desk-alerts time { font-size: .75rem; font-variant-numeric: tabular-nums; color: var(--mdt-text-muted); }
+.desk-alerts [data-alert-action] { grid-column: 2; justify-self: start; max-width: 100%; white-space: normal; color: var(--mdt-accent); }

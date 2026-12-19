@@ -1,0 +1,28 @@
+/* Installed in each desktop-owned document, including tools loaded after a project switch. */
+:root[data-desk-theme] :is(.cm-editor, textarea) {
+  font-size: var(--desk-editor-font) !important;
+}
+
+:root[data-desk-theme][data-desk-tint] {
+  --mdt-surface-raised: color-mix(in srgb, var(--mdt-accent) 4%, white);
+  --mdt-surface: color-mix(in srgb, var(--mdt-accent) 8%, white);
+  --mdt-surface-inset: color-mix(in srgb, var(--mdt-accent) 6%, white);
+  --mdt-surface-muted: color-mix(in srgb, var(--mdt-accent) 10%, white);
+}
+
+:root[data-desk-theme="dark"][data-desk-tint] {
+  --mdt-surface-raised: color-mix(in srgb, var(--mdt-accent) 6%, #10131c);
+  --mdt-surface: color-mix(in srgb, var(--mdt-accent) 3%, #070910);
+  --mdt-surface-inset: color-mix(in srgb, var(--mdt-accent) 9%, #161923);
+  --mdt-surface-muted: color-mix(in srgb, var(--mdt-accent) 5%, #0b0d14);
+}
+
+:root[data-desk-motion-off],
+:root[data-desk-motion-off] *,
+:root[data-desk-motion-off] *::before,
+:root[data-desk-motion-off] *::after,
+:root[data-desk-motion-off] *::backdrop {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}

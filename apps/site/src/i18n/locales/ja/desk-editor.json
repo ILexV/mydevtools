@@ -1,0 +1,22 @@
+{
+  "DeskEditTitle": "ファイルエディター",
+  "DeskEditNew": "新規作成",
+  "DeskEditHide": "隠す",
+  "DeskEditName": "ファイル名",
+  "DeskEditLanguage": "構文の強調表示",
+  "DeskEditAuto": "自動",
+  "DeskEditPlain": "プレーンテキスト",
+  "DeskEditSave": "デスクトップに保存",
+  "DeskEditDownload": "ダウンロード",
+  "DeskEditFind": "検索と置換",
+  "DeskEditCompare": "比較するファイル…",
+  "DeskEditSend": "送信先…",
+  "DeskEditInvalidName": "有効なファイル名を入力してください。",
+  "DeskEditSaved": "デスクトップに保存しました。",
+  "DeskEditUnsaved": "未保存の変更",
+  "DeskEditUntitled": "無題",
+  "DeskEditReadError": "UTF-8 のテキストファイルを選択してください。",
+  "DeskEditLoadError": "エディターまたは構文の強調表示を読み込めませんでした。",
+  "DeskEditDiscard": "変更を破棄しますか？",
+  "DeskEditDiscardBody": "「{name}」を閉じると、保存していない変更が失われます。"
+}

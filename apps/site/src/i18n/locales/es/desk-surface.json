@@ -1,0 +1,17 @@
+{
+  "SurfaceNote": "Crear nota",
+  "SurfaceProject": "Crear proyecto",
+  "SurfacePaste": "Pegar desde el portapapeles",
+  "SurfaceReading": "Leyendo el portapapeles…",
+  "SurfaceManual": "El navegador no pudo leer el portapapeles. Pega el contenido en el campo inferior para elegir una herramienta.",
+  "SurfaceEmpty": "El portapapeles no contiene texto ni archivos compatibles.",
+  "SurfaceAddFiles": "Añadir al escritorio",
+  "SurfaceBack": "Volver",
+  "SurfaceSort": "Ordenar iconos por",
+  "SurfaceName": "Nombre",
+  "SurfaceCategory": "Categoría",
+  "SurfaceFrequency": "Más usados primero",
+  "SurfaceView": "Tamaño de iconos y widgets",
+  "SurfaceNoRoom": "No hay espacio para todas las ventanas. Amplía el escritorio o agrupa las ventanas en pestañas.",
+  "SurfaceAppearance": "Personalización y ajustes"
+}

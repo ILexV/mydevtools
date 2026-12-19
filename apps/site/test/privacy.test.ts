@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { offlinePageWriter } from "../scripts/offline-assets.mjs";
 import { webStorageItems } from "../src/lib/privacy-storage.ts";
+import { validOfflinePlan } from "../src/lib/offline-storage.ts";
 
 test("deleting migrated favorites does not let the old list reappear or clear unrelated data", async () => {
   sessionStorage.setItem("mydevtools_favorites", '["hash-calculator"]');
@@ -22,6 +23,24 @@ test("deleting migrated favorites does not let the old list reappear or clear un
     assert.equal(sessionStorage.getItem("unrelated"), "keep");
   } finally {
     for (const key of ["mydevtools_favorites", "mdt.favorites.v1", "mdt.http-workspace.v1", "unrelated"]) sessionStorage.removeItem(key);
+  }
+});
+
+test("an incomplete or non-public offline plan cannot replace the working download", () => {
+  const base = "/site/";
+  const pages = new Set(["/site/launch/", "/site/ru/desktop/", "/site/ru/hash-calculator/"]);
+  const digest = `sha256-${"a".repeat(43)}=`;
+  const files = Object.fromEntries([...pages, "/site/_astro/hash.wasm"].map((path) => [path, digest]));
+  const accepted = (entries: Record<string, string>) => validOfflinePlan({ bytes: 2048, files: entries }, base, pages);
+  assert.ok(accepted(files));
+  for (const url of ["/site/admin/analytics/", "/site/downloads/client.exe", "/site/_astro/../private.js", "https://example.org/a.js", "/_astro/hash.wasm"]) {
+    assert.ok(!accepted({ ...files, [url]: digest }), url);
+  }
+  assert.ok(!accepted({ ...files, "/site/_astro/hash.wasm": "" }));
+  for (const required of Object.keys(files)) {
+    const partial = { ...files };
+    delete partial[required];
+    assert.ok(!accepted(partial), required);
   }
 });
 

@@ -8,7 +8,7 @@
  * dropped so printing does not fetch them. A ```mermaid fence is drawn on the
  * white sheet (light Mermaid theme) before print; math stays source text.
  */
-import { demoteHeadings, sanitizeHtml } from "@/tools/markdown-sanitize";
+import { demoteHeadings, omitRemoteImages, sanitizeHtml } from "@/tools/markdown-sanitize";
 import { drawMermaidFences } from "@/tools/mermaid-draw";
 import {
   MARKDOWN_PDF_MAX_BYTES,
@@ -130,18 +130,6 @@ function paintCodeBlocks(root: ParentNode, hljs: Hljs | undefined, lineNumbers: 
     if (hljs && lang && hljs.getLanguage(lang)) code.classList.add("hljs");
     if (lineNumbers) html = numberCodeLines(html);
     code.innerHTML = html;
-  }
-}
-
-/** Drop http(s) and relative images. A raster data URL is already allowed by the sanitizer. */
-function omitRemoteImages(root: ParentNode, doc: Document): void {
-  for (const img of Array.from(root.querySelectorAll("img"))) {
-    const src = img.getAttribute("src") ?? "";
-    if (/^data:image\/(?:png|jpe?g|gif|webp|avif|bmp);base64,/i.test(src)) continue;
-    const note = doc.createElement("span");
-    note.className = "md-img-omit";
-    note.textContent = img.getAttribute("alt") || "";
-    img.replaceWith(note);
   }
 }
 

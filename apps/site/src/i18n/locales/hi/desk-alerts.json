@@ -1,0 +1,12 @@
+{
+  "AlertsTitle": "सूचनाएँ",
+  "AlertsDnd": "परेशान न करें",
+  "AlertsClear": "सभी हटाएँ",
+  "AlertsEmpty": "अभी कोई सूचना नहीं है",
+  "AlertsFocus": "विंडो पर जाएँ",
+  "AlertsError": "टूल में त्रुटि",
+  "AlertsConnected": "स्थानीय एजेंट कनेक्ट हो गया",
+  "AlertsDisconnected": "स्थानीय एजेंट का कनेक्शन टूट गया",
+  "AlertsUpdate": "साइट का अपडेट तैयार है",
+  "AlertsReview": "अपडेट देखें"
+}

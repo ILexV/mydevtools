@@ -95,7 +95,7 @@ cargo test --workspace --manifest-path wasm/Cargo.toml
 
 ## Runtime/Tooling Preferences
 
-- Node 25 (`.nvmrc`), npm 11 (`packageManager`; npm only, not Bun/pnpm/Yarn), Rust 1.88.0 (`rust-toolchain.toml`) with `wasm32-unknown-unknown`, `wasm-bindgen-cli` 0.2.108 (must match `wasm/Cargo.lock`), PowerShell 7 (`pwsh`) for `wasm/build.ps1`.
+- Node 26.15.1 LTS (`.nvmrc`), npm 11 (`packageManager`; npm only, not Bun/pnpm/Yarn), Rust 1.88.0 (`rust-toolchain.toml`) with `wasm32-unknown-unknown`, `wasm-bindgen-cli` 0.2.108 (must match `wasm/Cargo.lock`), PowerShell 7 (`pwsh`) for `wasm/build.ps1`.
 - One-time setup: `rustup target add wasm32-unknown-unknown`, `cargo install wasm-bindgen-cli --version 0.2.108 --locked`; on Linux without sudo, `dotnet tool install -g PowerShell` provides `pwsh`.
 - The `cryptography` crate depends on `ring`, which compiles C for wasm32 and needs **clang + llvm-ar** (gcc cannot target wasm). On Debian/Ubuntu: `sudo apt install clang llvm`.
 - Pass several domains to `build.ps1` from bash via `pwsh -Command './wasm/build.ps1 … -Domains a,b'` — with `pwsh -File`-style invocation the comma list is taken as one folder name.

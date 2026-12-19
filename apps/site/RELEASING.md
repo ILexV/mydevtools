@@ -9,7 +9,7 @@ Local Agent executes HTTP requests on the user's machine. The deploy contains no
 
 | Tool | Version | Pin |
 | --- | --- | --- |
-| Node.js | 25 (LTS 22+ also works) | `.nvmrc` |
+| Node.js | 26.15.1 LTS | `.nvmrc` |
 | npm | 11+ | `package.json#packageManager` |
 | Rust toolchain | 1.88.0 | `rust-toolchain.toml` |
 | `wasm32-unknown-unknown` target | via rustup | — |

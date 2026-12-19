@@ -212,7 +212,7 @@ All but the subnet calculator run through the optional [local Windows agent](app
 
 ## Development
 
-Requirements: Node 25, npm 11, Rust 1.88 with the `wasm32-unknown-unknown` target, `wasm-bindgen-cli` 0.2.108 and PowerShell 7 (`pwsh`). The `cryptography` crate also needs `clang` and `llvm-ar`.
+Requirements: Node 26.15.1 LTS, npm 11, Rust 1.88 with the `wasm32-unknown-unknown` target, `wasm-bindgen-cli` 0.2.108 and PowerShell 7 (`pwsh`). The `cryptography` crate also needs `clang` and `llvm-ar`.
 
 ```bash
 npm install
